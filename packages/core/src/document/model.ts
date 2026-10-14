@@ -1,0 +1,113 @@
+import type { Rect, Size } from '../geometry/types.js';
+
+/** Metadata for an original image; id refers to a resource managed outside the document. */
+export interface ImageSource extends Size {
+  readonly id: string;
+}
+
+/** Persistent geometry edits, applied in the order crop, flips, rotation, resize. */
+export interface ImageGeometry {
+  /** A positive-area rectangle inside the original source, in source coordinates. */
+  readonly crop: Rect;
+  /** Clockwise radians about the cropped image; output bounds are rebased to (0, 0). */
+  readonly rotation: number;
+  /** Mirror the cropped image horizontally before rotation. */
+  readonly flipX: boolean;
+  /** Mirror the cropped image vertically before rotation. */
+  readonly flipY: boolean;
+  /** Exact pixel dimensions after rotation, or null to preserve the natural scale. */
+  readonly outputSize: Size | null;
+}
+
+/** Serializable, immutable image state. It contains neither image resources nor viewport state. */
+export interface ImageDocument {
+  readonly source: ImageSource;
+  readonly geometry: ImageGeometry;
+}
+
+function assertPixelSize(size: Size, name: string): void {
+  if (
+    !Number.isSafeInteger(size.width) || size.width <= 0 ||
+    !Number.isSafeInteger(size.height) || size.height <= 0
+  ) {
+    throw new RangeError(`${name} dimensions must be positive safe integers.`);
+  }
+}
+
+/** @internal Copies and validates a complete document without filling omitted fields. */
+export function copyImageDocument(document: ImageDocument): ImageDocument {
+  const { source, geometry } = document;
+  if (typeof source.id !== 'string' || source.id.trim().length === 0) {
+    throw new TypeError('Source id must be a non-empty string.');
+  }
+  assertPixelSize(source, 'Source');
+
+  const { crop, rotation, flipX, flipY, outputSize } = geometry;
+  if (
+    !Number.isFinite(crop.x) || !Number.isFinite(crop.y) ||
+    !Number.isFinite(crop.width) || !Number.isFinite(crop.height) ||
+    crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0 ||
+    crop.x >= source.width || crop.y >= source.height ||
+    crop.x + crop.width > source.width || crop.y + crop.height > source.height
+  ) {
+    throw new RangeError('Crop must have positive finite dimensions and lie inside the source.');
+  }
+  if (!Number.isFinite(rotation)) {
+    throw new RangeError('Rotation must be finite radians.');
+  }
+  if (typeof flipX !== 'boolean' || typeof flipY !== 'boolean') {
+    throw new TypeError('Flip flags must be booleans.');
+  }
+  if (outputSize !== null) {
+    assertPixelSize(outputSize, 'Output');
+  }
+
+  return Object.freeze({
+    source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
+    geometry: Object.freeze({
+      crop: Object.freeze({ x: crop.x, y: crop.y, width: crop.width, height: crop.height }),
+      rotation,
+      flipX,
+      flipY,
+      outputSize: outputSize === null
+        ? null
+        : Object.freeze({ width: outputSize.width, height: outputSize.height }),
+    }),
+  });
+}
+
+/**
+ * Creates a validated, deeply frozen snapshot. Geometry defaults to the full,
+ * untransformed source. Copies input objects so later caller mutations are isolated.
+ * Throws RangeError for invalid numeric values and TypeError for invalid id/flags.
+ */
+export function createImageDocument(
+  source: ImageSource,
+  geometry: Partial<ImageGeometry> = {},
+): ImageDocument {
+  return copyImageDocument({
+    source,
+    geometry: {
+      crop: { x: 0, y: 0, width: source.width, height: source.height },
+      rotation: 0,
+      flipX: false,
+      flipY: false,
+      outputSize: null,
+      ...geometry,
+    },
+  });
+}
+
+/**
+ * Returns a validated new snapshot; prior snapshots remain usable for undo/redo.
+ * Each supplied field replaces that field, including the complete crop/outputSize.
+ */
+export function updateImageGeometry(
+  document: ImageDocument,
+  changes: Partial<ImageGeometry>,
+): ImageDocument {
+  return copyImageDocument({
+    source: document.source,
+    geometry: { ...document.geometry, ...changes },
+  });
+}

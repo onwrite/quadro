@@ -2,8 +2,8 @@
 
 An open-source, framework-agnostic image-editing SDK in its foundational stage.
 The intended architecture combines an image-processing pipeline for transformations
-and adjustments with a lightweight scene graph for annotations. Only shared geometry
-is implemented so far.
+and adjustments with a lightweight scene graph for annotations. Shared geometry,
+serializable image documents, and pure image transform planning are implemented.
 
 ## Development
 
@@ -20,7 +20,7 @@ pnpm test:watch
 
 ## Workspace
 
-- `packages/core`: pure TypeScript geometry; no runtime dependencies, DOM, or framework imports.
+- `packages/core`: pure TypeScript geometry, immutable image documents, and transform planning; no runtime dependencies, DOM, or framework imports.
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
 
@@ -29,7 +29,7 @@ runner is needed at this stage. TypeScript and Vitest are the only direct develo
 dependencies. Vitest runs the focused tests in Node; `typecheck` also checks test code.
 
 The single public entry point is `@image-editor/core`; internal modules are not
-package exports. See [the geometry API](packages/core/README.md) for conventions,
+package exports. See [the core API](packages/core/README.md) for conventions,
 behavior, and examples. Build before importing the package from another workspace package.
 
 Packing the core package runs its build automatically, so a fresh checkout produces
@@ -39,4 +39,5 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Rendering, editing state, annotations, UI components, and framework adapters are future work.
+Pixel rendering, pixel adjustments, a history controller, annotations, UI components,
+and framework adapters are future work.

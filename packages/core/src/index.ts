@@ -1,4 +1,4 @@
-export type { AffineMatrix, Point, Rect } from './geometry/types.js';
+export type { AffineMatrix, Point, Rect, Size } from './geometry/types.js';
 export {
   identityMatrix,
   invertMatrix,
@@ -16,3 +16,7 @@ export {
   unionRects,
 } from './geometry/rectangle.js';
 export { convertPoint, coordinateTransform } from './geometry/coordinates.js';
+export type { ImageDocument, ImageGeometry, ImageSource } from './document/model.js';
+export { createImageDocument, updateImageGeometry } from './document/model.js';
+export type { ImageTransformPlan } from './document/transform.js';
+export { planImageTransform } from './document/transform.js';

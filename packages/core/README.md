@@ -1,9 +1,10 @@
 # @image-editor/core
 
-Dependency-free geometry shared by the future processing pipeline and scene graph.
-Values are readonly structural objects, and operations return new values without
-mutating inputs. There are no classes, browser APIs, or implicit global transforms.
-Readonly is a TypeScript contract; returned objects are not frozen at runtime.
+Dependency-free geometry and image documents shared by the future processing pipeline
+and scene graph. Values are readonly structural objects, and operations return new
+values without mutating inputs. There are no classes, browser APIs, or implicit
+global transforms. Geometry primitives use TypeScript readonly contracts; document
+snapshots and derived image plans are also deeply frozen at runtime.
 
 ## Coordinate and numeric conventions
 
@@ -19,7 +20,7 @@ Readonly is a TypeScript contract; returned objects are not frozen at runtime.
 
 | Export | Contract |
 | --- | --- |
-| `Point`, `Rect`, `AffineMatrix` | Readonly structural types. |
+| `Point`, `Size`, `Rect`, `AffineMatrix` | Readonly structural types. |
 | `identityMatrix()` | Fresh identity transform. |
 | `translationMatrix(x, y)` | Translation. |
 | `scaleMatrix(x, y = x)` | Origin-based scaling; negative factors reflect, zero factors collapse. |
@@ -70,3 +71,96 @@ To convert rectangle bounds, pass the reusable conversion matrix to `transformRe
 Rotation and shear may enlarge axis-aligned bounds; applying an inverse to those
 bounds does not recover the original rectangle. Preserve the original rectangle
 and transform instead of repeatedly transforming bounds.
+
+## Image documents and transform plans
+
+The document stores metadata for the original image and persistent geometry edits.
+`source.id` is an opaque identifier; the application manages its corresponding image
+resource separately. Source and explicit output dimensions must be positive safe
+integer pixel counts. Crop coordinates can be fractional, but the crop must have
+positive area and lie completely within the original source.
+
+| Export | Contract |
+| --- | --- |
+| `ImageSource` | Original image `{ id, width, height }` metadata. |
+| `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
+| `ImageDocument` | `{ source, geometry }`; serializable state without image handles or viewport state. |
+| `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
+| `createImageDocument(source, geometry = {})` | Validated immutable snapshot; defaults to the full untransformed image. Copies caller-owned objects. |
+| `updateImageGeometry(document, changes)` | New validated snapshot; unspecified fields remain, while supplied crop/size objects replace the complete field. |
+| `planImageTransform(document)` | Pure derived geometry for crop → source-axis flips → rotation → resize. |
+
+Rotation occurs after cropping and flipping. Rotated bounds are rebased to a top-left
+output origin. Quarter turns within machine roundoff use exact matrix coefficients
+to avoid extra pixels. At natural scale, canvas dimensions round up to whole
+pixels and content keeps its scale; there can be a subpixel margin at the right and
+bottom. An explicit output size scales the rotated bounds independently along each
+axis, so it can change the aspect ratio. Set `outputSize: null` to restore natural scale.
+
+Document creation and updates reject invalid numeric values with `RangeError`, and
+invalid source identifiers or flip flags with `TypeError`. Planning also rejects
+unrepresentable output dimensions or a transform with no finite inverse. These are
+numeric bounds, not browser canvas size or memory limits; those belong to the future
+resource/rendering boundary.
+
+Defaults apply only during document creation. Planning and updates require complete
+document geometry and reject omitted fields in restored snapshots.
+
+```ts
+import {
+  createImageDocument,
+  planImageTransform,
+  transformPoint,
+  updateImageGeometry,
+} from '@image-editor/core';
+
+const original = createImageDocument({ id: 'uploaded-image', width: 400, height: 300 });
+const edited = updateImageGeometry(original, {
+  crop: { x: 10, y: 20, width: 120, height: 80 },
+  rotation: Math.PI / 2,
+});
+const plan = planImageTransform(edited);
+// outputSize: { width: 80, height: 120 }
+const outputPoint = transformPoint({ x: 10, y: 20 }, plan.sourceToOutput);
+// { x: 80, y: 0 }
+const sourcePoint = transformPoint(outputPoint, plan.outputToSource);
+// { x: 10, y: 20 }
+
+// Serialize only the document; plans can be recomputed.
+const saved = JSON.stringify(edited);
+const parsed = JSON.parse(saved);
+// An empty update validates and freezes the complete saved geometry without defaults.
+const restored = updateImageGeometry(parsed, {});
+```
+
+Prior snapshots remain unchanged and can be retained for undo/redo. A history
+controller is not implemented yet. Compute a plan when document geometry changes
+and reuse it during viewport pan/zoom. Future renderers must sample or clip the
+`sourceRect` before applying the transform, so pixels outside the crop do not leak
+into the output after rotation.
+
+## Source, output, and viewport spaces
+
+- **Source** refers to the original image. Crops remain in this coordinate space.
+- **Output** refers to the transformed image. Future annotations live in this space.
+- **Viewport** controls display and interaction. Keep its transform outside the document.
+
+Compose an application-owned `outputToViewport` matrix with `plan.sourceToOutput`
+to map source points to the viewport. Changing this matrix does not change the image
+document or export plan.
+
+When geometry changes, output points can stay anchored to their source content:
+
+```ts
+import { coordinateTransform, transformPoint } from '@image-editor/core';
+
+// Both output spaces map into the same reference space: the original source.
+const oldOutputToNewOutput = coordinateTransform(
+  oldPlan.outputToSource,
+  newPlan.outputToSource,
+);
+const remappedPoint = transformPoint(oldOutputPoint, oldOutputToNewOutput);
+```
+
+This maps coordinates only. It does not create annotations or decide whether points
+outside a changed crop should be hidden or removed.

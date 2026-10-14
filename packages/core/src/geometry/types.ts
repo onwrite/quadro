@@ -4,14 +4,17 @@ export interface Point {
   readonly y: number;
 }
 
+/** Width and height in continuous coordinates. */
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * An axis-aligned rectangle with a top-left origin and non-negative dimensions.
  * Use normalizeRect for rectangles with signed dimensions, such as a drag area.
  */
-export interface Rect extends Point {
-  readonly width: number;
-  readonly height: number;
-}
+export interface Rect extends Point, Size {}
 
 /**
  * A column-vector affine transform using the Canvas/CSS coefficient convention:

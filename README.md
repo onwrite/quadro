@@ -5,7 +5,8 @@ The intended architecture combines an image-processing pipeline for transformati
 and adjustments with a lightweight scene graph for annotations. Shared geometry,
 serializable image documents, bounded undo/redo with transactions, pure image transform planning,
 rectangle/line annotation drawing and hit-testing, Canvas 2D preview/PNG export,
-and a framework-agnostic editor controller with annotation commands are implemented.
+and a framework-agnostic editor controller with annotation commands, selection,
+and transactional dragging are implemented.
 
 ## Development
 
@@ -51,4 +52,4 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Pixel adjustments, interaction tools, UI components, and framework adapters are future work.
+Pointer bindings, resize/rotation handles, pixel adjustments, UI components, and framework adapters are future work.

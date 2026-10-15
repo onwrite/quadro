@@ -121,12 +121,15 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 
 | Member | Contract |
 | --- | --- |
-| `state` | Stable, immutable `EditorState` with `document`, `canUndo`, `canRedo`, and `isTransactionActive`. Replaced by document, history, or transaction changes; readable after disposal. |
+| `state` | Stable, immutable `EditorState` with `document`, `canUndo`, `canRedo`, `isTransactionActive`, `selectedAnnotationId`, and `isDraggingAnnotation`. Replaced by document, history, or interaction changes; readable after disposal. |
 | `updateGeometry(patch)` | Validates renderable geometry, applies the edit, and returns its state snapshot. |
 | `addAnnotation(node)` | Appends a complete node. |
 | `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
 | `removeAnnotation(id)` | Removes a node. |
 | `reorderAnnotation(id, index)` | Moves a node to its final zero-based painter index. |
+| `selectAnnotation(id)` | Selects an existing annotation, or clears selection with `null`. Does not edit the document or history. |
+| `beginAnnotationDrag(point, options = {})` | Hit-tests, selects the topmost annotation, and opens a move transaction. A miss clears selection and opens no transaction. |
+| `updateAnnotationDrag(point)` | Moves the picked annotation using the original node and the viewport captured at drag start. |
 | `beginTransaction()` | Opens one group of live edits and returns its active state snapshot. Nested transactions throw. |
 | `commitTransaction()` | Records the final draft as one undo step and closes the transaction. Identical final values add no step and preserve redo. |
 | `cancelTransaction()` | Restores the starting document, preserves its history, and closes the transaction. |
@@ -183,6 +186,55 @@ releasing resources; its final state remains readable. An export already encodin
 keeps the draft snapshot captured when it was invoked and may finish after cancel
 or disposal. Transaction state is runtime metadata and is never serialized into
 the image document.
+
+### Annotation selection and dragging
+
+Selection is runtime controller state. `selectAnnotation(id)` accepts an existing
+id or `null`; missing ids throw `RangeError`. Selection changes publish snapshots
+without changing the document, undo/redo, or preview pixels. Repeated selection is
+a no-op. A selected id stays selected across geometry changes and history navigation
+while it exists in the document, even if the crop hides it. Removing that id or
+restoring a document without it clears selection. Undoing a removal restores the
+node with no automatic selection restoration.
+
+`beginAnnotationDrag` uses the hit-test point/options contract: canvas bitmap
+coordinates, an `outputToCanvas` matrix defaulting to identity, and a non-negative
+pixel tolerance defaulting to zero. Pass the same transform used for preview. The
+viewport must have a finite inverse. A hit selects the topmost painted node and
+opens its transaction; an empty click clears selection without adding history.
+Finish with `commitTransaction()` or `cancelTransaction()`. A click without movement
+or a drag returning to its exact original stored values adds no undo step and
+preserves redo. Canceling restores the starting document and retains the picked id.
+
+Movement maps canvas displacement through the captured viewport's inverse linear
+transform, then translates the original node in output space. Each update starts
+from that original node, preserving its rotation, scale, shear, local geometry,
+and styling. Preview and export use the live draft as usual; the whole move is one
+undo step. Point and viewport inputs are copied, including native `DOMMatrix`
+coefficients. Finish or cancel a drag before changing the preview viewport or the
+mapping from CSS coordinates to canvas bitmap coordinates.
+
+```ts
+const started = editor.beginAnnotationDrag(canvasPoint, {
+  outputToCanvas: viewport,
+  tolerance: 4,
+});
+if (started.isDraggingAnnotation) {
+  editor.updateAnnotationDrag(nextCanvasPoint); // Repeat as the pointer moves.
+  editor.commitTransaction(); // Or cancelTransaction() to abort.
+}
+```
+
+While a drag is active, unrelated geometry/annotation edits and selection changes
+throw `Error`; commit or cancel first. Starting a drag inside another transaction
+also throws, so it cannot take ownership of an application's existing group.
+Updating without an active drag throws. Invalid points, non-invertible viewports,
+and numeric overflow throw before changing the current selection or draft.
+Subscribers may finish a drag, with the existing ordered notification behavior.
+Disposal cancels an unfinished move and clears the drag flag; the starting document
+and its surviving selected id remain readable. The controller stays headless:
+pointer events, pointer capture, selection outlines, and resize/rotation handles
+belong to later integration/UI work.
 
 Attaching a preview schedules its first frame. Edits and undo/redo coalesce into
 at most one pending animation frame, which draws the latest document, target, and
@@ -288,6 +340,8 @@ native canvas pixels with controlled animation timing to check notification/hist
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
 Transaction tests cover grouped geometry/scene edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.
+Interaction tests cover runtime selection, transformed moves, copied inputs,
+no-op gestures, edit ownership, cancellation, history, and preview/PNG pixels.
 Annotation tests cover painter order, alpha, transformed line strokes, cropped
 outlines and holes, remapped geometry, fractional/rotated clipping, decoded PNGs,
 and controller annotation commands.

@@ -522,6 +522,9 @@ describe('Editor controller', () => {
     expect(() => editor.updateAnnotation(box('box'))).toThrow('disposed');
     expect(() => editor.removeAnnotation('box')).toThrow('disposed');
     expect(() => editor.reorderAnnotation('box', 0)).toThrow('disposed');
+    expect(() => editor.selectAnnotation(null)).toThrow('disposed');
+    expect(() => editor.beginAnnotationDrag({ x: 0, y: 0 })).toThrow('disposed');
+    expect(() => editor.updateAnnotationDrag({ x: 0, y: 0 })).toThrow('disposed');
     expect(() => editor.setPreview(null)).toThrow('disposed');
     expect(() => editor.subscribe(remaining)).toThrow('disposed');
     await expect(editor.exportPng()).rejects.toThrow('disposed');

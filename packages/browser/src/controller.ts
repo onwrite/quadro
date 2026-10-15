@@ -1,18 +1,23 @@
 import {
-  addAnnotation, createImageHistory, planImageTransform, removeAnnotation,
+  addAnnotation, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
   reorderAnnotation, updateAnnotation, updateImageGeometry,
 } from '@image-editor/core';
-import type { Annotation, ImageDocument, ImageGeometry } from '@image-editor/core';
+import type { AffineMatrix, Annotation, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
+import { hitTestAnnotation } from './hit-test.js';
+import type { AnnotationHitTestOptions } from './hit-test.js';
 import { createCanvasRenderer } from './renderer.js';
 import type { CanvasRenderOptions, CanvasTarget } from './renderer.js';
 
-/** One immutable snapshot for document subscribers and undo/redo controls. */
+/** One immutable runtime snapshot for document and interaction subscribers. */
 export interface EditorState {
   readonly document: ImageDocument;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /** Live drafts are visible in document; undo/redo are disabled until resolved. */
   readonly isTransactionActive: boolean;
+  /** Runtime selection; cleared when the selected id no longer exists. */
+  readonly selectedAnnotationId: string | null;
+  readonly isDraggingAnnotation: boolean;
 }
 
 export interface EditorControllerOptions {
@@ -30,6 +35,12 @@ export interface EditorController {
   readonly updateAnnotation: (annotation: Annotation) => EditorState;
   readonly removeAnnotation: (id: string) => EditorState;
   readonly reorderAnnotation: (id: string, index: number) => EditorState;
+  /** Changes runtime selection without changing the document or history. Missing ids throw. */
+  readonly selectAnnotation: (id: string | null) => EditorState;
+  /** Picks in canvas bitmap coordinates and opens a move transaction; a miss clears selection. */
+  readonly beginAnnotationDrag: (point: Point, options?: AnnotationHitTestOptions) => EditorState;
+  /** Moves the original node by a canvas-space displacement, using the captured viewport. */
+  readonly updateAnnotationDrag: (point: Point) => EditorState;
   /** Begins a group of live edits. Nested transactions throw. */
   readonly beginTransaction: () => EditorState;
   /** Commits the final draft as one undo step. Identical final values add no step. */
@@ -59,7 +70,7 @@ function reportUnhandled(error: unknown): void {
 /**
  * Coordinates one original image, bounded history, and an optional Canvas preview.
  * Owns its renderer; the caller retains ownership of the bitmap and target canvas.
- * Geometry is validated before committing. Viewport settings stay outside history.
+ * Geometry is validated before committing. Viewport and selection stay outside history.
  */
 export function createEditorController(
   document: ImageDocument,
@@ -79,6 +90,8 @@ export function createEditorController(
     throw new TypeError('Error handler must be a function.');
   }
   const renderer = createCanvasRenderer(history.document.source.id, image);
+  let selectedAnnotationId: string | null = null;
+  let drag: { annotation: Annotation; origin: Point; canvasToOutput: AffineMatrix } | null = null;
   let state: EditorState = snapshot();
   let disposed = false;
   let preview: { target: CanvasTarget; options: CanvasRenderOptions } | null = null;
@@ -91,11 +104,22 @@ export function createEditorController(
     return Object.freeze({
       document: history.document, canUndo: history.canUndo, canRedo: history.canRedo,
       isTransactionActive: history.isTransactionActive,
+      selectedAnnotationId, isDraggingAnnotation: drag !== null,
     });
   }
 
   function assertActive(): void {
     if (disposed) throw new Error('Editor controller has been disposed.');
+  }
+
+  function assertNoDrag(): void {
+    if (drag !== null) throw new Error('Commit or cancel the annotation drag before other edits or selection changes.');
+  }
+
+  function reconcileSelection(document: ImageDocument): void {
+    if (selectedAnnotationId !== null && !document.annotations.some((annotation) => annotation.id === selectedAnnotationId)) {
+      selectedAnnotationId = null;
+    }
   }
 
   function report(error: unknown): void {
@@ -122,8 +146,10 @@ export function createEditorController(
   }
 
   function publish(document: ImageDocument): EditorState {
+    reconcileSelection(document);
     if (document === state.document && state.canUndo === history.canUndo && state.canRedo === history.canRedo &&
-      state.isTransactionActive === history.isTransactionActive) return state;
+      state.isTransactionActive === history.isTransactionActive && state.selectedAnnotationId === selectedAnnotationId &&
+      state.isDraggingAnnotation === (drag !== null)) return state;
     const documentChanged = document !== state.document;
     const next = snapshot();
     state = next;
@@ -157,23 +183,79 @@ export function createEditorController(
     get state(): EditorState { return state; },
     updateGeometry(changes: Partial<ImageGeometry>): EditorState {
       assertActive();
+      assertNoDrag();
       return commit(updateImageGeometry(history.document, changes));
     },
     addAnnotation(annotation: Annotation): EditorState {
       assertActive();
+      assertNoDrag();
       return commit(addAnnotation(history.document, annotation));
     },
     updateAnnotation(annotation: Annotation): EditorState {
       assertActive();
+      assertNoDrag();
       return commit(updateAnnotation(history.document, annotation));
     },
     removeAnnotation(id: string): EditorState {
       assertActive();
+      assertNoDrag();
       return commit(removeAnnotation(history.document, id));
     },
     reorderAnnotation(id: string, index: number): EditorState {
       assertActive();
+      assertNoDrag();
       return commit(reorderAnnotation(history.document, id, index));
+    },
+    selectAnnotation(id: string | null): EditorState {
+      assertActive();
+      assertNoDrag();
+      if (id !== null && !history.document.annotations.some((annotation) => annotation.id === id)) {
+        throw new RangeError('Annotation id does not exist in the document.');
+      }
+      selectedAnnotationId = id;
+      return publish(history.document);
+    },
+    beginAnnotationDrag(point: Point, options: AnnotationHitTestOptions = {}): EditorState {
+      assertActive();
+      if (history.isTransactionActive) throw new Error('Finish or cancel the active history transaction first.');
+      const origin = { x: point.x, y: point.y };
+      const { a, b, c, d, e, f } = options.outputToCanvas ?? identityMatrix();
+      const outputToCanvas = { a, b, c, d, e, f };
+      const canvasToOutput = invertMatrix(outputToCanvas);
+      const id = hitTestAnnotation(history.document, origin, { outputToCanvas, tolerance: options.tolerance ?? 0 });
+      if (id === null) {
+        selectedAnnotationId = null;
+        return publish(history.document);
+      }
+      const annotation = history.document.annotations.find((node) => node.id === id)!;
+      history.beginTransaction();
+      selectedAnnotationId = id;
+      drag = { annotation, origin, canvasToOutput };
+      return publish(history.document);
+    },
+    updateAnnotationDrag(point: Point): EditorState {
+      assertActive();
+      if (drag === null) throw new Error('No annotation drag is active.');
+      const { x, y } = point;
+      const dx = x - drag.origin.x;
+      const dy = y - drag.origin.y;
+      if (![x, y, dx, dy].every(Number.isFinite)) {
+        throw new RangeError('Annotation drag coordinates must remain finite.');
+      }
+      const { annotation, canvasToOutput } = drag;
+      const { transform } = annotation;
+      const outputDx = canvasToOutput.a * dx + canvasToOutput.c * dy;
+      const outputDy = canvasToOutput.b * dx + canvasToOutput.d * dy;
+      // Apply an output-space translation to the original transform. Map only
+      // the displacement so viewport translation cannot cancel small movements.
+      return commit(updateAnnotation(history.document, {
+        ...annotation,
+        transform: {
+          ...transform,
+          e: transform.e + outputDx,
+          f: transform.f + outputDy,
+        },
+      }));
     },
     beginTransaction(): EditorState {
       assertActive();
@@ -181,11 +263,15 @@ export function createEditorController(
     },
     commitTransaction(): EditorState {
       assertActive();
-      return publish(history.commitTransaction());
+      const document = history.commitTransaction();
+      drag = null;
+      return publish(document);
     },
     cancelTransaction(): EditorState {
       assertActive();
-      return publish(history.cancelTransaction());
+      const document = history.cancelTransaction();
+      drag = null;
+      return publish(document);
     },
     undo(): EditorState {
       assertActive();
@@ -247,6 +333,8 @@ export function createEditorController(
       notifications.length = 0;
       if (history.isTransactionActive) {
         history.cancelTransaction();
+        drag = null;
+        reconcileSelection(history.document);
         state = snapshot();
       }
       renderer.dispose();

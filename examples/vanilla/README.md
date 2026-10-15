@@ -17,8 +17,9 @@ the command after changing SDK source to rebuild its package exports.
 The generated sample works immediately, with no network requests or external image
 assets. Open a local image, add a rectangle or line, and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
-annotation in the list to select or remove it. This demo has no selection outlines,
-resize handles, cropping controls, or pixel adjustments yet.
+annotation in the list to select or remove it. A contrasting outline identifies the
+selected rectangle or line on the preview. Resize handles, cropping controls, and
+pixel adjustments are still future work.
 
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
@@ -34,6 +35,14 @@ controls, downloads, and teardown. The SDK owns document edits, history, picking
 pointer gestures, rendering, and PNG encoding. No framework or runtime dependency
 was added. Vite is explicitly declared as a development dependency to serve and
 bundle the example, including local TypeScript and CSS.
+
+`src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
+edges and line centerlines through each annotation's transform and the preview
+viewport, clipping to the image footprint. Its view box matches canvas bitmap pixels,
+while non-scaling strokes keep the outline width fixed in CSS pixels. Pointer events
+pass through to the canvas. Updates follow controller selection, live drag drafts,
+history, zoom, resizing, and display density, coalescing into animation frames alongside
+the canvas preview. The overlay never edits the document or enters PNG rendering.
 
 The current editor stays usable if a file cannot decode. When multiple loads
 overlap, only the latest requested image can replace it. Reopening a file starts a
@@ -54,6 +63,9 @@ real mouse capture, exercise history, and decode downloaded PNGs to check dimens
 and pixels at different zoom levels. They also check failed loads, reopening the
 same file, overlapping decodes, teardown, bitmap lifetime during export, and density
 changes that cancel a drag without adding history.
+Selection tests check native SVG coordinates under rotation, shear, crop, and CSS
+scaling, live drag feedback, layout/density alignment, selection clearing, and identical
+PNG pixels with and without selection.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

@@ -30,13 +30,13 @@ export default defineConfig({
           // Chromium's metrics override needs a media refresh to emit resolution events.
           await page.emulateMedia({ media: 'screen' });
         }),
-        demoPointer: defineBrowserCommand(async ({ page, frame }, action: 'down' | 'up' | 'release', x = 0, y = 0) => {
+        demoPointer: defineBrowserCommand(async ({ page, frame }, action: 'down' | 'move' | 'up' | 'release', x = 0, y = 0) => {
           if (action === 'release') { await page.mouse.up(); return; }
           const box = await (await frame()).locator('[data-preview]').boundingBox();
           if (!box) throw new Error('Demo canvas must be visible.');
           await page.mouse.move(box.x + x, box.y + y);
           if (action === 'down') await page.mouse.down();
-          else await page.mouse.up();
+          else if (action === 'up') await page.mouse.up();
         }),
         downloadDemo: defineBrowserCommand(async ({ page, frame }) => {
           const pending = page.waitForEvent('download');

@@ -3,6 +3,7 @@ import type { AffineMatrix, Annotation } from '@image-editor/core';
 import { bindAnnotationPointerEvents, createEditorController } from '@image-editor/browser';
 import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
 import { sampleCanvas } from './sample.js';
+import { createSelectionOverlay } from './selection.js';
 import view from './view.html?raw';
 import './style.css';
 
@@ -19,13 +20,14 @@ interface Session {
 /** Application wiring only; the SDK owns documents, history, picking, and drawing. */
 export function mountDemo(root: HTMLElement): () => void {
   root.innerHTML = view;
-  function element<T extends HTMLElement>(selector: string): T {
+  function element<T extends Element = HTMLElement>(selector: string): T {
     const found = root.querySelector<T>(selector);
     if (found === null) throw new Error(`Missing demo element: ${selector}`);
     return found;
   }
   const file = element<HTMLInputElement>('[data-file]');
   const canvas = element<HTMLCanvasElement>('[data-preview]');
+  const updateSelection = createSelectionOverlay(element<SVGSVGElement>('[data-selection]'));
   const stage = element<HTMLElement>('[data-stage]');
   const zoom = element<HTMLSelectElement>('[data-zoom]');
   const annotations = element<HTMLSelectElement>('[data-annotations]');
@@ -42,6 +44,16 @@ export function mountDemo(root: HTMLElement): () => void {
   let viewport: AffineMatrix = identityMatrix();
   let loadVersion = 0;
   let disposed = false;
+  let selectionFrame: number | null = null;
+
+  function scheduleSelection(): void {
+    if (disposed || selectionFrame !== null) return;
+    selectionFrame = requestAnimationFrame(() => {
+      selectionFrame = null;
+      const state = active?.editor.state;
+      updateSelection(state?.document ?? null, state?.selectedAnnotationId ?? null, viewport, canvas);
+    });
+  }
 
   function status(text: string, error = false): void {
     message.textContent = text;
@@ -73,6 +85,7 @@ export function mountDemo(root: HTMLElement): () => void {
     element('[data-scene-empty]').hidden = nodes.length > 0;
     const source = state?.document.source;
     element('[data-image-info]').textContent = source && active ? `${active.name} · ${source.width} × ${source.height}` : 'No image loaded';
+    scheduleSelection();
   }
 
   function refreshViewport(): void {
@@ -94,6 +107,7 @@ export function mountDemo(root: HTMLElement): () => void {
       f: (bitmapHeight - output.height * scale * bitmapHeight / height) / 2,
     };
     active.editor.setPreview(canvas, { outputToCanvas: viewport });
+    scheduleSelection();
   }
 
   function watchDensity(): void {
@@ -236,6 +250,7 @@ export function mountDemo(root: HTMLElement): () => void {
   return () => {
     if (disposed) return;
     disposed = true;
+    if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
     ++loadVersion;
     events.abort();
     observer.disconnect();

@@ -234,7 +234,8 @@ Subscribers may finish a drag, with the existing ordered notification behavior.
 Disposal cancels an unfinished move and clears the drag flag; the starting document
 and its surviving selected id remain readable. The controller stays headless.
 The optional binding below supplies pointer events; selection outlines and
-resize/rotation handles belong to later UI work.
+resize/rotation handles belong to the host UI. The [vanilla demo](../../examples/vanilla/README.md)
+shows a separate SVG selection overlay that stays outside rendering and export.
 
 ### Native pointer bindings
 

@@ -4,7 +4,7 @@ import { mountDemo } from '../src/app.js';
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
-    demoPointer(action: 'down' | 'up' | 'release', x?: number, y?: number): Promise<void>;
+    demoPointer(action: 'down' | 'move' | 'up' | 'release', x?: number, y?: number): Promise<void>;
     demoDensity(density: number): Promise<void>;
     downloadDemo(): Promise<{ name: string; bytes: number[] }>;
   }
@@ -53,7 +53,7 @@ async function exportPixels() {
     const context = target.getContext('2d')!;
     context.clearRect(0, 0, target.width, target.height);
     context.drawImage(bitmap, 0, 0);
-    return { name: download.name, width: bitmap.width, height: bitmap.height, pixel: (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data) };
+    return { name: download.name, width: bitmap.width, height: bitmap.height, pixels: context.getImageData(0, 0, bitmap.width, bitmap.height).data, pixel: (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data) };
   } finally { bitmap.close(); }
 }
 
@@ -70,9 +70,16 @@ describe('vanilla SDK demo', () => {
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
     const left = (canvas.clientWidth - 120) / 2;
     const top = (canvas.clientHeight - 80) / 2;
+    const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
+    await expect.poll(outlineLeft).toBeCloseTo(left + 36);
     await commands.demoPointer('down', left + 60, top + 40);
+    await commands.demoPointer('move', left + 68, top + 46);
+    await expect.poll(outlineLeft).toBeCloseTo(left + 44);
     await commands.demoPointer('up', left + 72, top + 48);
+    await expect.poll(outlineLeft).toBeCloseTo(left + 48);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(outlineLeft).toBeCloseTo(left + 36);
     const beforeMove = await exportPixels();
     const painted = beforeMove.pixel(40, 40);
     expect(painted[1]).toBeGreaterThan(110); // Translucent green fill, allowing native alpha rounding.
@@ -80,6 +87,7 @@ describe('vanilla SDK demo', () => {
     expect(beforeMove.pixel(90, 48)).toEqual([80, 90, 100, 255]);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+    await expect.poll(outlineLeft).toBeCloseTo(canvas.clientWidth / 2 - 24);
     const moved = await exportPixels();
     expect([moved.name, moved.width, moved.height]).toEqual(['small-edited.png', 120, 80]);
     expect(moved.pixel(40, 40)).toEqual([80, 90, 100, 255]);
@@ -87,6 +95,37 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect(list.options.length).toBe(0); // A drag was exactly one history step.
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    await expect.poll(() => root.querySelector('[data-outline]')!.getAttribute('visibility')).toBe('hidden');
+  });
+
+  it('keeps selection feedback aligned after resizing and out of PNG pixels and history', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('selection.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('selection.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const outline = root.querySelector('[data-outline]')!;
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
+    const selected = await exportPixels();
+    await commands.demoPointer('down', 10, 10);
+    await commands.demoPointer('up', 10, 10);
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
+    const unselected = await exportPixels();
+    expect(unselected.pixels).toEqual(selected.pixels);
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    await page.getByLabelText('Annotations', { exact: true }).selectOptions(list.options[0]!.value);
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
+    root.style.width = '1000px';
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
+    const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    await expect.poll(() => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(canvas.clientWidth / 2 - 24);
+    await page.getByRole('button', { name: 'Remove selected', exact: true }).click();
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(list.options.length).toBe(1);
+    expect(outline.getAttribute('visibility')).toBe('hidden');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(list.options.length).toBe(0);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
@@ -96,15 +135,19 @@ describe('vanilla SDK demo', () => {
     await open(file);
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('same.png');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
+    const outline = root.querySelector('[data-outline]')!;
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
     await open(new File(['invalid'], 'broken.png', { type: 'image/png' }));
     await expect.poll(() => root.querySelector('[data-message]')?.textContent).toContain('Could not open broken.png');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('same.png');
     expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(1);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
+    expect(outline.getAttribute('visibility')).toBe('visible');
     await open(file);
     await expect.poll(() => root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-delete]')!.disabled).toBe(true);
+    await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
   });
 
   it('lets the latest file win and closes stale or unmounted decodes', async () => {
@@ -169,6 +212,9 @@ describe('vanilla SDK demo', () => {
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
+    const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
+    await expect.poll(outlineLeft).toBeCloseTo(width / 2 - 24);
     await commands.demoPointer('down', width / 2, height / 2);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     try {
@@ -177,6 +223,7 @@ describe('vanilla SDK demo', () => {
       await expect.poll(() => canvas.width).toBe(width * 2);
       expect(canvas.clientWidth).toBe(width);
       expect(canvas.height).toBe(height * 2);
+      await expect.poll(outlineLeft).toBeCloseTo(width / 2 - 24);
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
       await commands.demoPointer('up', width / 2 + 12, height / 2 + 8);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();

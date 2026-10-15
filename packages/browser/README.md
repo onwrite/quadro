@@ -232,9 +232,70 @@ Updating without an active drag throws. Invalid points, non-invertible viewports
 and numeric overflow throw before changing the current selection or draft.
 Subscribers may finish a drag, with the existing ordered notification behavior.
 Disposal cancels an unfinished move and clears the drag flag; the starting document
-and its surviving selected id remain readable. The controller stays headless:
-pointer events, pointer capture, selection outlines, and resize/rotation handles
-belong to later integration/UI work.
+and its surviving selected id remain readable. The controller stays headless.
+The optional binding below supplies pointer events; selection outlines and
+resize/rotation handles belong to later UI work.
+
+### Native pointer bindings
+
+`bindAnnotationPointerEvents(canvas, editor, options?)` connects a visible HTML
+canvas to selection and dragging. It does not attach a preview or own the editor,
+canvas, or original bitmap. Bind once per canvas and dispose the binding before
+disposing its editor. It returns an immutable object with `cancel()` and
+idempotent `dispose()` methods; both cancel only the binding's current gesture.
+An idle binding leaves application-owned transactions alone.
+
+```ts
+import { bindAnnotationPointerEvents } from '@image-editor/browser';
+
+editor.setPreview(preview, { outputToCanvas: viewport });
+const pointers = bindAnnotationPointerEvents(preview, editor, {
+  getOutputToCanvas: () => viewport,
+  tolerance: 4,
+  onError: (error) => console.error(error),
+});
+
+// Before changing the viewport or replacing the integration:
+pointers.cancel();
+// On teardown:
+pointers.dispose();
+editor.dispose();
+```
+
+`getOutputToCanvas` defaults to identity and must return the same transform used
+for preview. Its coefficients are copied, including from native `DOMMatrix` values.
+`tolerance` is measured in canvas bitmap pixels, as in `hitTestAnnotation`, and
+defaults to zero. The adapter converts client coordinates through the canvas
+content box, accounting for borders, padding, CSS sizing, positive axis-aligned
+CSS scaling, and differing CSS/backing bitmap dimensions. The canvas must use
+`object-fit: fill`. CSS rotation, skew, reflection, and perspective on the canvas
+or its ancestors are rejected; put image orientation in the SDK viewport instead.
+
+The binding handles one primary pointer with the main button/contact. Other
+pointers, secondary buttons, prevented pointer-down events, and pre-existing
+transactions are ignored. A hit captures the pointer, so dragging continues outside
+the canvas. Pointer release applies its final coordinates before committing one
+undo step. Empty clicks clear selection without opening a transaction. Browser
+pointer cancellation, lost capture, Escape, window blur, or loss of the main button
+cancel the gesture and preserve redo. These follow the native
+[Pointer Events capture lifecycle](https://www.w3.org/TR/pointerevents3/#pointercapture).
+Capture loss is handled on the canvas itself, including inside shadow roots;
+document-retargeted loss after canvas removal also cancels. Ancestor transform
+validation follows slots and shadow hosts.
+
+A change in canvas layout, backing dimensions, or viewport cancels at the next
+pointer move/release rather than applying a jump. `cancel()` lets the host abort
+immediately before changing layout or the viewport. External controller completion
+releases the binding's pointer ownership; a later pointer release cannot finalize
+an application's replacement transaction. Invalid geometry or capture failures
+roll back an owned drag and call `onError`; without a handler, errors use browser
+error reporting. Errors thrown by the handler are also reported to the browser.
+
+The binding sets inline `touch-action: none !important` while attached, so touch
+input can move annotations without browser panning. Disposal removes its listeners,
+cancels its drag, releases capture, and restores the prior inline touch-action value
+and priority if the host has not changed it. Selection remains runtime state;
+pointer bindings add no data to saved image documents.
 
 Attaching a preview schedules its first frame. Edits and undo/redo coalesce into
 at most one pending animation frame, which draws the latest document, target, and
@@ -342,6 +403,9 @@ Transaction tests cover grouped geometry/scene edits, cancellation, no-op groups
 redo preservation, subscriber ordering, live draft pixels, and disposal.
 Interaction tests cover runtime selection, transformed moves, copied inputs,
 no-op gestures, edit ownership, cancellation, history, and preview/PNG pixels.
+Pointer tests use real browser mouse input and capture to check CSS/bitmap
+coordinates, outside-canvas moves, final release coordinates, cancellation,
+transaction ownership, layout changes, and binding disposal.
 Annotation tests cover painter order, alpha, transformed line strokes, cropped
 outlines and holes, remapped geometry, fractional/rotated clipping, decoded PNGs,
 and controller annotation commands.

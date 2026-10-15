@@ -85,7 +85,7 @@ positive area and lie completely within the original source.
 | --- | --- |
 | `ImageSource` | Original image `{ id, width, height }` metadata. |
 | `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
-| `ImageAdjustments` | Source-image brightness factor from 0 to 2, with 1 unchanged. |
+| `ImageAdjustments` | Source-image brightness and contrast factors from 0 to 2, with 1 unchanged. |
 | `ImageDocument` | `{ source, geometry, adjustments, annotations }`; serializable state without image handles or viewport state. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
 | `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, and an empty scene. Copies caller-owned objects. |
@@ -109,14 +109,22 @@ resource/rendering boundary.
 Defaults apply only during document creation. Planning and updates require complete
 document geometry and reject omitted fields in restored snapshots. Legacy documents
 without an `annotations` field restore an empty scene, and those without `adjustments`
-restore neutral brightness. Incomplete adjustment objects and malformed scenes are
-rejected. Every returned snapshot includes both fields.
+restore neutral adjustments. Older brightness-only snapshots restore neutral contrast.
+Missing brightness in a supplied adjustment object, explicitly invalid adjustment values,
+and malformed scenes are rejected. Every returned snapshot includes both adjustments.
 
 Brightness multiplies encoded sRGB RGB channels before image geometry and resampling,
-rounding and clamping to 8-bit values. Alpha and annotation paints are unchanged. A
-factor of 0 produces black source pixels, 1 preserves the source, and 2 doubles channel
-values. Use `updateImageAdjustments(document, { brightness: 1 })` to reset. These edits
-are included in serialization, history, and transactions alongside geometry and scenes.
+rounding and clamping to 8-bit values. Contrast follows brightness: each channel becomes
+`128 + (channel - 128) * contrast`, again rounded and clamped to 8 bits. A contrast factor
+of 0 produces mid-gray (128), 1 preserves brightness-adjusted channels, and 2 doubles their
+distance from mid-gray. Alpha and annotation paints are unchanged. Both stages always
+start from the original source, without cumulative edits or resampling between them.
+
+With neutral contrast, brightness 0 produces black, 1 preserves the source, and 2 doubles
+channel values. `updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
+retaining brightness; either field can be patched independently or both together.
+These edits are included in serialization, history, and transactions alongside geometry
+and scenes.
 
 ```ts
 import {

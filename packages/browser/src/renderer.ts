@@ -91,7 +91,7 @@ export function presentFrame(target: CanvasTarget, image: ImageBitmap): void {
 /**
  * Binds one decoded, immutable original image to its document source id. ImageBitmap
  * ownership remains with the caller. Keeps one isolated, adjusted crop canvas,
- * reused across viewport/geometry changes with the same source region and brightness.
+ * reused across viewport/geometry changes with the same source region and adjustments.
  */
 export function createCanvasRenderer(sourceId: string, image: ImageBitmap): CanvasRenderer {
   if (typeof sourceId !== 'string' || sourceId.trim().length === 0) {
@@ -101,7 +101,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     throw new RangeError('Source bitmap must contain decoded pixels.');
   }
   let disposed = false;
-  let cached: { rect: Rect; brightness: number; canvas: CanvasTarget } | null = null;
+  let cached: { rect: Rect; brightness: number; contrast: number; canvas: CanvasTarget } | null = null;
 
   function validate(document: ImageDocument): ImageTransformPlan {
     if (disposed) {
@@ -117,8 +117,8 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     return plan;
   }
 
-  function croppedImage(rect: Rect, brightness: number): { image: ImageBitmap | CanvasTarget; x: number; y: number } {
-    if (brightness === 1 && rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height) {
+  function croppedImage(rect: Rect, brightness: number, contrast: number): { image: ImageBitmap | CanvasTarget; x: number; y: number } {
+    if (brightness === 1 && contrast === 1 && rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height) {
       return { image, x: 0, y: 0 };
     }
     // Preserve original pixel alignment; fractional crop edges are clipped only at final draw.
@@ -129,7 +129,8 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     };
     if (
       cached !== null && cached.rect.x === region.x && cached.rect.y === region.y &&
-      cached.rect.width === region.width && cached.rect.height === region.height && cached.brightness === brightness
+      cached.rect.width === region.width && cached.rect.height === region.height &&
+      cached.brightness === brightness && cached.contrast === contrast
     ) {
       return { image: cached.canvas, x: region.x, y: region.y };
     }
@@ -138,12 +139,16 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       // Copy at natural scale before filtering: drawImage can sample outside a source rect.
       const context = context2d(canvas);
       context.drawImage(image, region.x, region.y, region.width, region.height, 0, 0, region.width, region.height);
-      if (brightness !== 1) {
+      if (brightness !== 1 || contrast !== 1) {
         const pixels = context.getImageData(0, 0, region.width, region.height);
         const { data } = pixels;
         // Precompute 256 rounded/clamped channel values instead of doing so per pixel.
         const channels = new Uint8ClampedArray(256);
         for (let value = 0; value < channels.length; value++) channels[value] = value * brightness;
+        // Preserve each stage's 8-bit rounding/clamping while visiting image pixels only once.
+        if (contrast !== 1) {
+          for (let value = 0; value < channels.length; value++) channels[value] = 128 + (channels[value]! - 128) * contrast;
+        }
         for (let offset = 0; offset < data.length; offset += 4) {
           data[offset] = channels[data[offset]!]!;
           data[offset + 1] = channels[data[offset + 1]!]!;
@@ -158,7 +163,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     if (cached !== null) {
       release(cached.canvas);
     }
-    cached = { rect: region, brightness, canvas };
+    cached = { rect: region, brightness, contrast, canvas };
     return { image: canvas, x: region.x, y: region.y };
   }
 
@@ -193,7 +198,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     if (target.width <= 0 || target.height <= 0) {
       throw new RangeError('Destination canvas must have positive dimensions.');
     }
-    const sampled = croppedImage(plan.sourceRect, document.adjustments?.brightness ?? 1);
+    const sampled = croppedImage(plan.sourceRect, document.adjustments?.brightness ?? 1, document.adjustments?.contrast ?? 1);
     const placement = multiplyMatrices(sourceToCanvas, translationMatrix(sampled.x, sampled.y));
     finiteMatrix(placement);
     const context = context2d(target);

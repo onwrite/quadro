@@ -15,22 +15,22 @@ function initialDocument(): ImageDocument {
 }
 
 describe('image history', () => {
-  it('records pixel adjustments and preserves redo through canceled or unchanged adjustment transactions', () => {
+  it.each(['brightness', 'contrast'] as const)('records %s and preserves redo through canceled or unchanged adjustment transactions', key => {
     const history = createImageHistory(initialDocument());
     const original = history.document;
-    const darkened = history.commit(updateImageAdjustments(original, { brightness: 0.5 }));
+    const adjusted = history.commit(updateImageAdjustments(original, { [key]: 0.5 }));
     expect(history.undo()).toBe(original);
-    expect(history.redo()).toBe(darkened);
+    expect(history.redo()).toBe(adjusted);
     history.undo();
     history.beginTransaction();
-    history.commit(updateImageAdjustments(history.document, { brightness: 1.5 }));
+    history.commit(updateImageAdjustments(history.document, { [key]: 1.5 }));
     expect(history.cancelTransaction()).toBe(original);
     expect(history.canRedo).toBe(true);
     history.beginTransaction();
-    history.commit(updateImageAdjustments(history.document, { brightness: 0 }));
-    history.commit(updateImageAdjustments(history.document, { brightness: 1 }));
+    history.commit(updateImageAdjustments(history.document, { [key]: 0 }));
+    history.commit(updateImageAdjustments(history.document, { [key]: 1 }));
     expect(history.commitTransaction()).toBe(original);
-    expect(history.redo()).toBe(darkened);
+    expect(history.redo()).toBe(adjusted);
   });
 
   it('walks backwards and forwards through complete edit snapshots in order', () => {

@@ -39,6 +39,13 @@ it. An unchanged final value adds no history step. Geometry/annotation controls 
 export are disabled while adjusting; zoom remains available. Replacing the image or
 unmounting cancels the draft. Annotation paint colors and alpha remain unchanged.
 
+Contrast uses the same Apply/Cancel/Reset workflow and keeps the current brightness.
+Its range is 0% (mid-gray) through 100% (unchanged) to 200% (twice the distance from
+mid-gray). It applies after brightness, with each stage rounded/clamped to 8 bits.
+Reset changes only the active adjustment. Each completed adjustment is one undo step;
+canceling or returning to the starting value preserves redo. Only one adjustment panel
+can be active, while zoom remains available.
+
 Output size sets the exported width and height in positive, whole pixels. Aspect ratio
 is locked by default; changing either dimension calculates the other, rounded to the
 nearest pixel with a minimum of one. Uncheck the lock for independent dimensions.
@@ -85,7 +92,7 @@ remaps annotation transforms, including their stroke scale. Preview and PNG expo
 continue to render from the original bitmap. Size controls are disabled during crop
 mode and annotation gestures. This adds no SDK API or dependencies.
 
-Brightness uses `editor.updateAdjustments` inside an ordinary controller transaction,
+Brightness and contrast use `editor.updateAdjustments` inside ordinary controller transactions,
 with source pixels processed before annotation paint. The controller prepares adjusted
 preview frames and PNG exports in a worker when supported, retaining only the latest
 pending preview request. Its neutral path redraws without waiting for an older job.
@@ -160,8 +167,9 @@ Output size tests cover locked rounding, free dimensions, re-locking, validation
 drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and history.
 Combined edits cover explicit-size quarter turns, cropping without stretching, natural
 size reset, and repeated crops at fractional source coordinates.
-Brightness tests check live image pixels beneath unchanged annotation paint, whole-edit
-undo/redo, Apply/Cancel/Reset, no-op redo preservation, and replacement/teardown.
+Adjustment tests check brightness/contrast composition, live image pixels beneath unchanged
+annotation paint, whole-edit undo/redo, Apply/Cancel/Reset, independent resets, no-op redo
+preservation, and replacement/teardown.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

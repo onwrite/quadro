@@ -72,18 +72,21 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
 
 describe('Canvas renderer pixels', () => {
   it.each([false, true])('adjusts source RGB without changing alpha, annotations, or the original (HTML-only buffers: %s)', async htmlOnly => {
-    const colors = [[60, 120, 180, 255], [200, 100, 40, 255], [100, 150, 200, 128], [0, 0, 0, 0], [240, 240, 240, 255], [10, 20, 30, 255]];
+    const colors = [[60, 120, 180, 255], [200, 100, 40, 255], [100, 150, 200, 128], [0, 0, 0, 0], [240, 240, 240, 255], [85, 101, 171, 255]];
     const { bitmap, renderer, state } = await fixture(3, 2, colors);
     if (htmlOnly) vi.stubGlobal('OffscreenCanvas', undefined);
     const target = canvas(3, 2);
     const original = canvas(3, 2);
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     const sourcePixels = pixels(original);
-    for (const [brightness, expected] of [
-      [0.5, [30, 60, 90, 255]], [2, [120, 240, 255, 255]],
-      [0, [0, 0, 0, 255]], [0.5, [30, 60, 90, 255]], [1, colors[0]!],
+    for (const [brightness, contrast, expected] of [
+      [0.5, 1, [30, 60, 90, 255]], [2, 1, [120, 240, 255, 255]],
+      [0, 1, [0, 0, 0, 255]], [0.5, 1, [30, 60, 90, 255]], [1, 1, colors[0]!],
+      [1, 0, [128, 128, 128, 255]], [1, 0.5, [94, 124, 154, 255]],
+      [1, 2, [0, 112, 232, 255]], [1, 1, colors[0]!],
+      [0.5, 2, [0, 0, 52, 255]],
     ] as const) {
-      const edited = updateImageAdjustments(state, { brightness });
+      const edited = updateImageAdjustments(state, { brightness, contrast });
       const saved = JSON.stringify(edited);
       renderer.render(target, edited);
       expect(pixels(target)[0]).toEqual(expected);
@@ -91,7 +94,15 @@ describe('Canvas renderer pixels', () => {
       expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(pixels(target));
       expect(JSON.stringify(edited)).toBe(saved);
     }
-    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0 }), {
+    renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5 }));
+    expect(pixels(target)[1]).toEqual([192, 164, 104, 255]); // Brightness clips before contrast reduces it.
+    renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
+    expect(pixels(target)[5]).toEqual([128, 176, 255, 255]); // Brightness rounds before contrast scales it.
+    const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
+    Reflect.deleteProperty(legacy.adjustments, 'contrast');
+    renderer.render(target, legacy);
+    expect(pixels(target)[0]).toEqual([30, 60, 90, 255]);
+    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0 }), {
       type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
       opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
     });

@@ -72,8 +72,8 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
-  function setBrightness(root: HTMLElement, percent: number): void {
-    const slider = root.querySelector<HTMLInputElement>('[data-brightness-slider]')!;
+  function setAdjustment(root: HTMLElement, key: 'brightness' | 'contrast', percent: number): void {
+    const slider = root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!;
     slider.value = String(percent);
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -89,8 +89,8 @@ describe('vanilla SDK demo', () => {
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
     await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-    setBrightness(root, 125);
-    setBrightness(root, 150);
+    setAdjustment(root, 'brightness', 125);
+    setAdjustment(root, 'brightness', 150);
     await expect.poll(previewPixel).toEqual([120, 135, 150, 255]);
     expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-crop]')!.disabled).toBe(true);
@@ -126,38 +126,82 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
-  it('preserves redo on canceled/unchanged brightness and cancels drafts on image replacement or teardown', async () => {
+  it('combines contrast with brightness, applies one undo step, and resets only contrast', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('contrast.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('contrast.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    setAdjustment(root, 'brightness', 150);
+    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    const brightened = await exportPixels();
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
+    await page.getByRole('button', { name: 'Contrast', exact: true }).click();
+    setAdjustment(root, 'contrast', 150);
+    setAdjustment(root, 'contrast', 50);
+    await expect.poll(previewPixel).toEqual([124, 132, 139, 255]);
+    expect(root.querySelector<HTMLButtonElement>('[data-brightness]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
+    expect(canvas.style.pointerEvents).toBe('none');
+    await page.getByRole('button', { name: 'Apply contrast', exact: true }).click();
+    const combined = await exportPixels();
+    expect([combined.width, combined.height]).toEqual([120, 80]);
+    expect(combined.pixel(5, 5)).toEqual([124, 132, 139, 255]);
+    const center = combined.pixel(60, 40);
+    for (const [index, expected] of [107, 149, 148].entries()) expect(Math.abs(center[index]! - expected)).toBeLessThanOrEqual(1);
+    expect(center[3]).toBe(255);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(brightened.pixels);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(combined.pixels);
+    await page.getByRole('button', { name: 'Contrast', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset contrast', exact: true }).click();
+    await expect.poll(previewPixel).toEqual([120, 135, 150, 255]);
+    await page.getByRole('button', { name: 'Cancel contrast', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(combined.pixels);
+    await page.getByRole('button', { name: 'Contrast', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset contrast', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply contrast', exact: true }).click();
+    expect(root.querySelector<HTMLInputElement>('[data-brightness-slider]')!.valueAsNumber).toBe(150);
+    expect((await exportPixels()).pixels).toEqual(brightened.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(combined.pixels);
+  });
+
+  it.each(['brightness', 'contrast'] as const)('preserves redo on canceled/unchanged %s and cancels drafts on image replacement or teardown', async key => {
     const { root, dispose } = await fixture();
-    await open(await imageFile('cancel-brightness.png'));
-    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('cancel-brightness.png');
+    const label = key === 'brightness' ? 'Brightness' : 'Contrast';
+    await open(await imageFile(`cancel-${key}.png`));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`cancel-${key}.png`);
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     for (const finish of ['cancel', 'Escape', 'reset'] as const) {
-      await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-      setBrightness(root, 50);
+      await page.getByRole('button', { name: label, exact: true }).click();
+      setAdjustment(root, key, 50);
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
-      expect(root.querySelector('[data-brightness-value]')!.textContent).toBe('50%');
-      if (finish === 'cancel') await page.getByRole('button', { name: 'Cancel brightness', exact: true }).click();
+      expect(root.querySelector(`[data-${key}-value]`)!.textContent).toBe('50%');
+      if (finish === 'cancel') await page.getByRole('button', { name: `Cancel ${key}`, exact: true }).click();
       else if (finish === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
       else {
-        await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
-        await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+        await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
+        await page.getByRole('button', { name: `Apply ${key}`, exact: true }).click();
       }
-      expect(root.querySelector('[data-brightness-controls]')!.hasAttribute('hidden')).toBe(true);
+      expect(root.querySelector(`[data-${key}-controls]`)!.hasAttribute('hidden')).toBe(true);
       expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector('[data-brightness]'));
+      expect(document.activeElement).toBe(root.querySelector(`[data-${key}]`));
     }
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-    setBrightness(root, 50);
+    await page.getByRole('button', { name: label, exact: true }).click();
+    setAdjustment(root, key, 50);
     await open(await imageFile('replacement.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('replacement.png · 90 × 60');
-    expect(root.querySelector('[data-brightness-controls]')!.hasAttribute('hidden')).toBe(true);
-    expect(root.querySelector<HTMLInputElement>('[data-brightness-slider]')!.valueAsNumber).toBe(100);
+    expect(root.querySelector(`[data-${key}-controls]`)!.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!.valueAsNumber).toBe(100);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-    setBrightness(root, 150);
+    await page.getByRole('button', { name: label, exact: true }).click();
+    setAdjustment(root, key, 150);
     dispose();
     expect(root.childElementCount).toBe(0);
   });

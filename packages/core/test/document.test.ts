@@ -7,24 +7,34 @@ const source: ImageSource = { id: 'original', width: 400, height: 300 };
 describe('image documents', () => {
   it('copies and serializes immutable pixel adjustments independently of geometry and restores neutral legacy values', () => {
     const before = createImageDocument(source, { rotation: Math.PI / 2 });
-    const patch = { brightness: 1.5 };
+    const patch = { brightness: 1.5, contrast: 0.5 };
     const after = updateImageAdjustments(before, patch);
-    patch.brightness = 0;
-    expect(before.adjustments.brightness).toBe(1);
-    expect(after.adjustments.brightness).toBe(1.5);
-    expect(Reflect.set(after.adjustments, 'brightness', 0)).toBe(false);
+    patch.brightness = patch.contrast = 0;
+    expect(before.adjustments).toEqual({ brightness: 1, contrast: 1 });
+    expect(after.adjustments).toEqual({ brightness: 1.5, contrast: 0.5 });
+    expect(Reflect.set(after.adjustments, 'contrast', 0)).toBe(false);
     expect(planImageTransform(after)).toEqual(planImageTransform(before));
     const restored = JSON.parse(JSON.stringify(after)) as ImageDocument;
-    expect(updateImageGeometry(restored, { flipX: true }).adjustments).toEqual({ brightness: 1.5 });
+    expect(updateImageGeometry(restored, { flipX: true }).adjustments).toEqual({ brightness: 1.5, contrast: 0.5 });
     expect(updateImageAdjustments(restored, {})).toEqual(after);
+    Reflect.deleteProperty(restored.adjustments, 'contrast');
+    expect(updateImageAdjustments(restored, {}).adjustments).toEqual({ brightness: 1.5, contrast: 1 });
+    expect(planImageTransform(restored)).toEqual(planImageTransform(before));
     Reflect.deleteProperty(restored, 'adjustments');
-    expect(updateImageAdjustments(restored, {}).adjustments).toEqual({ brightness: 1 });
+    expect(updateImageAdjustments(restored, {}).adjustments).toEqual({ brightness: 1, contrast: 1 });
   });
 
   it('rejects non-finite, out-of-range, and incomplete pixel adjustments without changing a snapshot', () => {
     const before = createImageDocument(source);
-    for (const brightness of [-0.01, 2.01, NaN, Infinity]) {
-      expect(() => updateImageAdjustments(before, { brightness })).toThrow(RangeError);
+    for (const key of ['brightness', 'contrast'] as const) {
+      for (const value of [-0.01, 2.01, NaN, Infinity]) {
+        expect(() => updateImageAdjustments(before, { [key]: value })).toThrow(RangeError);
+      }
+    }
+    for (const value of [undefined, null, '1']) {
+      const invalid = JSON.parse(JSON.stringify(before)) as ImageDocument;
+      Reflect.set(invalid.adjustments, 'contrast', value);
+      expect(() => planImageTransform(invalid)).toThrow(RangeError);
     }
     const restored = JSON.parse(JSON.stringify(before)) as ImageDocument;
     Reflect.deleteProperty(restored.adjustments, 'brightness');

@@ -141,7 +141,7 @@ export function createEditorController(
   }
 
   function workerFor(document: ImageDocument): ReturnType<typeof createRenderWorker> | null {
-    if (document.adjustments.brightness === 1 || workerDisabled) return null;
+    if (workerDisabled || document.adjustments.brightness === 1 && document.adjustments.contrast === 1) return null;
     if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
     if (!background) {
       try { background = createRenderWorker(document.source.id, image); }

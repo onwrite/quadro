@@ -27,10 +27,15 @@
             <button data-orientation="vertical" type="button" disabled><span aria-hidden="true">↕</span> Flip vertical</button>
             <button data-crop type="button" aria-expanded="false" aria-controls="crop-controls" disabled><span aria-hidden="true">⌗</span> Crop</button>
             <button data-brightness type="button" aria-expanded="false" aria-controls="brightness-controls" disabled><span aria-hidden="true">☀</span> Brightness</button>
+            <button data-contrast type="button" aria-expanded="false" aria-controls="contrast-controls" disabled><span aria-hidden="true">◐</span> Contrast</button>
           </div>
-          <div data-brightness-controls id="brightness-controls" class="brightness-controls" role="group" aria-label="Brightness adjustment" hidden>
-            <label class="brightness-slider">Brightness <input data-brightness-slider aria-label="Brightness" type="range" min="0" max="200" step="1" value="100" /><span data-brightness-value>100%</span></label>
-            <div class="brightness-actions"><button data-brightness-apply class="button export-button" type="button" aria-label="Apply brightness">Apply</button><button data-brightness-cancel class="button" type="button" aria-label="Cancel brightness">Cancel</button><button data-brightness-reset class="quiet-button" type="button" aria-label="Reset brightness">Reset</button></div>
+          <div data-brightness-controls id="brightness-controls" class="adjustment-controls" role="group" aria-label="Brightness adjustment" hidden>
+            <label class="adjustment-slider">Brightness <input data-brightness-slider aria-label="Brightness" type="range" min="0" max="200" step="1" value="100" /><span data-brightness-value>100%</span></label>
+            <div class="adjustment-actions"><button data-brightness-apply class="button export-button" type="button" aria-label="Apply brightness">Apply</button><button data-brightness-cancel class="button" type="button" aria-label="Cancel brightness">Cancel</button><button data-brightness-reset class="quiet-button" type="button" aria-label="Reset brightness">Reset</button></div>
+          </div>
+          <div data-contrast-controls id="contrast-controls" class="adjustment-controls" role="group" aria-label="Contrast adjustment" hidden>
+            <label class="adjustment-slider">Contrast <input data-contrast-slider aria-label="Contrast" type="range" min="0" max="200" step="1" value="100" /><span data-contrast-value>100%</span></label>
+            <div class="adjustment-actions"><button data-contrast-apply class="button export-button" type="button" aria-label="Apply contrast">Apply</button><button data-contrast-cancel class="button" type="button" aria-label="Cancel contrast">Cancel</button><button data-contrast-reset class="quiet-button" type="button" aria-label="Reset contrast">Reset</button></div>
           </div>
           <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
             <div class="crop-fields">

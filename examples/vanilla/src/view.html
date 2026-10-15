@@ -20,6 +20,12 @@
       </div>
       <div class="workspace">
         <div class="preview-column">
+          <div class="image-tools" role="group" aria-label="Image orientation">
+            <button data-orientation="left" type="button" title="Rotate left 90°" disabled><span aria-hidden="true">↶</span> Rotate left</button>
+            <button data-orientation="right" type="button" title="Rotate right 90°" disabled><span aria-hidden="true">↷</span> Rotate right</button>
+            <button data-orientation="horizontal" type="button" disabled><span aria-hidden="true">↔</span> Flip horizontal</button>
+            <button data-orientation="vertical" type="button" disabled><span aria-hidden="true">↕</span> Flip vertical</button>
+          </div>
           <div data-stage class="stage">
             <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them and rectangle corners to resize. Escape cancels a gesture."></canvas>
             <svg data-selection class="selection-overlay"></svg>

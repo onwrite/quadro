@@ -41,6 +41,8 @@ export function mountDemo(root: HTMLElement): () => void {
   const remove = element<HTMLButtonElement>('[data-delete]');
   const exportButton = element<HTMLButtonElement>('[data-export]');
   const message = element<HTMLElement>('[data-message]');
+  const imageInfo = element<HTMLElement>('[data-image-info]');
+  const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
   const events = new AbortController();
   const downloads = new Map<string, number>();
   let active: Session | null = null;
@@ -73,6 +75,7 @@ export function mountDemo(root: HTMLElement): () => void {
     undo.disabled = !state?.canUndo;
     redo.disabled = !state?.canRedo;
     rectangle.disabled = line.disabled = annotations.disabled = state === undefined || busy;
+    for (const button of orientationButtons) button.disabled = state === undefined || busy;
     remove.disabled = !state?.selectedAnnotationId || busy;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
     exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Export PNG ↗';
@@ -86,8 +89,7 @@ export function mountDemo(root: HTMLElement): () => void {
     annotations.value = state?.selectedAnnotationId ?? '';
     element('[data-count]').textContent = String(nodes.length);
     element('[data-scene-empty]').hidden = nodes.length > 0;
-    const source = state?.document.source;
-    element('[data-image-info]').textContent = source && active ? `${active.name} · ${source.width} × ${source.height}` : 'No image loaded';
+    if (state === undefined) imageInfo.textContent = 'No image loaded';
     scheduleSelection();
   }
 
@@ -95,6 +97,8 @@ export function mountDemo(root: HTMLElement): () => void {
     if (active === null || disposed) return;
     active.pointers?.cancel();
     active.resize?.cancel();
+    const output = planImageTransform(active.editor.state.document).outputSize;
+    imageInfo.textContent = `${active.name} · ${output.width} × ${output.height}`;
     const { width, height } = stage.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
     const density = window.devicePixelRatio || 1;
@@ -102,7 +106,6 @@ export function mountDemo(root: HTMLElement): () => void {
     const bitmapHeight = Math.max(1, Math.round(height * density));
     if (canvas.width !== bitmapWidth) canvas.width = bitmapWidth;
     if (canvas.height !== bitmapHeight) canvas.height = bitmapHeight;
-    const output = planImageTransform(active.editor.state.document).outputSize;
     const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 48) / output.width, Math.max(1, height - 48) / output.height, 1) : Number(zoom.value);
     // CSS pixels and backing pixels can differ, including from rounded DPR sizes.
     viewport = {
@@ -198,12 +201,30 @@ export function mountDemo(root: HTMLElement): () => void {
     });
   }
 
+  function orient(action: string): void {
+    command(({ editor }) => {
+      const geometry = editor.state.document.geometry;
+      const turns = Math.round(geometry.rotation / (Math.PI / 2));
+      if (action === 'left' || action === 'right') {
+        editor.updateGeometry({ rotation: ((turns + (action === 'left' ? 3 : 1)) % 4) * Math.PI / 2 });
+        status(`Rotated image ${action} 90°.`);
+      } else if (action === 'horizontal' || action === 'vertical') {
+        // Core flips precede rotation; the UI flips along the displayed axes.
+        const axis = (action === 'horizontal') !== (turns % 2 !== 0) ? 'flipX' : 'flipY';
+        editor.updateGeometry({ [axis]: !geometry[axis] });
+        status(`Flipped image ${action === 'horizontal' ? 'horizontally' : 'vertically'}.`);
+      }
+      refreshViewport();
+    });
+  }
+
   async function exportPng(): Promise<void> {
     const session = active;
     if (!session || session.exports > 0 || session.editor.state.isTransactionActive) return;
     session.exports++;
     syncControls();
     try {
+      const output = planImageTransform(session.editor.state.document).outputSize;
       const png = await session.editor.exportPng();
       if (disposed) return;
       const url = URL.createObjectURL(png);
@@ -215,7 +236,7 @@ export function mountDemo(root: HTMLElement): () => void {
       anchor.click();
       anchor.remove();
       downloads.set(url, window.setTimeout(() => { URL.revokeObjectURL(url); downloads.delete(url); }, 60_000));
-      if (active === session) status('PNG exported at original image size.');
+      if (active === session) status(`PNG exported · ${output.width} × ${output.height}.`);
     } catch (error) {
       if (!disposed && active === session) report(error);
     } finally {
@@ -237,8 +258,9 @@ export function mountDemo(root: HTMLElement): () => void {
   element('[data-sample]').addEventListener('click', useSample, listen);
   rectangle.addEventListener('click', () => add('rectangle'), listen);
   line.addEventListener('click', () => add('line'), listen);
-  undo.addEventListener('click', () => command(({ editor }) => { editor.undo(); }), listen);
-  redo.addEventListener('click', () => command(({ editor }) => { editor.redo(); }), listen);
+  undo.addEventListener('click', () => command(({ editor }) => { editor.undo(); refreshViewport(); }), listen);
+  redo.addEventListener('click', () => command(({ editor }) => { editor.redo(); refreshViewport(); }), listen);
+  for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
   remove.addEventListener('click', () => command(({ editor }) => {
     const id = editor.state.selectedAnnotationId;
     if (id) editor.removeAnnotation(id);

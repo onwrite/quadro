@@ -32,6 +32,20 @@ async function imageFile(name: string, width = 120, height = 80): Promise<File> 
   return new File([blob], name, { type: 'image/png' });
 }
 
+async function quadrantFile(): Promise<File> {
+  const canvas = source(120, 480); // Portrait fixture requires refitting on quarter turns.
+  const context = canvas.getContext('2d')!;
+  for (const [color, x, y] of [
+    ['rgb(240, 30, 20)', 0, 0], ['rgb(20, 180, 40)', 60, 0],
+    ['rgb(20, 60, 220)', 0, 240], ['rgb(230, 180, 10)', 60, 240],
+  ] as const) {
+    context.fillStyle = color;
+    context.fillRect(x, y, 60, 240);
+  }
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('PNG encoding failed.'))));
+  return new File([blob], 'quadrants.png', { type: 'image/png' });
+}
+
 async function fixture() {
   const root = document.createElement('div');
   document.body.append(root);
@@ -58,6 +72,88 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
+  it('rotates and flips along displayed axes with identical preview/PNG semantics and one history step per action', async () => {
+    const { root } = await fixture();
+    await open(await quadrantFile());
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
+    const red = [240, 30, 20, 255];
+    const green = [20, 180, 40, 255];
+    const blue = [20, 60, 220, 255];
+    const gold = [230, 180, 10, 255];
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    async function check(width: number, height: number, colors: number[][]) {
+      expect(root.querySelector('[data-image-info]')?.textContent).toContain(`${width} × ${height}`);
+      const scale = Math.min((canvas.clientWidth - 48) / width, (canvas.clientHeight - 48) / height, 1);
+      const points = [[10, 10], [width - 11, 10], [10, height - 11], [width - 11, height - 11]];
+      await expect.poll(() => points.map(([x, y]) => Array.from(canvas.getContext('2d')!.getImageData(
+        Math.round((canvas.width - width * scale) / 2 + x! * scale),
+        Math.round((canvas.height - height * scale) / 2 + y! * scale), 1, 1,
+      ).data))).toEqual(colors);
+      const png = await exportPixels();
+      expect([png.width, png.height]).toEqual([width, height]);
+      expect(points.map(([x, y]) => png.pixel(x!, y!))).toEqual(colors);
+      return png;
+    }
+    const original = await check(120, 480, [red, green, blue, gold]);
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    await check(480, 120, [blue, red, gold, green]);
+    await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    await check(480, 120, [red, blue, green, gold]);
+    await page.getByRole('button', { name: 'Flip vertical', exact: true }).click();
+    await check(480, 120, [green, gold, red, blue]);
+    await page.getByRole('button', { name: 'Rotate left', exact: true }).click();
+    const final = await check(120, 480, [gold, blue, green, red]);
+    for (let index = 0; index < 4; index++) await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    expect((await check(120, 480, [red, green, blue, gold])).pixels).toEqual(original.pixels);
+    for (let index = 0; index < 4; index++) await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(final.pixels);
+    for (let index = 0; index < 4; index++) await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('button', { name: 'Rotate left', exact: true }).click();
+    await check(480, 120, [green, gold, red, blue]);
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    expect((await check(120, 480, [red, green, blue, gold])).pixels).toEqual(original.pixels);
+  });
+
+  it('anchors annotations and their selection to rotated/flipped content and keeps dragging usable', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('anchored.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('anchored.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const id = list.value;
+    const left = (canvas.clientWidth - 120) / 2;
+    const top = (canvas.clientHeight - 80) / 2;
+    await commands.demoPointer('down', left + 60, top + 40);
+    expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]'), button => button.disabled)).toEqual([true, true, true, true]);
+    await commands.demoPointer('up', left + 72, top + 48);
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    const outputLeft = (canvas.clientWidth - 80) / 2;
+    const outputTop = (canvas.clientHeight - 120) / 2;
+    const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
+    await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 16);
+    expect(path.getBoundingClientRect().width).toBeCloseTo(32);
+    expect((await exportPixels()).pixel(19, 90)[1]).toBeGreaterThan(110);
+    await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 32);
+    const flipped = await exportPixels();
+    expect(flipped.pixel(60, 90)[1]).toBeGreaterThan(110);
+    expect(flipped.pixel(20, 40)).toEqual([80, 90, 100, 255]);
+    expect(list.value).toBe(id);
+    await commands.demoPointer('down', outputLeft + 48, outputTop + 72);
+    await commands.demoPointer('up', outputLeft + 56, outputTop + 84);
+    await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 40);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 32);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 16);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(outlineLeft).toBeCloseTo(left + 48);
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
+  });
+
   it('opens a real file, drags an annotation with undo/redo, and downloads full-size PNG pixels independently of zoom', async () => {
     const { root } = await fixture();
     await open(await imageFile('small.png'));

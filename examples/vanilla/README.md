@@ -15,7 +15,10 @@ builds both SDK packages first. Changes to the demo reload automatically; restar
 the command after changing SDK source to rebuild its package exports.
 
 The generated sample works immediately, with no network requests or external image
-assets. Open a local image, add a rectangle or line, and drag it on the preview.
+assets. Open a local image and use the orientation controls to rotate it left/right
+in 90° steps or flip it horizontally/vertically as currently displayed. Each action
+is one undo step. Annotations stay anchored to image content through these edits.
+Add a rectangle or line and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
 annotation in the list to select or remove it. A contrasting outline identifies the
 selected rectangle or line on the preview. Drag a rectangle's corner handles to resize
@@ -25,8 +28,10 @@ rotation handles, and pixel adjustments are still future work.
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
 including display density changes that leave the CSS viewport unchanged;
-zoom and canvas layout never change document state or exported dimensions. Export
-downloads a new PNG at the original image size, with annotations. Original file
+zoom and canvas layout never change document state or exported dimensions. The image
+info shows the current output dimensions and updates after orientation edits and
+undo/redo. Export downloads a new PNG at full output resolution, with annotations;
+quarter turns swap width and height. Original file
 metadata is not copied. Local files are decoded in the browser and are not uploaded.
 
 ## Ownership and boundaries
@@ -36,6 +41,14 @@ controls, downloads, and teardown. The SDK owns document edits, history, picking
 pointer gestures, rendering, and PNG encoding. No framework or runtime dependency
 was added. Vite is explicitly declared as a development dependency to serve and
 bundle the example, including local TypeScript and CSS.
+
+Orientation controls call `editor.updateGeometry`; the core remaps annotation
+transforms and the existing renderer supplies matching preview/export pixels. Flip
+buttons use displayed axes, mapping them to the core's source-axis flags according
+to the current quarter turn. Rotation is normalized to four quarter-turn values.
+Orientation controls are disabled during move/resize gestures. Orientation edits and
+history navigation refresh the preview viewport from the planned output size while
+preserving the chosen zoom. No orientation data is stored in the viewport itself.
 
 `src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
@@ -80,6 +93,9 @@ PNG pixels with and without selection.
 Resize tests cover all four corners, final release coordinates, live drafts, transformed
 coordinates, positive dimensions, no-op gestures, cancellation, history ownership,
 fixed handle sizing under zoom/density, hidden-handle picking, and resized PNG pixels.
+Orientation tests use an asymmetric image to compare preview and PNG corner pixels,
+displayed-axis flips after rotation, refitting on quarter turns, history round trips,
+and annotation anchoring, selection, and dragging after geometry changes.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

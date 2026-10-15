@@ -94,7 +94,7 @@ describe('background image rendering', () => {
     const worker = createRenderWorker('worker', image);
     const direct = createCanvasRenderer('worker', image);
     cleanup.push(() => worker.dispose(), () => direct.dispose());
-    const edited = updateImageGeometry(updateImageAdjustments(document, { brightness: 1.5, contrast: 0.5 }), {
+    const edited = updateImageGeometry(updateImageAdjustments(document, { brightness: 1.5, contrast: 0.5, saturation: 0.25 }), {
       crop: { x: 0.25, y: 0.5, width: 3.5, height: 3 }, flipX: true, rotation: Math.PI / 2,
       outputSize: { width: 6, height: 7 },
     });
@@ -106,11 +106,11 @@ describe('background image rendering', () => {
     } finally { frame.close(); }
     expect(pixels(await decode(await worker.exportPng(edited)))).toEqual(pixels(await decode(await direct.exportPng(edited))));
     expect(image.width).toBe(4);
-    const invalid = { ...edited, adjustments: { brightness: 1, contrast: NaN } } as ImageDocument;
+    const invalid = { ...edited, adjustments: { brightness: 1, contrast: 1, saturation: NaN } } as ImageDocument;
     await expect(worker.preview(invalid, 6, 7, {})).rejects.toThrow(RangeError);
   });
 
-  it.each(['brightness', 'contrast'] as const)('coalesces %s behind one in-flight preview and closes stale frames after cancel, detach, and disposal', async key => {
+  it.each(['brightness', 'contrast', 'saturation'] as const)('coalesces %s behind one in-flight preview and closes stale frames after cancel, detach, and disposal', async key => {
     const gate = gateWorker();
     const { image, document } = await fixture();
     const errors: unknown[] = [];
@@ -132,7 +132,7 @@ describe('background image rendering', () => {
     const latest = gate.sent.filter(request => request.type === 'preview').at(-1);
     expect(latest?.type === 'preview' && latest.document.adjustments[key]).toBe(0.8);
     gate.release();
-    const expected = key === 'brightness' ? 64 : 90;
+    const expected = { brightness: 64, contrast: 90, saturation: 87 }[key];
     await expect.poll(() => pixels(canvas)[0]).toBe(expected);
 
     editor.beginTransaction(); editor.updateAdjustments({ [key]: 0.3 });
@@ -159,7 +159,7 @@ describe('background image rendering', () => {
     expect(errors).toEqual([]);
   });
 
-  it.each(['brightness', 'contrast'] as const)('captures %s exports through later edits and disposal, keeping its worker alive only until encoding completes', async key => {
+  it.each(['brightness', 'contrast', 'saturation'] as const)('captures %s exports through later edits and disposal, keeping its worker alive only until encoding completes', async key => {
     const gate = gateWorker();
     const { image, document } = await fixture();
     const editor = createEditorController(document, image);
@@ -170,7 +170,9 @@ describe('background image rendering', () => {
     editor.dispose();
     expect(gate.terminations).toBe(0);
     const png = await decode(await exporting);
-    expect(pixels(png).slice(0, 4)).toEqual(key === 'brightness' ? [40, 60, 80, 255] : [104, 124, 144, 255]);
+    expect(pixels(png).slice(0, 4)).toEqual({
+      brightness: [40, 60, 80, 255], contrast: [104, 124, 144, 255], saturation: [97, 117, 137, 255],
+    }[key]);
     expect(gate.terminations).toBe(1);
     expect(image.width).toBe(4);
   });

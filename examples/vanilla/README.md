@@ -46,6 +46,12 @@ Reset changes only the active adjustment. Each completed adjustment is one undo 
 canceling or returning to the starting value preserves redo. Only one adjustment panel
 can be active, while zoom remains available.
 
+Saturation follows brightness and contrast. Its range is 0% (weighted grayscale), 100%
+(unchanged), and 200% (stronger color). Gray mixes encoded RGB channels with weights
+0.2126, 0.7152, and 0.0722; saturation moves each channel toward or away from that gray.
+Alpha and annotation paint remain unchanged. Its Apply/Cancel/Reset controls use the
+same transaction workflow. Reset saturation retains the current brightness and contrast.
+
 Output size sets the exported width and height in positive, whole pixels. Aspect ratio
 is locked by default; changing either dimension calculates the other, rounded to the
 nearest pixel with a minimum of one. Uncheck the lock for independent dimensions.
@@ -92,7 +98,7 @@ remaps annotation transforms, including their stroke scale. Preview and PNG expo
 continue to render from the original bitmap. Size controls are disabled during crop
 mode and annotation gestures. This adds no SDK API or dependencies.
 
-Brightness and contrast use `editor.updateAdjustments` inside ordinary controller transactions,
+Brightness, contrast, and saturation use `editor.updateAdjustments` inside ordinary controller transactions,
 with source pixels processed before annotation paint. The controller prepares adjusted
 preview frames and PNG exports in a worker when supported, retaining only the latest
 pending preview request. Its neutral path redraws without waiting for an older job.
@@ -167,7 +173,7 @@ Output size tests cover locked rounding, free dimensions, re-locking, validation
 drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and history.
 Combined edits cover explicit-size quarter turns, cropping without stretching, natural
 size reset, and repeated crops at fractional source coordinates.
-Adjustment tests check brightness/contrast composition, live image pixels beneath unchanged
+Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
 annotation paint, whole-edit undo/redo, Apply/Cancel/Reset, independent resets, no-op redo
 preservation, and replacement/teardown.
 Core and browser SDK tests run separately.

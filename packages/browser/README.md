@@ -36,24 +36,31 @@ Native context allocation, decoding, or PNG encoding failures propagate to the c
 
 ## Pixel adjustments
 
-Brightness and contrast apply to original source RGB before crop/geometry sampling.
+Brightness, contrast, and saturation apply to original source RGB before crop/geometry sampling.
 Brightness multiplies encoded sRGB channels and rounds/clamps to 8 bits. Contrast then
 maps each resulting channel to `128 + (channel - 128) * contrast`, with the same
 rounding/clamping. Contrast 0 yields mid-gray, 1 is unchanged, and 2 doubles the distance
-from mid-gray. Both factors accept finite values from 0 to 2. Alpha is retained.
-When both factors are neutral, the existing draw path is used. Non-neutral adjustments
+from mid-gray. Saturation follows contrast, mixing channels around weighted gray:
+`gray = 0.2126 * red + 0.7152 * green + 0.0722 * blue`, then
+`channel = gray + (channel - gray) * saturation`, rounded/clamped to 8 bits.
+It uses encoded sRGB without linearization. Saturation 0 yields grayscale, 1 preserves
+the prior stages, and 2 increases color distance from gray. All factors accept finite
+values from 0 to 2. Alpha is retained.
+When all factors are neutral, the existing draw path is used. Non-neutral adjustments
 use an isolated source-region canvas and native `ImageData`; Canvas filter support is
 not required. The original bitmap is unchanged and annotations draw after adjustment,
 retaining their own colors and opacity.
 
-Both stages are composed into one 256-entry channel table, preserving rounding/clamping
-at each stage while traversing image pixels once. No extra full-image adjustment buffer
+Brightness and contrast are composed into one 256-entry channel table, preserving
+rounding/clamping at each stage. Saturation mixes the table's RGB results in the same
+pixel loop, with no mixing work when saturation is neutral. All three stages traverse
+image pixels once. No extra full-image adjustment buffer
 is needed. The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller
 uses background processing as described below.
 
-One derived buffer is cached by integer source region, brightness, and contrast. Viewport,
-rotation, flip, and resize changes reuse it; changing either factor processes the original again,
+One derived buffer is cached by integer source region and all three adjustment factors.
+Viewport, rotation, flip, and resize changes reuse it; changing any factor processes the original again,
 avoiding cumulative rounding. Preview and export share this source and drawing path.
 
 ## Annotation drawing
@@ -181,14 +188,14 @@ removal, and reordering; added ids must be unique and indices must be in range.
 The controller lazily creates a module Web Worker for non-neutral adjustment previews
 and exports. The worker owns a private bitmap clone and uses the same Canvas renderer
 for source adjustment, geometry, annotation paint, and PNG encoding. Previews and exports
-with both brightness and contrast neutral retain the synchronous draw path. No browser
+with all three adjustments neutral retain the synchronous draw path. No browser
 resource enters the document or history, and no dependency or public API is needed.
 
 Only one adjusted preview is in flight. Further edits replace the pending request;
 after completion the controller submits the latest document and viewport. Results
 from an older edit, cancellation, detached/replaced preview, or changed canvas size
 are discarded. Received preview bitmaps are closed after presentation or discard.
-Returning both adjustments to neutral can redraw immediately while an older worker job finishes.
+Returning all adjustments to neutral can redraw immediately while an older worker job finishes.
 Call `setPreview` after resizing the canvas to request a frame at its new dimensions.
 
 Disposal terminates background processing after any already-started PNG exports settle.
@@ -446,7 +453,8 @@ pnpm test:browser:install
 pnpm check
 ```
 
-The browser suite checks native pixel values for brightness/contrast, stage ordering and rounding,
+The browser suite checks native pixel values for brightness/contrast/saturation, weighted grayscale,
+stage ordering and rounding,
 cropping, mirrors, rotation, resize,
 fractional coverage, crop-edge filtering, context isolation, undo/redo, and decoded
 PNG output. It also verifies the HTML canvas export fallback. Chromium is the current

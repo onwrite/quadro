@@ -6,7 +6,7 @@ and adjustments with a lightweight scene graph for annotations. Shared geometry,
 serializable image documents, bounded undo/redo with transactions, pure image transform planning,
 rectangle/line annotation drawing and hit-testing, Canvas 2D preview/PNG export,
 and a framework-agnostic editor controller with annotation commands, selection,
-transactional dragging, native pointer bindings, and source-image brightness/contrast adjustments are implemented.
+transactional dragging, native pointer bindings, and source-image brightness, contrast, and saturation adjustments are implemented.
 The controller processes adjusted previews and PNG exports in a Web Worker when supported.
 
 ## Development
@@ -27,7 +27,7 @@ pnpm demo
 
 - `packages/core`: pure TypeScript geometry, immutable image documents and annotation scenes, history, and transform planning; no runtime dependencies, DOM, or framework imports.
 - `packages/browser`: Canvas 2D rendering, PNG export, and editor control with scheduled previews and background pixel processing; depends only on the workspace core package at runtime.
-- `examples/vanilla`: a private, framework-free browser demo for image rotation/flips, cropping, output sizing, brightness/contrast, annotations with selection/move/rectangle resize controls, undo/redo, zoom, and PNG downloads. See [the demo guide](examples/vanilla/README.md).
+- `examples/vanilla`: a private, framework-free browser demo for image rotation/flips, cropping, output sizing, brightness/contrast/saturation, annotations with selection/move/rectangle resize controls, undo/redo, zoom, and PNG downloads. See [the demo guide](examples/vanilla/README.md).
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
 

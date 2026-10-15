@@ -15,7 +15,7 @@ function initialDocument(): ImageDocument {
 }
 
 describe('image history', () => {
-  it.each(['brightness', 'contrast'] as const)('records %s and preserves redo through canceled or unchanged adjustment transactions', key => {
+  it.each(['brightness', 'contrast', 'saturation'] as const)('records %s and preserves redo through canceled or unchanged adjustment transactions', key => {
     const history = createImageHistory(initialDocument());
     const original = history.document;
     const adjusted = history.commit(updateImageAdjustments(original, { [key]: 0.5 }));

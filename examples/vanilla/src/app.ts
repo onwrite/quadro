@@ -49,9 +49,11 @@ export function mountDemo(root: HTMLElement): () => void {
   const cropControls = element('[data-crop-controls]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
-  const adjustmentControls = (['brightness', 'contrast'] as const).map(key => ({
+  const adjustmentControls = ([
+    ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
+  ] as const).map(([key, label]) => ({
     key,
-    label: key === 'brightness' ? 'Brightness' : 'Contrast',
+    label,
     button: element<HTMLButtonElement>(`[data-${key}]`),
     panel: element(`[data-${key}-controls]`),
     slider: element<HTMLInputElement>(`[data-${key}-slider]`),

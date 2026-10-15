@@ -28,6 +28,7 @@
             <button data-crop type="button" aria-expanded="false" aria-controls="crop-controls" disabled><span aria-hidden="true">⌗</span> Crop</button>
             <button data-brightness type="button" aria-expanded="false" aria-controls="brightness-controls" disabled><span aria-hidden="true">☀</span> Brightness</button>
             <button data-contrast type="button" aria-expanded="false" aria-controls="contrast-controls" disabled><span aria-hidden="true">◐</span> Contrast</button>
+            <button data-saturation type="button" aria-expanded="false" aria-controls="saturation-controls" disabled><span aria-hidden="true">◉</span> Saturation</button>
           </div>
           <div data-brightness-controls id="brightness-controls" class="adjustment-controls" role="group" aria-label="Brightness adjustment" hidden>
             <label class="adjustment-slider">Brightness <input data-brightness-slider aria-label="Brightness" type="range" min="0" max="200" step="1" value="100" /><span data-brightness-value>100%</span></label>
@@ -36,6 +37,10 @@
           <div data-contrast-controls id="contrast-controls" class="adjustment-controls" role="group" aria-label="Contrast adjustment" hidden>
             <label class="adjustment-slider">Contrast <input data-contrast-slider aria-label="Contrast" type="range" min="0" max="200" step="1" value="100" /><span data-contrast-value>100%</span></label>
             <div class="adjustment-actions"><button data-contrast-apply class="button export-button" type="button" aria-label="Apply contrast">Apply</button><button data-contrast-cancel class="button" type="button" aria-label="Cancel contrast">Cancel</button><button data-contrast-reset class="quiet-button" type="button" aria-label="Reset contrast">Reset</button></div>
+          </div>
+          <div data-saturation-controls id="saturation-controls" class="adjustment-controls" role="group" aria-label="Saturation adjustment" hidden>
+            <label class="adjustment-slider">Saturation <input data-saturation-slider aria-label="Saturation" type="range" min="0" max="200" step="1" value="100" /><span data-saturation-value>100%</span></label>
+            <div class="adjustment-actions"><button data-saturation-apply class="button export-button" type="button" aria-label="Apply saturation">Apply</button><button data-saturation-cancel class="button" type="button" aria-label="Cancel saturation">Cancel</button><button data-saturation-reset class="quiet-button" type="button" aria-label="Reset saturation">Reset</button></div>
           </div>
           <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
             <div class="crop-fields">

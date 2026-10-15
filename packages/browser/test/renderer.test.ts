@@ -79,14 +79,17 @@ describe('Canvas renderer pixels', () => {
     const original = canvas(3, 2);
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     const sourcePixels = pixels(original);
-    for (const [brightness, contrast, expected] of [
-      [0.5, 1, [30, 60, 90, 255]], [2, 1, [120, 240, 255, 255]],
-      [0, 1, [0, 0, 0, 255]], [0.5, 1, [30, 60, 90, 255]], [1, 1, colors[0]!],
-      [1, 0, [128, 128, 128, 255]], [1, 0.5, [94, 124, 154, 255]],
-      [1, 2, [0, 112, 232, 255]], [1, 1, colors[0]!],
-      [0.5, 2, [0, 0, 52, 255]],
+    for (const [brightness, contrast, saturation, expected] of [
+      [0.5, 1, 1, [30, 60, 90, 255]], [2, 1, 1, [120, 240, 255, 255]],
+      [0, 1, 1, [0, 0, 0, 255]], [0.5, 1, 1, [30, 60, 90, 255]], [1, 1, 1, colors[0]!],
+      [1, 0, 1, [128, 128, 128, 255]], [1, 0.5, 1, [94, 124, 154, 255]],
+      [1, 2, 1, [0, 112, 232, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 1, [0, 0, 52, 255]],
+      [1, 1, 0, [112, 112, 112, 255]], [1, 1, 0.5, [86, 116, 146, 255]],
+      [1, 1, 2, [8, 128, 248, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 0, [4, 4, 4, 255]],
     ] as const) {
-      const edited = updateImageAdjustments(state, { brightness, contrast });
+      const edited = updateImageAdjustments(state, { brightness, contrast, saturation });
       const saved = JSON.stringify(edited);
       renderer.render(target, edited);
       expect(pixels(target)[0]).toEqual(expected);
@@ -98,11 +101,16 @@ describe('Canvas renderer pixels', () => {
     expect(pixels(target)[1]).toEqual([192, 164, 104, 255]); // Brightness clips before contrast reduces it.
     renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
     expect(pixels(target)[5]).toEqual([128, 176, 255, 255]); // Brightness rounds before contrast scales it.
+    renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5, saturation: 2 }));
+    expect(pixels(target)[1]).toEqual([218, 162, 42, 255]); // Saturation uses rounded/clamped earlier stages.
     const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
+    Reflect.deleteProperty(legacy.adjustments, 'saturation');
+    renderer.render(target, legacy);
+    expect(pixels(target)[0]).toEqual([30, 60, 90, 255]);
     Reflect.deleteProperty(legacy.adjustments, 'contrast');
     renderer.render(target, legacy);
     expect(pixels(target)[0]).toEqual([30, 60, 90, 255]);
-    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0 }), {
+    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0, saturation: 0 }), {
       type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
       opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
     });
@@ -112,6 +120,16 @@ describe('Canvas renderer pixels', () => {
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     expect(pixels(original)).toEqual(sourcePixels);
     expect(state.adjustments.brightness).toBe(1);
+  });
+
+  it('uses weighted RGB grayscale and preserves neutral gray at higher saturation', async () => {
+    const gray = [128, 128, 128, 255];
+    const { renderer, state } = await fixture(4, 1, [red, green, blue, gray]);
+    const target = canvas(4, 1);
+    renderer.render(target, updateImageAdjustments(state, { saturation: 0 }));
+    expect(pixels(target)).toEqual([[54, 54, 54, 255], [182, 182, 182, 255], [18, 18, 18, 255], gray]);
+    renderer.render(target, updateImageAdjustments(state, { saturation: 2 }));
+    expect(pixels(target)).toEqual([red, green, blue, gray]);
   });
 
   it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {

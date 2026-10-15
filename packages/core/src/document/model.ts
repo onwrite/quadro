@@ -27,6 +27,8 @@ export interface ImageAdjustments {
   readonly brightness: number;
   /** Scales channels around 128 after brightness, clamped to 8-bit values. 0–2; 1 is unchanged. */
   readonly contrast: number;
+  /** Mixes channels around weighted gray after contrast. 0–2; 0 is grayscale, 1 is unchanged. Alpha is preserved. */
+  readonly saturation: number;
 }
 
 /** Serializable, immutable image state. It contains neither image resources nor viewport state. */
@@ -84,6 +86,11 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
   if (!Number.isFinite(contrast) || contrast < 0 || contrast > 2) {
     throw new RangeError('Contrast must be a finite factor between 0 and 2.');
   }
+  const saturation = document.adjustments === undefined || !('saturation' in document.adjustments)
+    ? 1 : document.adjustments.saturation;
+  if (!Number.isFinite(saturation) || saturation < 0 || saturation > 2) {
+    throw new RangeError('Saturation must be a finite factor between 0 and 2.');
+  }
 
   return Object.freeze({
     source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
@@ -96,7 +103,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
         ? null
         : Object.freeze({ width: outputSize.width, height: outputSize.height }),
     }),
-    adjustments: Object.freeze({ brightness, contrast }),
+    adjustments: Object.freeze({ brightness, contrast, saturation }),
     annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
@@ -122,7 +129,7 @@ export function createImageDocument(
       ...geometry,
     },
     annotations,
-    adjustments: { brightness: 1, contrast: 1 },
+    adjustments: { brightness: 1, contrast: 1, saturation: 1 },
   });
 }
 

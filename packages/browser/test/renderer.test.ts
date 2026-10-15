@@ -94,7 +94,12 @@ describe('Canvas renderer pixels', () => {
       renderer.render(target, edited);
       expect(pixels(target)[0]).toEqual(expected);
       expect(pixels(target).map(pixel => pixel[3])).toEqual(sourcePixels.map(pixel => pixel[3]));
-      expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(pixels(target));
+      // Compare equivalent native PNG round trips. Firefox can quantize translucent
+      // RGB during PNG encoding/decoding, even for an unedited canvas.
+      const nativePng = await new Promise<Blob>((resolve, reject) => target.toBlob(
+        blob => blob ? resolve(blob) : reject(new Error('Native PNG encoding failed.')), 'image/png',
+      ));
+      expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(pixels(await decode(nativePng)));
       expect(JSON.stringify(edited)).toBe(saved);
     }
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5 }));
@@ -251,6 +256,23 @@ describe('Canvas renderer pixels', () => {
     expect(pixels(target)).toEqual([green]);
     renderer.render(target, updateImageGeometry(state, { crop: { x: 2, y: 1, width: 1, height: 1 } }));
     expect(pixels(target)).toEqual([cyan]);
+  });
+
+  it('filters fractional crop edges without transparent fringes, opposite-edge wrapping, or excluded neighbors', async () => {
+    const { renderer, state } = await fixture(4, 1, [magenta, red, blue, green]);
+    const edited = updateImageGeometry(state, {
+      crop: { x: 1.25, y: 0, width: 1.5, height: 1 }, outputSize: { width: 12, height: 8 },
+    });
+    for (const target of [canvas(12, 8), new OffscreenCanvas(12, 8)]) {
+      renderer.render(target, edited);
+      const frame = pixels(target);
+      for (let row = 0; row < 8; row++) {
+        expect(frame[row * 12]).toEqual(red);
+        expect(frame[row * 12 + 11]).toEqual(blue);
+      }
+      expect(frame.every(pixel => pixel[1] === 0 && pixel[3] === 255)).toBe(true);
+      expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(frame);
+    }
   });
 
   it('uses the same image geometry for viewport preview and decoded PNG export', async () => {

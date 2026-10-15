@@ -121,9 +121,12 @@ distance arithmetic throw before any state changes.
 
 Filtering can sample pixels beyond a Canvas `drawImage` source rectangle. The renderer
 copies an integer-aligned envelope of the selected crop into a temporary canvas at
-natural scale, then clips the precise crop during the final draw. This excludes
-fully unselected neighboring pixels and preserves fractional crop edges without
-resampling them first. See the [Canvas sampling rules](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-drawimage).
+natural scale, with a one-pixel border duplicating its boundary pixels. This excludes
+fully unselected neighboring pixels. Integer crop bounds use `drawImage`; fractional
+bounds use an image pattern filling the exact crop rectangle once. The border prevents
+transparent fringes and opposite-edge filtering while the fractional path avoids
+WebKit's expanded `drawImage` crop coverage, without resampling the crop first.
+See the [Canvas sampling rules](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-drawimage).
 
 One prepared crop envelope is retained and reused while its pixel bounds remain the
 same, including across viewport, flip, rotation, and output-size changes. A changed
@@ -137,6 +140,11 @@ options affect preview only. PNG contains the rendered raster and its transparen
 original file metadata is not copied. Source loading and decoding belong to the
 application, including any cross-origin permissions needed by native canvas export.
 Browser-specific canvas size/memory limits still apply.
+Native conversion between premultiplied canvas pixels and PNG can quantize RGB for
+translucent pixels; a decoded PNG need not reproduce every preview byte exactly.
+The [Canvas alpha rules](https://html.spec.whatwg.org/multipage/canvas.html#premultiplied-alpha-and-the-2d-rendering-context)
+describe this precision limit. Tests compare equivalent native PNG round trips while
+keeping alpha and opaque reference colors exact.
 
 ## Editor controller
 
@@ -457,8 +465,10 @@ The browser suite checks native pixel values for brightness/contrast/saturation,
 stage ordering and rounding,
 cropping, mirrors, rotation, resize,
 fractional coverage, crop-edge filtering, context isolation, undo/redo, and decoded
-PNG output. It also verifies the HTML canvas export fallback. Chromium is the current
-test browser; other browser engines have not yet been verified. Controller tests use
+PNG output. It also verifies the HTML canvas export fallback. The complete SDK browser
+suite runs in Chromium, Firefox, and WebKit using the engines pinned by Playwright.
+This checks those desktop test builds; it does not establish support for every browser
+version or mobile device. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
 Real-worker tests compare preview/decoded PNG pixels with direct rendering and hold

@@ -33,14 +33,19 @@ pnpm demo
 
 TypeScript emits the SDK's ES modules and declarations directly. The example uses
 Vite for its development server and production bundle; the SDK has no bundler dependency.
-TypeScript, Vite, Vitest, its Playwright browser provider,
-and Playwright are development dependencies. Core tests run in Node; rendering tests
-check actual pixels and decoded PNGs in headless Chromium. `typecheck` also checks
+TypeScript, Vite, Vitest, its Playwright browser provider, Playwright, and Node type
+definitions for the test launcher are development dependencies. Core tests run in Node; SDK browser tests
+check actual pixels, decoded PNGs, and worker behavior in headless Chromium, Firefox,
+and WebKit. The demo integration suite runs in Chromium, including its density emulation.
+`test:browser:install` installs the three test engines. `typecheck` also checks
 test code. Test and typecheck scripts build workspace dependencies first, so they
 work from a fresh checkout without stale core artifacts.
 
 Run `pnpm check` before committing: it checks source and test types, then runs all
 three test suites, including the demo's native file/drag/download integration tests.
+On macOS, Firefox tests keep app data in the ignored `packages/browser/.vitest/firefox-home`
+directory, independently of the user's installed Firefox. This isolates tests from
+the [Playwright 1.64 macOS profile issue](https://github.com/microsoft/playwright/issues/42768).
 Vitest transpiles TypeScript without checking its types. The workspace
 pins TypeScript 7.0.2; an editor using another compiler version can report different
 diagnostics, so keep its TypeScript language service aligned with the workspace.

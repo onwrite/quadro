@@ -1,5 +1,15 @@
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+
+// Isolate Firefox's app data as well as its profile on macOS. Playwright 1.64's
+// Firefox otherwise consults the user's TCC-protected Firefox directory.
+// https://github.com/microsoft/playwright/issues/42768
+const firefoxHome = fileURLToPath(new URL('./.vitest/firefox-home/', import.meta.url));
+if (process.platform === 'darwin') mkdirSync(firefoxHome, { recursive: true });
+const firefoxLaunchOptions = process.platform === 'darwin'
+  ? { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome } } : {};
 
 export default defineConfig({
   test: {
@@ -7,7 +17,11 @@ export default defineConfig({
       enabled: true,
       headless: true,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }],
+      instances: [
+        { browser: 'chromium' },
+        { browser: 'firefox', provider: playwright({ launchOptions: firefoxLaunchOptions }) },
+        { browser: 'webkit' },
+      ],
       commands: {
         annotationPointer: defineBrowserCommand(async ({ page, frame }, action: 'move' | 'down' | 'up' | 'release', x = 0, y = 0, button: 'left' | 'right' = 'left') => {
           if (action === 'release') {

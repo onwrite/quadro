@@ -137,15 +137,28 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       cached.rect.width === region.width && cached.rect.height === region.height &&
       cached.brightness === brightness && cached.contrast === contrast && cached.saturation === saturation
     ) {
-      return { image: cached.canvas, x: region.x, y: region.y };
+      return { image: cached.canvas, x: region.x - 1, y: region.y - 1 };
     }
-    const canvas = createCanvas(region.width, region.height);
+    const canvas = createCanvas(region.width + 2, region.height + 2);
     try {
       // Copy at natural scale before filtering: drawImage can sample outside a source rect.
       const context = context2d(canvas);
-      context.drawImage(image, region.x, region.y, region.width, region.height, 0, 0, region.width, region.height);
+      context.drawImage(image, region.x, region.y, region.width, region.height, 1, 1, region.width, region.height);
+      // Duplicate boundary texels from the original before adjustment. Reading the
+      // immutable bitmap avoids taking repeated snapshots of this large canvas.
+      const { width: w, height: h } = region;
+      const right = region.x + w - 1;
+      const bottom = region.y + h - 1;
+      context.drawImage(image, region.x, region.y, w, 1, 1, 0, w, 1);
+      context.drawImage(image, region.x, bottom, w, 1, 1, h + 1, w, 1);
+      context.drawImage(image, region.x, region.y, 1, h, 0, 1, 1, h);
+      context.drawImage(image, right, region.y, 1, h, w + 1, 1, 1, h);
+      context.drawImage(image, region.x, region.y, 1, 1, 0, 0, 1, 1);
+      context.drawImage(image, right, region.y, 1, 1, w + 1, 0, 1, 1);
+      context.drawImage(image, region.x, bottom, 1, 1, 0, h + 1, 1, 1);
+      context.drawImage(image, right, bottom, 1, 1, w + 1, h + 1, 1, 1);
       if (brightness !== 1 || contrast !== 1 || saturation !== 1) {
-        const pixels = context.getImageData(0, 0, region.width, region.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
         const { data } = pixels;
         // Precompute 256 rounded/clamped channel values instead of doing so per pixel.
         const channels = new Uint8ClampedArray(256);
@@ -179,7 +192,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       release(cached.canvas);
     }
     cached = { rect: region, brightness, contrast, saturation, canvas };
-    return { image: canvas, x: region.x, y: region.y };
+    return { image: canvas, x: region.x - 1, y: region.y - 1 };
   }
 
   function render(
@@ -233,9 +246,16 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       const x = plan.sourceRect.x - sampled.x;
       const y = plan.sourceRect.y - sampled.y;
       const { width, height } = plan.sourceRect;
-      // Let the image rectangle provide crop coverage. Path clips can multiply
-      // fractional alpha and differ between HTML and Offscreen canvas backends.
-      context.drawImage(sampled.image, x, y, width, height, x, y, width, height);
+      if ([x, y, width, height].some(value => !Number.isInteger(value))) {
+        // Paint fractional bounds once as a path. WebKit expands fractional drawImage
+        // source rectangles; a pattern with duplicated boundary texels retains coverage.
+        const pattern = context.createPattern(sampled.image, 'repeat');
+        if (pattern === null) throw new Error('A Canvas image pattern is unavailable.');
+        context.fillStyle = pattern;
+        context.fillRect(x, y, width, height);
+      } else {
+        context.drawImage(sampled.image, x, y, width, height, x, y, width, height);
+      }
       context.setTransform(viewport.a, viewport.b, viewport.c, viewport.d, viewport.e, viewport.f);
       for (const paint of paints) {
         context.globalAlpha = paint.opacity;

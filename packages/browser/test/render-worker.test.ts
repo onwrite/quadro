@@ -152,9 +152,13 @@ describe('background image rendering', () => {
     expect(pixels(canvas)[0]).toBe(expected);
     editor.setPreview(canvas);
     await expect.poll(() => gate.frames.length).toBe(1);
+    // Keep the worker alive so its already-produced frame can really be delivered after disposal.
+    // WebKit drops synthetic message events on a terminated Worker.
+    const exporting = editor.exportPng();
     editor.dispose();
     const disposed = gate.release();
     await expect.poll(() => disposed.width).toBe(0);
+    await exporting;
     expect(gate.terminations).toBe(1);
     expect(errors).toEqual([]);
   });

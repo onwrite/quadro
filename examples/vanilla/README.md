@@ -151,7 +151,7 @@ the time the button is pressed, even if another image opens while encoding.
 pnpm check
 ```
 
-The focused Vitest/Chromium tests open native image files, move annotations with
+The focused Vitest/Chromium demo tests open native image files, move annotations with
 real mouse capture, exercise history, and decode downloaded PNGs to check dimensions
 and pixels at different zoom levels. They also check failed loads, reopening the
 same file, overlapping decodes, teardown, bitmap lifetime during export, and density
@@ -176,7 +176,10 @@ size reset, and repeated crops at fractional source coordinates.
 Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
 annotation paint, whole-edit undo/redo, Apply/Cancel/Reset, independent resets, no-op redo
 preservation, and replacement/teardown.
-Core and browser SDK tests run separately.
-Chromium is the verified browser; broader engine compatibility is still future work.
+Core and browser SDK tests run separately. The full SDK suite runs in Chromium,
+Firefox, and WebKit. The demo integration suite remains on Chromium because its
+display-density command uses the Chromium DevTools Protocol. Firefox and WebKit
+production-demo smoke checks cover file loading, adjustments, undo/redo, worker loading,
+and PNG downloads; automated mobile-device coverage is still future work.
 
 `pnpm build` builds the SDKs and the static demo in `examples/vanilla/dist`.

@@ -4,7 +4,7 @@ import {
   translationMatrix, updateImageGeometry,
 } from '@image-editor/core';
 import type { Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, Rect } from '@image-editor/core';
-import { createCanvasRenderer } from '../src/index.js';
+import { createCanvasRenderer, hitTestAnnotation } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
 
 const red: AnnotationColor = { r: 255, g: 0, b: 0, a: 1 };
@@ -58,6 +58,34 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
 }
 
 describe('annotation pixels', () => {
+  it('agrees with hit-testing at opaque pixel centers after affine transforms and crop clipping', async () => {
+    const { renderer, source } = await fixture();
+    const initial = createImageDocument(source, {}, [
+      rectangle('red', { x: 0, y: 0, width: 8, height: 8 }, red),
+      { ...rectangle('blue', { x: 1, y: 1, width: 6, height: 6 }, blue), fill: null, stroke: { color: blue, width: 1.5 } },
+      {
+        type: 'line', id: 'green', start: { x: 0, y: 0 }, end: { x: 8, y: 8 },
+        transform: identityMatrix(), opacity: 1, stroke: { color: green, width: 1.5 },
+      },
+    ]);
+    const scene = updateImageGeometry(initial, {
+      crop: { x: 1, y: 1, width: 6, height: 6 }, rotation: 0.35, flipX: true,
+    });
+    const outputToCanvas = { a: 2, b: 0.25, c: 0.5, d: 2, e: 2.2, f: 1.1 };
+    const target = canvas(24, 24);
+    renderer.render(target, scene, { outputToCanvas });
+    const colors = new Map([['255,0,0,255', 'red'], ['0,255,0,255', 'green'], ['0,0,255,255', 'blue']]);
+    const seen = new Set<string>();
+    for (const [index, pixel] of pixels(target).entries()) {
+      const expected = colors.get(pixel.join(','));
+      if (expected === undefined) continue;
+      const hit = hitTestAnnotation(scene, { x: index % target.width + 0.5, y: Math.floor(index / target.width) + 0.5 }, { outputToCanvas });
+      expect(hit).toBe(expected);
+      seen.add(expected);
+    }
+    expect(seen).toEqual(new Set(['red', 'green', 'blue']));
+  });
+
   it('paints fills and strokes in document order, multiplying opacity and paint alpha without leaking state', async () => {
     const { renderer, source, bitmap } = await fixture();
     const annotations: Annotation[] = [

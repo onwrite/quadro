@@ -2,6 +2,7 @@ import { transformPoint } from '@image-editor/core';
 import type { Annotation, AnnotationColor, Point, Rect } from '@image-editor/core';
 
 interface AnnotationPaint {
+  readonly id: string;
   readonly polygons: readonly (readonly Point[])[];
   readonly color: AnnotationColor;
   readonly opacity: number;
@@ -13,9 +14,12 @@ function finitePoints(points: readonly Point[]): void {
   }
 }
 
+function boxPoints(left: number, top: number, right: number, bottom: number): readonly Point[] {
+  return [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+}
+
 function rectPoints(rect: Rect): readonly Point[] {
-  const { x, y, width, height } = rect;
-  return [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }];
+  return boxPoints(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
 }
 
 /** Clips a convex paint polygon to the convex, ordered image footprint. */
@@ -75,23 +79,41 @@ export function prepareAnnotationPaints(annotations: readonly Annotation[], foot
       return clipPolygon(output, footprint);
     }
     function paint(polygons: readonly (readonly Point[])[], color: AnnotationColor): void {
-      if (polygons[0]!.length >= 3) paints.push({ polygons, color, opacity: annotation.opacity });
+      const regions = polygons.filter((region) => region.length >= 3);
+      if (regions.length > 0) paints.push({ id: annotation.id, polygons: regions, color, opacity: annotation.opacity });
     }
     if (annotation.type === 'rectangle') {
       const { rect, fill, stroke } = annotation;
       if (fill !== null) paint([polygon(rectPoints(rect))], fill);
       if (stroke !== null) {
         const half = stroke.width / 2;
-        const outer = polygon(rectPoints({
+        const outer = rectPoints({
           x: rect.x - half, y: rect.y - half,
           width: rect.width + stroke.width, height: rect.height + stroke.width,
-        }));
-        const inner = rect.width > stroke.width && rect.height > stroke.width
-          ? polygon(rectPoints({
+        });
+        // Disjoint convex strips describe the same miter outline as an outer
+        // rectangle minus its hole. Clipping each strip also exposes only painted
+        // boundaries to picking, even when the crop lies entirely inside the hole.
+        let regions = [outer];
+        if (rect.width > stroke.width && rect.height > stroke.width) {
+          const inner = rectPoints({
             x: rect.x + half, y: rect.y + half,
             width: rect.width - stroke.width, height: rect.height - stroke.width,
-          })) : [];
-        paint([outer, inner], stroke.color);
+          });
+          const topLeft = outer[0]!;
+          const bottomRight = outer[2]!;
+          const innerTopLeft = inner[0]!;
+          const innerBottomRight = inner[2]!;
+          // Reuse exact boundary coordinates to avoid gaps from recomputing
+          // strip widths at large local origins.
+          regions = [
+            boxPoints(topLeft.x, topLeft.y, bottomRight.x, innerTopLeft.y),
+            boxPoints(topLeft.x, innerBottomRight.y, bottomRight.x, bottomRight.y),
+            boxPoints(topLeft.x, innerTopLeft.y, innerTopLeft.x, innerBottomRight.y),
+            boxPoints(innerBottomRight.x, innerTopLeft.y, bottomRight.x, innerBottomRight.y),
+          ];
+        }
+        paint(regions.map(polygon), stroke.color);
       }
     } else {
       const dx = annotation.end.x - annotation.start.x;

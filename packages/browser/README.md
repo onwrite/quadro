@@ -50,11 +50,43 @@ overlapping nodes use normal source-over compositing.
 
 Paints are clipped to the transformed source crop, including rotated image edges.
 Nodes retained outside a crop stay hidden until the crop expands. Rectangle fills,
-outline regions with holes, and line stroke regions are clipped as vector polygons
+disjoint rectangle outline regions, and line stroke regions are clipped as vector polygons
 before rasterization. This preserves fractional coverage consistently across HTML
 and Offscreen canvas backends without adding canvas-sized annotation buffers. The
 image retains its existing sampling and crop-coverage path. Native rasterization and
 filtering still determine exact edge coverage across browser engines.
+
+## Annotation hit-testing
+
+`hitTestAnnotation(document, point, options?)` returns the topmost painted annotation
+id, or `null`. It uses the same clipped vector regions as rendering, with no canvas,
+DOM, pixel reads, or controller state. It never changes the document or history.
+
+The point uses destination bitmap coordinates. Pass the same `outputToCanvas`
+matrix used for preview rendering; it defaults to identity. `tolerance` defaults to
+zero and measures a non-negative Euclidean distance in destination bitmap pixels,
+after all transforms. This keeps the picking radius consistent under zoom,
+non-uniform scale, rotation, reflection, and shear. Convert CSS pointer coordinates
+to canvas bitmap coordinates before calling, accounting for the canvas display size.
+
+```ts
+import { hitTestAnnotation } from '@image-editor/browser';
+
+const id = hitTestAnnotation(editor.state.document, canvasPoint, {
+  outputToCanvas: viewport,
+  tolerance: 4,
+});
+```
+
+Picking includes painted boundaries, miter corners, and butt caps, and excludes
+outline holes. Zero-opacity nodes and zero-alpha paints are ignored; translucent
+paint can be picked. It tests vector geometry rather than antialiased pixel alpha
+or underlying image transparency. Nodes with no positive-area paint inside the crop
+cannot be picked, even with tolerance. Tolerance may reach just outside a visible
+paint's crop edge. A collapsed viewport has no painted area and returns `null`.
+Legacy documents without annotations return `null`. Invalid documents, non-finite
+points/transforms, negative or non-finite tolerance, and non-finite geometry or
+distance arithmetic throw before any state changes.
 
 ## Crop correctness and resource lifetime
 
@@ -220,3 +252,6 @@ consistency, coalesced previews, export snapshots, failure recovery, and disposa
 Annotation tests cover painter order, alpha, transformed line strokes, cropped
 outlines and holes, remapped geometry, fractional/rotated clipping, decoded PNGs,
 and controller annotation commands.
+Hit-testing tests cover visible paint, painter order, transformed stroke regions,
+viewport distance, crop visibility, numeric validation, and agreement with opaque
+rendered pixels away from antialiased boundaries.

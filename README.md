@@ -4,8 +4,8 @@ An open-source, framework-agnostic image-editing SDK in its foundational stage.
 The intended architecture combines an image-processing pipeline for transformations
 and adjustments with a lightweight scene graph for annotations. Shared geometry,
 serializable image documents, bounded undo/redo, pure image transform planning,
-rectangle/line annotation drawing, Canvas 2D preview/PNG export, and a framework-agnostic
-editor controller with annotation commands are implemented.
+rectangle/line annotation drawing and hit-testing, Canvas 2D preview/PNG export,
+and a framework-agnostic editor controller with annotation commands are implemented.
 
 ## Development
 

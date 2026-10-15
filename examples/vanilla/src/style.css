@@ -33,7 +33,8 @@ button:hover:enabled, .open-button:hover { filter: brightness(.96); }
 .preview-column { min-width: 0; }
 .stage { height: clamp(320px, 52vh, 660px); position: relative; overflow: hidden; background-color: #e9ebe5; background-image: radial-gradient(#bbc2b7 0.7px, transparent 0.7px); background-size: 12px 12px; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-.selection-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: hidden; pointer-events: none; }
+.selection-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: hidden; pointer-events: none; touch-action: none; }
+[data-resize-corner] { cursor: crosshair; }
 .empty-preview { position: absolute; inset: 0; display: grid; place-items: center; color: #667461; font-size: 13px; pointer-events: none; }
 [hidden] { display: none !important; }
 .preview-footer { height: 53px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #e3e6de; font-size: 11px; color: #7c8578; }

@@ -21,14 +21,14 @@
       <div class="workspace">
         <div class="preview-column">
           <div data-stage class="stage">
-            <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them; Escape cancels a move."></canvas>
+            <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them and rectangle corners to resize. Escape cancels a gesture."></canvas>
             <svg data-selection class="selection-overlay"></svg>
             <span data-empty class="empty-preview">Opening your canvas…</span>
           </div>
           <div class="preview-footer"><span data-image-info>No image loaded</span><label class="zoom-label">Zoom <select data-zoom aria-label="Zoom" disabled><option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label></div>
         </div>
         <aside class="sidebar" aria-label="Annotation tools">
-          <p class="eyebrow">MAKE YOUR MARK</p><h2>Annotations</h2><p class="tool-hint">Add a shape, then drag it into place.</p>
+          <p class="eyebrow">MAKE YOUR MARK</p><h2>Annotations</h2><p class="tool-hint">Drag shapes to move. Drag rectangle corners to resize.</p>
           <div class="add-tools"><button data-rectangle type="button" disabled><span aria-hidden="true">▭</span> Rectangle</button><button data-line type="button" disabled><span aria-hidden="true">╱</span> Line</button></div>
           <div class="scene-heading"><label for="annotation-list">On this image</label><span data-count>0</span></div>
           <select data-annotations id="annotation-list" size="6" aria-label="Annotations" disabled></select>

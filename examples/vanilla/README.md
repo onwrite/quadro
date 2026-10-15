@@ -18,8 +18,9 @@ The generated sample works immediately, with no network requests or external ima
 assets. Open a local image, add a rectangle or line, and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
 annotation in the list to select or remove it. A contrasting outline identifies the
-selected rectangle or line on the preview. Resize handles, cropping controls, and
-pixel adjustments are still future work.
+selected rectangle or line on the preview. Drag a rectangle's corner handles to resize
+it; Escape cancels the gesture. A completed resize is one undo step. Cropping controls,
+rotation handles, and pixel adjustments are still future work.
 
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
@@ -39,10 +40,20 @@ bundle the example, including local TypeScript and CSS.
 `src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
 viewport, clipping to the image footprint. Its view box matches canvas bitmap pixels,
-while non-scaling strokes keep the outline width fixed in CSS pixels. Pointer events
-pass through to the canvas. Updates follow controller selection, live drag drafts,
+while non-scaling strokes keep the outline width fixed in CSS pixels. Rectangle handles
+also retain a fixed screen size. Outline pointer events pass through to the canvas;
+visible handles receive resize gestures. Updates follow controller selection, live drafts,
 history, zoom, resizing, and display density, coalescing into animation frames alongside
 the canvas preview. The overlay never edits the document or enters PNG rendering.
+
+`src/resize.ts` maps corner pointer displacement through the captured inverse viewport
+and annotation transform. It updates local rectangle geometry from the starting node,
+keeps the opposite corner anchored, and preserves stroke styling and the node transform.
+Dimensions clamp at one local unit (or the starting dimension if smaller), keeping them
+positive when a corner crosses its opposite. A normal controller transaction groups the
+drafts. Cancellation, lost capture, Escape, blur, replacement, and teardown restore the
+starting document and preserve redo. Zoom/layout/density changes cancel before remapping.
+The demo supports free corner resizing; lines retain selection and movement controls.
 
 The current editor stays usable if a file cannot decode. When multiple loads
 overlap, only the latest requested image can replace it. Reopening a file starts a
@@ -66,6 +77,9 @@ changes that cancel a drag without adding history.
 Selection tests check native SVG coordinates under rotation, shear, crop, and CSS
 scaling, live drag feedback, layout/density alignment, selection clearing, and identical
 PNG pixels with and without selection.
+Resize tests cover all four corners, final release coordinates, live drafts, transformed
+coordinates, positive dimensions, no-op gestures, cancellation, history ownership,
+fixed handle sizing under zoom/density, hidden-handle picking, and resized PNG pixels.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

@@ -4,6 +4,7 @@ import { bindAnnotationPointerEvents, createEditorController } from '@image-edit
 import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
 import { sampleCanvas } from './sample.js';
 import { createSelectionOverlay } from './selection.js';
+import { bindRectangleResize } from './resize.js';
 import view from './view.html?raw';
 import './style.css';
 
@@ -12,6 +13,7 @@ interface Session {
   bitmap: ImageBitmap;
   name: string;
   pointers: AnnotationPointerBinding | null;
+  resize: ReturnType<typeof bindRectangleResize> | null;
   unsubscribe: () => void;
   exports: number;
   retired: boolean;
@@ -27,7 +29,8 @@ export function mountDemo(root: HTMLElement): () => void {
   }
   const file = element<HTMLInputElement>('[data-file]');
   const canvas = element<HTMLCanvasElement>('[data-preview]');
-  const updateSelection = createSelectionOverlay(element<SVGSVGElement>('[data-selection]'));
+  const selection = element<SVGSVGElement>('[data-selection]');
+  const updateSelection = createSelectionOverlay(selection);
   const stage = element<HTMLElement>('[data-stage]');
   const zoom = element<HTMLSelectElement>('[data-zoom]');
   const annotations = element<HTMLSelectElement>('[data-annotations]');
@@ -91,6 +94,7 @@ export function mountDemo(root: HTMLElement): () => void {
   function refreshViewport(): void {
     if (active === null || disposed) return;
     active.pointers?.cancel();
+    active.resize?.cancel();
     const { width, height } = stage.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
     const density = window.devicePixelRatio || 1;
@@ -121,6 +125,7 @@ export function mountDemo(root: HTMLElement): () => void {
 
   function retire(session: Session): void {
     session.unsubscribe();
+    session.resize?.dispose();
     session.pointers?.dispose();
     session.editor.dispose();
     session.retired = true;
@@ -142,7 +147,7 @@ export function mountDemo(root: HTMLElement): () => void {
       const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
-      next = { editor, bitmap, name, pointers: null, unsubscribe: () => {}, exports: 0, retired: false };
+      next = { editor, bitmap, name, pointers: null, resize: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
       zoom.value = 'fit';
@@ -152,6 +157,7 @@ export function mountDemo(root: HTMLElement): () => void {
         onError: report,
       });
       next.unsubscribe = editor.subscribe(syncControls);
+      next.resize = bindRectangleResize(selection, editor, () => viewport, report);
       refreshViewport();
       syncControls();
       status(`Opened ${name}. Add a rectangle or line to get started.`);
@@ -171,6 +177,7 @@ export function mountDemo(root: HTMLElement): () => void {
     if (active === null || disposed) return;
     try {
       active.pointers?.cancel();
+      active.resize?.cancel();
       action(active);
     } catch (error) { report(error); }
   }

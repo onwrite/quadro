@@ -235,7 +235,8 @@ Disposal cancels an unfinished move and clears the drag flag; the starting docum
 and its surviving selected id remain readable. The controller stays headless.
 The optional binding below supplies pointer events; selection outlines and
 resize/rotation handles belong to the host UI. The [vanilla demo](../../examples/vanilla/README.md)
-shows a separate SVG selection overlay that stays outside rendering and export.
+shows a separate SVG selection overlay and rectangle corner resizing through ordinary
+controller transactions. Handles stay outside rendering and export.
 
 ### Native pointer bindings
 

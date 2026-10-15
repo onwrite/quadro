@@ -150,6 +150,57 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
   });
 
+  it('resizes at zoom and high density, cancels on zoom changes, and lets clicks pass through hidden handles', async () => {
+    const { root, dispose } = await fixture();
+    await open(await imageFile('resize.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('resize.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const rectangleId = list.value;
+    const handles = root.querySelector('[data-resize-handles]')!;
+    const handle = root.querySelector<SVGEllipseElement>('[data-resize-corner="se"] ellipse:last-child')!;
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
+    const corner = () => {
+      const box = handle.getBoundingClientRect();
+      const canvasBox = canvas.getBoundingClientRect();
+      return { x: box.left + box.width / 2 - canvasBox.left, y: box.top + box.height / 2 - canvasBox.top };
+    };
+    try {
+      await commands.demoDensity(2);
+      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 2);
+      await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 48);
+      const start = corner();
+      expect(handle.getBoundingClientRect().width).toBeCloseTo(10);
+      await commands.demoPointer('down', start.x, start.y);
+      await commands.demoPointer('move', start.x + 12, start.y + 8);
+      await expect.poll(() => corner().x).toBeCloseTo(start.x + 12);
+      // Changing the viewport aborts the draft before the coordinate mapping changes.
+      const zoom = root.querySelector<HTMLSelectElement>('[data-zoom]')!;
+      zoom.value = '1';
+      zoom.dispatchEvent(new Event('change'));
+      await commands.demoPointer('up', start.x + 12, start.y + 8);
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 24);
+      const original = corner();
+      await commands.demoPointer('down', original.x, original.y);
+      await commands.demoPointer('up', original.x + 12, original.y + 8);
+      const resized = await exportPixels();
+      expect(resized.pixel(90, 60)[1]).toBeGreaterThan(110);
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 24);
+      await page.getByRole('button', { name: 'Line', exact: true }).click();
+      await expect.poll(() => handles.getAttribute('visibility')).toBe('hidden');
+      const nw = root.querySelector<SVGEllipseElement>('[data-resize-corner="nw"] ellipse:last-child')!.getBoundingClientRect();
+      const box = canvas.getBoundingClientRect();
+      await commands.demoPointer('down', nw.left + nw.width / 2 - box.left, nw.top + nw.height / 2 - box.top);
+      await commands.demoPointer('up', nw.left + nw.width / 2 - box.left, nw.top + nw.height / 2 - box.top);
+      expect(list.value).toBe(rectangleId);
+    } finally {
+      dispose();
+      await commands.demoDensity(1);
+    }
+  });
+
   it('lets the latest file win and closes stale or unmounted decodes', async () => {
     const { root, dispose } = await fixture();
     const first = await createImageBitmap(source(20, 10));

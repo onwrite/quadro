@@ -6,6 +6,7 @@ import type { CanvasTarget, EditorControllerOptions, EditorState } from '../src/
 
 const red = [255, 0, 0, 255];
 const blue = [0, 0, 255, 255];
+const green = [0, 255, 0, 255];
 const clear = [0, 0, 0, 0];
 const cleanup: (() => void)[] = [];
 
@@ -83,6 +84,175 @@ function box(id: string): RectangleAnnotation {
 }
 
 describe('Editor controller', () => {
+  it('previews and exports live geometry/annotation drafts while committing one undo step', async () => {
+    const frames = animationFrames();
+    const annotation = box('box');
+    const { editor } = await fixture({}, [annotation]);
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    const original = editor.state;
+    const observed: EditorState[] = [];
+    editor.subscribe((state) => observed.push(state));
+    const begun = editor.beginTransaction();
+    expect(begun.document).toBe(original.document);
+    expect(begun.isTransactionActive).toBe(true);
+    expect(frames.pending.size).toBe(0);
+    const first = editor.updateAnnotation({ ...annotation, transform: translationMatrix(0.25, 0) });
+    const second = editor.updateAnnotation({ ...annotation, transform: translationMatrix(1, 0) });
+    const draft = editor.updateGeometry({ flipX: true });
+    expect(draft.canUndo).toBe(false);
+    expect(draft.canRedo).toBe(false);
+    expect(frames.pending.size).toBe(1);
+    expect(pixels(target)).toEqual([green, blue]);
+    expect(pixels(await decode(await editor.exportPng()))).toEqual([green, red]);
+    frames.flush();
+    expect(pixels(target)).toEqual([green, red]);
+    const committed = editor.commitTransaction();
+    expect(committed.document).toBe(draft.document);
+    expect(committed.isTransactionActive).toBe(false);
+    expect(committed.canUndo).toBe(true);
+    expect(frames.pending.size).toBe(0);
+    expect(observed).toEqual([begun, first, second, draft, committed]);
+    expect(editor.undo().document).toBe(original.document);
+    expect(editor.state.canUndo).toBe(false);
+    frames.flush();
+    expect(pixels(target)).toEqual([green, blue]);
+    expect(editor.redo().document).toBe(committed.document);
+    frames.flush();
+    expect(pixels(target)).toEqual([green, red]);
+  });
+
+  it('cancels a visible draft, preserves redo, and keeps in-flight exports bound to their invocation', async () => {
+    const frames = animationFrames();
+    const annotation = box('box');
+    const { editor } = await fixture({}, [annotation]);
+    editor.updateGeometry({ flipX: true });
+    const start = editor.undo();
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    editor.beginTransaction();
+    editor.updateAnnotation({ ...annotation, transform: translationMatrix(1, 0) });
+    frames.flush();
+    expect(pixels(target)).toEqual([red, green]);
+    const exporting = editor.exportPng();
+    const canceled = editor.cancelTransaction();
+    expect(canceled.document).toBe(start.document);
+    expect(canceled.isTransactionActive).toBe(false);
+    expect(canceled.canRedo).toBe(true);
+    expect(frames.pending.size).toBe(1);
+    expect(pixels(await decode(await exporting))).toEqual([red, green]);
+    frames.flush();
+    expect(pixels(target)).toEqual([green, blue]);
+    expect(pixels(await decode(await editor.exportPng()))).toEqual([green, blue]);
+    editor.redo();
+    frames.flush();
+    expect(pixels(target)).toEqual([blue, green]);
+  });
+
+  it('publishes transaction flag changes without redundant previews and preserves redo for no-op groups', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture();
+    editor.updateGeometry({ flipX: true });
+    const start = editor.undo();
+    editor.setPreview(canvas());
+    frames.flush();
+    const observed: EditorState[] = [];
+    editor.subscribe((state) => observed.push(state));
+    editor.beginTransaction();
+    expect(editor.state.canRedo).toBe(false);
+    const empty = editor.commitTransaction();
+    expect(empty.document).toBe(start.document);
+    expect(empty.canRedo).toBe(true);
+    expect(frames.pending.size).toBe(0);
+    const begun = editor.beginTransaction();
+    expect(editor.updateGeometry({})).toBe(begun);
+    editor.updateGeometry({ flipY: true });
+    editor.updateGeometry({ flipY: false });
+    const unchanged = editor.commitTransaction();
+    expect(unchanged.document).toBe(start.document);
+    expect(unchanged.canUndo).toBe(false);
+    expect(unchanged.canRedo).toBe(true);
+    expect(observed.map((state) => state.isTransactionActive)).toEqual([true, false, true, true, true, false]);
+    expect(editor.redo().document.geometry.flipX).toBe(true);
+  });
+
+  it('rejects transaction misuse and invalid drafts without changing state or scheduled work', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture();
+    editor.updateGeometry({ flipX: true });
+    const start = editor.undo();
+    editor.setPreview(canvas());
+    frames.flush();
+    expect(() => editor.commitTransaction()).toThrow('No history transaction');
+    expect(() => editor.cancelTransaction()).toThrow('No history transaction');
+    expect(editor.state).toBe(start);
+    editor.beginTransaction();
+    const draft = editor.updateGeometry({ flipY: true });
+    frames.flush();
+    const listener = vi.fn();
+    editor.subscribe(listener);
+    for (const command of [
+      editor.beginTransaction, editor.undo, editor.redo,
+      () => editor.updateGeometry({ crop: { x: 0, y: 0, width: 0, height: 1 } }),
+      () => editor.addAnnotation({ ...box('box'), opacity: 2 }),
+    ]) {
+      expect(command).toThrow();
+      expect(editor.state).toBe(draft);
+      expect(editor.state.isTransactionActive).toBe(true);
+    }
+    expect(listener).not.toHaveBeenCalled();
+    expect(frames.pending.size).toBe(0);
+    expect(editor.cancelTransaction().document).toBe(start.document);
+    expect(editor.state.canRedo).toBe(true);
+  });
+
+  it('delivers a subscriber-triggered transaction commit after its draft notification', async () => {
+    const { editor } = await fixture();
+    const original = editor.state;
+    editor.beginTransaction();
+    editor.subscribe((state) => {
+      if (state.isTransactionActive && state.document.geometry.flipX) editor.commitTransaction();
+    });
+    const observed: EditorState[] = [];
+    editor.subscribe((state) => observed.push(state));
+    const draft = editor.updateGeometry({ flipX: true });
+    const committed = editor.state;
+    expect(draft.isTransactionActive).toBe(true);
+    expect(committed.isTransactionActive).toBe(false);
+    expect(committed.document).toBe(draft.document);
+    expect(committed.canUndo).toBe(true);
+    expect(observed).toEqual([draft, committed]);
+    expect(editor.undo().document).toBe(original.document);
+  });
+
+  it('silently cancels an unfinished transaction on disposal while an already-started export can finish', async () => {
+    const frames = animationFrames();
+    const annotation = box('box');
+    const { editor, bitmap } = await fixture({}, [annotation]);
+    editor.updateGeometry({ flipX: true });
+    const start = editor.undo();
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    editor.beginTransaction();
+    editor.updateAnnotation({ ...annotation, transform: translationMatrix(1, 0) });
+    const exporting = editor.exportPng();
+    const listener = vi.fn();
+    editor.subscribe(listener);
+    editor.dispose();
+    editor.dispose();
+    expect(editor.state.document).toBe(start.document);
+    expect(editor.state.isTransactionActive).toBe(false);
+    expect(editor.state.canRedo).toBe(true);
+    expect(frames.pending.size).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(bitmap.width).toBe(2);
+    expect(pixels(target)).toEqual([green, blue]);
+    expect(pixels(await decode(await exporting))).toEqual([red, green]);
+  });
+
   it('commits annotation commands, coalesces their previews, and exports undo/redo painter order', async () => {
     const frames = animationFrames();
     const { editor } = await fixture();
@@ -345,6 +515,9 @@ describe('Editor controller', () => {
     expect(() => editor.updateGeometry({ flipX: false })).toThrow('disposed');
     expect(() => editor.undo()).toThrow('disposed');
     expect(() => editor.redo()).toThrow('disposed');
+    expect(() => editor.beginTransaction()).toThrow('disposed');
+    expect(() => editor.commitTransaction()).toThrow('disposed');
+    expect(() => editor.cancelTransaction()).toThrow('disposed');
     expect(() => editor.addAnnotation(box('box'))).toThrow('disposed');
     expect(() => editor.updateAnnotation(box('box'))).toThrow('disposed');
     expect(() => editor.removeAnnotation('box')).toThrow('disposed');

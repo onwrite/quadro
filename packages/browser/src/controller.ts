@@ -11,6 +11,8 @@ export interface EditorState {
   readonly document: ImageDocument;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  /** Live drafts are visible in document; undo/redo are disabled until resolved. */
+  readonly isTransactionActive: boolean;
 }
 
 export interface EditorControllerOptions {
@@ -21,13 +23,19 @@ export interface EditorControllerOptions {
 
 export interface EditorController {
   readonly state: EditorState;
-  /** Applies one geometry patch as one undo step. Unchanged geometry is a no-op. */
+  /** Applies one geometry patch as one undo step, or updates an active transaction. */
   readonly updateGeometry: (changes: Partial<ImageGeometry>) => EditorState;
-  /** Annotation commands each commit one undo step. Nodes are complete replacements. */
+  /** Annotation commands commit one step, or update a transaction. Nodes are complete replacements. */
   readonly addAnnotation: (annotation: Annotation) => EditorState;
   readonly updateAnnotation: (annotation: Annotation) => EditorState;
   readonly removeAnnotation: (id: string) => EditorState;
   readonly reorderAnnotation: (id: string, index: number) => EditorState;
+  /** Begins a group of live edits. Nested transactions throw. */
+  readonly beginTransaction: () => EditorState;
+  /** Commits the final draft as one undo step. Identical final values add no step. */
+  readonly commitTransaction: () => EditorState;
+  /** Restores the starting document and preserves its undo/redo stacks. */
+  readonly cancelTransaction: () => EditorState;
   readonly undo: () => EditorState;
   readonly redo: () => EditorState;
   /** Synchronous change notifications; returns an idempotent unsubscribe function. */
@@ -36,7 +44,7 @@ export interface EditorController {
   readonly setPreview: (target: CanvasTarget | null, options?: CanvasRenderOptions) => void;
   /** Exports the current document independently of pending preview draws. */
   readonly exportPng: () => Promise<Blob>;
-  /** Cancels pending preview work and releases owned resources. Idempotent. */
+  /** Cancels active drafts and pending previews, then releases owned resources. Idempotent. */
   readonly dispose: () => void;
 }
 
@@ -82,6 +90,7 @@ export function createEditorController(
   function snapshot(): EditorState {
     return Object.freeze({
       document: history.document, canUndo: history.canUndo, canRedo: history.canRedo,
+      isTransactionActive: history.isTransactionActive,
     });
   }
 
@@ -113,11 +122,13 @@ export function createEditorController(
   }
 
   function publish(document: ImageDocument): EditorState {
-    if (document === state.document) return state;
+    if (document === state.document && state.canUndo === history.canUndo && state.canRedo === history.canRedo &&
+      state.isTransactionActive === history.isTransactionActive) return state;
+    const documentChanged = document !== state.document;
     const next = snapshot();
     state = next;
     notifications.push(next);
-    schedulePreview();
+    if (documentChanged) schedulePreview();
     if (!notifying) {
       notifying = true;
       try {
@@ -163,6 +174,18 @@ export function createEditorController(
     reorderAnnotation(id: string, index: number): EditorState {
       assertActive();
       return commit(reorderAnnotation(history.document, id, index));
+    },
+    beginTransaction(): EditorState {
+      assertActive();
+      return publish(history.beginTransaction());
+    },
+    commitTransaction(): EditorState {
+      assertActive();
+      return publish(history.commitTransaction());
+    },
+    cancelTransaction(): EditorState {
+      assertActive();
+      return publish(history.cancelTransaction());
     },
     undo(): EditorState {
       assertActive();
@@ -222,6 +245,10 @@ export function createEditorController(
       preview = null;
       listeners.clear();
       notifications.length = 0;
+      if (history.isTransactionActive) {
+        history.cancelTransaction();
+        state = snapshot();
+      }
       renderer.dispose();
     },
   });

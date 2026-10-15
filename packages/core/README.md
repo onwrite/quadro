@@ -237,17 +237,33 @@ stacks combined, plus the current snapshot; `0` accepts edits without retaining 
 | Member | Contract |
 | --- | --- |
 | `document` | Current immutable snapshot. |
-| `canUndo`, `canRedo` | Live readonly flags. |
-| `commit(document)` | Records one edit and returns the current snapshot; rejects changes to the source id or dimensions. |
-| `undo()` | Restores the previous snapshot, or returns the current snapshot if unavailable. |
-| `redo()` | Restores the next snapshot, or returns the current snapshot if unavailable. |
-| `reset(document = current)` | Clears both stacks and returns a validated snapshot; accepts a new source. |
+| `canUndo`, `canRedo` | Live readonly flags; both are false during a transaction. |
+| `isTransactionActive` | Whether a transaction is open. |
+| `commit(document)` | Records one edit, or replaces the active transaction's draft; rejects changes to the source id or dimensions. |
+| `beginTransaction()` | Saves the starting snapshot and opens one transaction. Returns the current document. |
+| `commitTransaction()` | Records the final draft as one undo step and returns it. Unchanged final values restore the starting snapshot without recording a step or clearing redo. |
+| `cancelTransaction()` | Restores the starting snapshot and preserves both stacks. |
+| `undo()` | Restores the previous snapshot, or returns the current snapshot if unavailable. Throws during a transaction. |
+| `redo()` | Restores the next snapshot, or returns the current snapshot if unavailable. Throws during a transaction. |
+| `reset(document = current)` | Clears both stacks and returns a validated snapshot; accepts a new source. Throws during a transaction. |
 
-Each committed edit is one undo step. Commit a completed interaction, such as the
-end of a crop drag, rather than every transient preview. A new edit after undo
+Outside a transaction, each committed edit is one undo step. A new edit after undo
 discards the redo branch. Identical stored geometry, annotation data, and painter order
 create no undo step and preserve redo; equality compares values, not rendered pixels.
 The oldest undo snapshot is discarded when the configured limit is exceeded.
+
+Use a transaction to group a gesture's live edits. `document` exposes the latest
+validated, immutable draft immediately, while the undo and redo stacks stay intact
+until the transaction is committed. Canceling restores the exact starting snapshot.
+Finishing with identical stored values also restores that snapshot and preserves redo.
+Only a changed final draft records a transition, subject to the configured history
+limit; zero still retains no undo steps. An active transaction additionally retains
+its starting snapshot; intermediate drafts are replaced rather than accumulated.
+
+Transactions cannot nest. Beginning a second transaction, navigating history, or
+resetting during a transaction throws `Error`. Committing or canceling without an
+active transaction also throws. Invalid draft commits leave the transaction, draft,
+and both stacks intact; the caller may continue editing or cancel explicitly.
 
 Initialization, commits, and resets copy caller-owned objects and validate complete
 documents before changing history. A rejected commit or reset leaves the current
@@ -273,6 +289,12 @@ const afterRotation = history.redo();
 
 const savedDocument = JSON.stringify(history.document);
 history.reset(); // Keep the current edits and clear undo/redo.
+
+history.beginTransaction();
+history.commit(updateImageGeometry(history.document, { rotation: 0.1 }));
+history.commit(updateImageGeometry(history.document, { rotation: 0.2 }));
+history.commitTransaction(); // One undo step for both live updates.
+history.undo(); // Restores the document from before beginTransaction().
 ```
 
 Serialize `history.document` to save edits; the controller itself is runtime state.

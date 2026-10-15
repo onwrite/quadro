@@ -121,17 +121,20 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 
 | Member | Contract |
 | --- | --- |
-| `state` | Stable, immutable `EditorState` with `document`, `canUndo`, and `canRedo`. Replaced only by a document/history change; readable after disposal. |
-| `updateGeometry(patch)` | Validates renderable geometry, then commits one undo step and returns its state snapshot. |
-| `addAnnotation(node)` | Appends a complete node and commits one undo step. |
+| `state` | Stable, immutable `EditorState` with `document`, `canUndo`, `canRedo`, and `isTransactionActive`. Replaced by document, history, or transaction changes; readable after disposal. |
+| `updateGeometry(patch)` | Validates renderable geometry, applies the edit, and returns its state snapshot. |
+| `addAnnotation(node)` | Appends a complete node. |
 | `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
-| `removeAnnotation(id)` | Removes a node and commits one undo step. |
-| `reorderAnnotation(id, index)` | Moves a node to its final zero-based painter index and commits one undo step. |
-| `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops. |
+| `removeAnnotation(id)` | Removes a node. |
+| `reorderAnnotation(id, index)` | Moves a node to its final zero-based painter index. |
+| `beginTransaction()` | Opens one group of live edits and returns its active state snapshot. Nested transactions throw. |
+| `commitTransaction()` | Records the final draft as one undo step and closes the transaction. Identical final values add no step and preserve redo. |
+| `cancelTransaction()` | Restores the starting document, preserves its history, and closes the transaction. |
+| `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops; calls during a transaction throw. |
 | `subscribe(listener)` | Synchronous change notifications with immutable snapshots; returns an idempotent unsubscribe function. Does not emit the initial state. |
 | `setPreview(target, renderOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported options and all six viewport coefficients, including from a native `DOMMatrix`. Pass `null` to detach and cancel pending work. |
 | `exportPng()` | Exports the document snapshot at invocation. Independent of viewport settings and pending preview frames. |
-| `dispose()` | Cancels pending draws, removes subscribers, and disposes the renderer. Idempotent; subsequent commands throw/reject. Leaves the caller's canvas and bitmap intact. |
+| `dispose()` | Silently cancels active drafts and pending draws, removes subscribers, and disposes the renderer. Idempotent; subsequent commands throw/reject. Leaves the caller's canvas and bitmap intact. |
 
 `EditorControllerOptions` accepts `maxUndoSteps` (default `100`, `0` disables undo
 retention) and `onError(error)` for preview or subscriber failures. Without a handler,
@@ -143,9 +146,43 @@ returns its own snapshot even if a subscriber makes a later edit.
 Unchanged stored geometry and annotations preserve the state object and redo history
 and emit nothing, including no-op replacements and reordering.
 Invalid model edits throw before changing state, history, notifications, or scheduled work.
-Each geometry or annotation change is a separate undo step; gesture grouping is future work.
+Each geometry or annotation change is a separate undo step unless a transaction is active.
 Annotation commands use the core model's validation: ids must exist for replacement,
 removal, and reordering; added ids must be unique and indices must be in range.
+
+### Gesture transactions
+
+Use `beginTransaction()` at the start of a gesture, apply normal geometry or
+annotation commands as it moves, then call `commitTransaction()` on completion or
+`cancelTransaction()` on cancellation. The controller does not attach pointer events.
+Transactions may group multiple commands and annotation nodes.
+
+The latest draft remains available through `state.document`, subscriptions, preview,
+hit-testing, and PNG export. `isTransactionActive` is true and `canUndo`/`canRedo` are
+false until the transaction ends. Only a changed final draft adds an undo step and
+clears redo. Canceling or committing identical final stored values restores the
+exact starting document and preserves the pre-existing undo/redo branch.
+
+Begin, commit, and cancel publish state changes even when the document reference
+stays the same, so controls can follow the transaction flags. Metadata-only changes
+do not schedule redundant preview frames. Draft changes and cancellation redraws
+use the existing animation-frame coalescing. Invalid edits leave the active draft
+and transaction intact. Commit/cancel without an active transaction, nested begins,
+and undo/redo during a transaction throw `Error`.
+
+```ts
+editor.beginTransaction();
+editor.updateGeometry({ rotation: 0.1 });
+editor.updateGeometry({ rotation: 0.2 });
+editor.commitTransaction(); // One undo step for the gesture.
+editor.undo(); // Restores geometry and annotations from before the gesture.
+```
+
+Disposal silently restores an unfinished transaction's starting document before
+releasing resources; its final state remains readable. An export already encoding
+keeps the draft snapshot captured when it was invoked and may finish after cancel
+or disposal. Transaction state is runtime metadata and is never serialized into
+the image document.
 
 Attaching a preview schedules its first frame. Edits and undo/redo coalesce into
 at most one pending animation frame, which draws the latest document, target, and
@@ -249,6 +286,8 @@ PNG output. It also verifies the HTML canvas export fallback. Chromium is the cu
 test browser; other browser engines have not yet been verified. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
+Transaction tests cover grouped geometry/scene edits, cancellation, no-op groups,
+redo preservation, subscriber ordering, live draft pixels, and disposal.
 Annotation tests cover painter order, alpha, transformed line strokes, cropped
 outlines and holes, remapped geometry, fractional/rotated clipping, decoded PNGs,
 and controller annotation commands.

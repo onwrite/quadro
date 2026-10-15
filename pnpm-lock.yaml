@@ -21,6 +21,19 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@vitest/browser-playwright@5.0.4)(@vitest/ui@5.0.4)(vite@8.3.4)
 
+  examples/vanilla:
+    dependencies:
+      '@image-editor/browser':
+        specifier: workspace:*
+        version: link:../../packages/browser
+      '@image-editor/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      vite:
+        specifier: 8.3.4
+        version: 8.3.4
+
   packages/browser:
     dependencies:
       '@image-editor/core':

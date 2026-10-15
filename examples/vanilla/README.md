@@ -1,0 +1,60 @@
+# Vanilla TypeScript demo
+
+A small integration example for the framework-independent SDK. It is a private
+workspace package, not a reusable editor UI or a new public SDK API.
+
+From the workspace root:
+
+```sh
+pnpm install
+pnpm demo
+```
+
+Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The command
+builds both SDK packages first. Changes to the demo reload automatically; restart
+the command after changing SDK source to rebuild its package exports.
+
+The generated sample works immediately, with no network requests or external image
+assets. Open a local image, add a rectangle or line, and drag it on the preview.
+Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
+annotation in the list to select or remove it. This demo has no selection outlines,
+resize handles, cropping controls, or pixel adjustments yet.
+
+Fit centers the image and scales down when needed. The percentage choices measure
+output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
+including display density changes that leave the CSS viewport unchanged;
+zoom and canvas layout never change document state or exported dimensions. Export
+downloads a new PNG at the original image size, with annotations. Original file
+metadata is not copied. Local files are decoded in the browser and are not uploaded.
+
+## Ownership and boundaries
+
+`src/app.ts` owns the native file input, image decoding, canvas sizing, viewport,
+controls, downloads, and teardown. The SDK owns document edits, history, picking,
+pointer gestures, rendering, and PNG encoding. No framework or runtime dependency
+was added. Vite is explicitly declared as a development dependency to serve and
+bundle the example, including local TypeScript and CSS.
+
+The current editor stays usable if a file cannot decode. When multiple loads
+overlap, only the latest requested image can replace it. Reopening a file starts a
+fresh document. Replaced or unmounted images are closed, including decodes that
+finish late. An image used by an export remains open until that export settles.
+Pointer bindings are disposed before their controller; layout/zoom changes cancel
+an in-progress move before changing coordinates. Export captures the document at
+the time the button is pressed, even if another image opens while encoding.
+
+## Validation
+
+```sh
+pnpm check
+```
+
+The focused Vitest/Chromium tests open native image files, move annotations with
+real mouse capture, exercise history, and decode downloaded PNGs to check dimensions
+and pixels at different zoom levels. They also check failed loads, reopening the
+same file, overlapping decodes, teardown, bitmap lifetime during export, and density
+changes that cancel a drag without adding history.
+Core and browser SDK tests run separately.
+Chromium is the verified browser; broader engine compatibility is still future work.
+
+`pnpm build` builds the SDKs and the static demo in `examples/vanilla/dist`.

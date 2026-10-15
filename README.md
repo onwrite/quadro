@@ -19,24 +19,28 @@ pnpm test:browser:install
 pnpm check
 pnpm build
 pnpm test:watch
+pnpm demo
 ```
 
 ## Workspace
 
 - `packages/core`: pure TypeScript geometry, immutable image documents and annotation scenes, history, and transform planning; no runtime dependencies, DOM, or framework imports.
 - `packages/browser`: Canvas 2D rendering, PNG export, and editor control with scheduled previews; depends only on the workspace core package at runtime.
+- `examples/vanilla`: a private, framework-free browser demo for opening images, adding and dragging annotations, undo/redo, zoom, and PNG downloads. See [the demo guide](examples/vanilla/README.md).
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
 
-TypeScript emits ES modules and declarations directly. No bundler or monorepo task
-runner is needed at this stage. TypeScript, Vitest, its Playwright browser provider,
+TypeScript emits the SDK's ES modules and declarations directly. The example uses
+Vite for its development server and production bundle; the SDK has no bundler dependency.
+TypeScript, Vite, Vitest, its Playwright browser provider,
 and Playwright are development dependencies. Core tests run in Node; rendering tests
 check actual pixels and decoded PNGs in headless Chromium. `typecheck` also checks
 test code. Test and typecheck scripts build workspace dependencies first, so they
 work from a fresh checkout without stale core artifacts.
 
-Run `pnpm check` before committing: it checks source and test types, then runs both
-test suites. Vitest transpiles TypeScript without checking its types. The workspace
+Run `pnpm check` before committing: it checks source and test types, then runs all
+three test suites, including the demo's native file/drag/download integration tests.
+Vitest transpiles TypeScript without checking its types. The workspace
 pins TypeScript 7.0.2; an editor using another compiler version can report different
 diagnostics, so keep its TypeScript language service aligned with the workspace.
 
@@ -52,4 +56,4 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Resize/rotation handles, pixel adjustments, UI components, and framework adapters are future work.
+Resize/rotation handles, pixel adjustments, reusable UI components, and framework adapters are future work.

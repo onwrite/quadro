@@ -1,0 +1,251 @@
+import { createImageDocument, identityMatrix, planImageTransform } from '@image-editor/core';
+import type { AffineMatrix, Annotation } from '@image-editor/core';
+import { bindAnnotationPointerEvents, createEditorController } from '@image-editor/browser';
+import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
+import { sampleCanvas } from './sample.js';
+import view from './view.html?raw';
+import './style.css';
+
+interface Session {
+  editor: EditorController;
+  bitmap: ImageBitmap;
+  name: string;
+  pointers: AnnotationPointerBinding | null;
+  unsubscribe: () => void;
+  exports: number;
+  retired: boolean;
+}
+
+/** Application wiring only; the SDK owns documents, history, picking, and drawing. */
+export function mountDemo(root: HTMLElement): () => void {
+  root.innerHTML = view;
+  function element<T extends HTMLElement>(selector: string): T {
+    const found = root.querySelector<T>(selector);
+    if (found === null) throw new Error(`Missing demo element: ${selector}`);
+    return found;
+  }
+  const file = element<HTMLInputElement>('[data-file]');
+  const canvas = element<HTMLCanvasElement>('[data-preview]');
+  const stage = element<HTMLElement>('[data-stage]');
+  const zoom = element<HTMLSelectElement>('[data-zoom]');
+  const annotations = element<HTMLSelectElement>('[data-annotations]');
+  const undo = element<HTMLButtonElement>('[data-undo]');
+  const redo = element<HTMLButtonElement>('[data-redo]');
+  const rectangle = element<HTMLButtonElement>('[data-rectangle]');
+  const line = element<HTMLButtonElement>('[data-line]');
+  const remove = element<HTMLButtonElement>('[data-delete]');
+  const exportButton = element<HTMLButtonElement>('[data-export]');
+  const message = element<HTMLElement>('[data-message]');
+  const events = new AbortController();
+  const downloads = new Map<string, number>();
+  let active: Session | null = null;
+  let viewport: AffineMatrix = identityMatrix();
+  let loadVersion = 0;
+  let disposed = false;
+
+  function status(text: string, error = false): void {
+    message.textContent = text;
+    message.dataset.kind = error ? 'error' : 'info';
+  }
+
+  function report(error: unknown): void {
+    status(error instanceof Error ? error.message : 'Something went wrong. Please try again.', true);
+  }
+
+  function syncControls(): void {
+    const state = active?.editor.state;
+    const busy = state?.isTransactionActive ?? false;
+    undo.disabled = !state?.canUndo;
+    redo.disabled = !state?.canRedo;
+    rectangle.disabled = line.disabled = annotations.disabled = state === undefined || busy;
+    remove.disabled = !state?.selectedAnnotationId || busy;
+    exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
+    exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Export PNG ↗';
+    zoom.disabled = state === undefined;
+    element('[data-empty]').hidden = state !== undefined;
+    const nodes = state?.document.annotations ?? [];
+    // Retain the native list and its focus while a drag publishes document drafts.
+    if (annotations.options.length !== nodes.length || nodes.some((node, index) => annotations.options[index]?.value !== node.id)) {
+      annotations.replaceChildren(...nodes.map((node, index) => new Option(`${node.type === 'rectangle' ? 'Rectangle' : 'Line'} ${index + 1}`, node.id)));
+    }
+    annotations.value = state?.selectedAnnotationId ?? '';
+    element('[data-count]').textContent = String(nodes.length);
+    element('[data-scene-empty]').hidden = nodes.length > 0;
+    const source = state?.document.source;
+    element('[data-image-info]').textContent = source && active ? `${active.name} · ${source.width} × ${source.height}` : 'No image loaded';
+  }
+
+  function refreshViewport(): void {
+    if (active === null || disposed) return;
+    active.pointers?.cancel();
+    const { width, height } = stage.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
+    const density = window.devicePixelRatio || 1;
+    const bitmapWidth = Math.max(1, Math.round(width * density));
+    const bitmapHeight = Math.max(1, Math.round(height * density));
+    if (canvas.width !== bitmapWidth) canvas.width = bitmapWidth;
+    if (canvas.height !== bitmapHeight) canvas.height = bitmapHeight;
+    const output = planImageTransform(active.editor.state.document).outputSize;
+    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 48) / output.width, Math.max(1, height - 48) / output.height, 1) : Number(zoom.value);
+    // CSS pixels and backing pixels can differ, including from rounded DPR sizes.
+    viewport = {
+      a: scale * bitmapWidth / width, b: 0, c: 0, d: scale * bitmapHeight / height,
+      e: (bitmapWidth - output.width * scale * bitmapWidth / width) / 2,
+      f: (bitmapHeight - output.height * scale * bitmapHeight / height) / 2,
+    };
+    active.editor.setPreview(canvas, { outputToCanvas: viewport });
+  }
+
+  function watchDensity(): void {
+    // A display change can alter density without resizing the CSS viewport.
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener('change', () => {
+      watchDensity();
+      refreshViewport();
+    }, { once: true, signal: events.signal });
+  }
+
+  function retire(session: Session): void {
+    session.unsubscribe();
+    session.pointers?.dispose();
+    session.editor.dispose();
+    session.retired = true;
+    // Encoding may still be using this source after the user opens another file.
+    if (session.exports === 0) session.bitmap.close();
+  }
+
+  async function openImage(source: Blob | HTMLCanvasElement, name: string): Promise<void> {
+    const version = ++loadVersion;
+    status(`Opening ${name}…`);
+    let bitmap: ImageBitmap | undefined;
+    let next: Session | undefined;
+    try {
+      bitmap = await createImageBitmap(source);
+      if (disposed || version !== loadVersion) {
+        bitmap.close();
+        return;
+      }
+      const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
+        onError: (error) => { if (active === next) report(error); },
+      });
+      next = { editor, bitmap, name, pointers: null, unsubscribe: () => {}, exports: 0, retired: false };
+      if (active) retire(active);
+      active = next;
+      zoom.value = 'fit';
+      next.pointers = bindAnnotationPointerEvents(canvas, editor, {
+        getOutputToCanvas: () => viewport,
+        tolerance: 6,
+        onError: report,
+      });
+      next.unsubscribe = editor.subscribe(syncControls);
+      refreshViewport();
+      syncControls();
+      status(`Opened ${name}. Add a rectangle or line to get started.`);
+    } catch (error) {
+      if (next) {
+        retire(next);
+        if (active === next) active = null;
+      } else bitmap?.close();
+      if (!disposed && version === loadVersion) {
+        syncControls();
+        status(`Could not open ${name}. ${error instanceof Error ? error.message : 'Choose another image.'}`, true);
+      }
+    }
+  }
+
+  function command(action: (session: Session) => void): void {
+    if (active === null || disposed) return;
+    try {
+      active.pointers?.cancel();
+      action(active);
+    } catch (error) { report(error); }
+  }
+
+  function add(type: Annotation['type']): void {
+    command(({ editor }) => {
+      const { width, height } = planImageTransform(editor.state.document).outputSize;
+      const common = { id: crypto.randomUUID(), transform: identityMatrix(), opacity: 1 };
+      const stroke = { color: { r: 29, g: 224, b: 188, a: 1 }, width: Math.max(1, Math.min(width, height) * 0.008) };
+      editor.addAnnotation(type === 'rectangle' ? {
+        ...common, type, rect: { x: width * 0.3, y: height * 0.3, width: width * 0.4, height: height * 0.4 },
+        fill: { r: 29, g: 224, b: 188, a: 0.18 }, stroke,
+      } : {
+        ...common, type, start: { x: width * 0.25, y: height * 0.65 }, end: { x: width * 0.75, y: height * 0.35 }, stroke,
+      });
+      editor.selectAnnotation(common.id);
+      status(`Added ${type}. Drag it on the image to move it.`);
+    });
+  }
+
+  async function exportPng(): Promise<void> {
+    const session = active;
+    if (!session || session.exports > 0 || session.editor.state.isTransactionActive) return;
+    session.exports++;
+    syncControls();
+    try {
+      const png = await session.editor.exportPng();
+      if (disposed) return;
+      const url = URL.createObjectURL(png);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${session.name.replace(/\.[^.]+$/, '') || 'image'}-edited.png`;
+      anchor.hidden = true;
+      root.append(anchor);
+      anchor.click();
+      anchor.remove();
+      downloads.set(url, window.setTimeout(() => { URL.revokeObjectURL(url); downloads.delete(url); }, 60_000));
+      if (active === session) status('PNG exported at original image size.');
+    } catch (error) {
+      if (!disposed && active === session) report(error);
+    } finally {
+      session.exports--;
+      if (session.retired && session.exports === 0) session.bitmap.close();
+      if (!disposed) syncControls();
+    }
+  }
+
+  const listen = { signal: events.signal };
+  file.addEventListener('change', () => {
+    const chosen = file.files?.[0];
+    file.value = ''; // Selecting the same file again should reopen it.
+    if (chosen) void openImage(chosen, chosen.name);
+  }, listen);
+  function useSample(): void {
+    try { void openImage(sampleCanvas(), 'Dune study'); } catch (error) { report(error); }
+  }
+  element('[data-sample]').addEventListener('click', useSample, listen);
+  rectangle.addEventListener('click', () => add('rectangle'), listen);
+  line.addEventListener('click', () => add('line'), listen);
+  undo.addEventListener('click', () => command(({ editor }) => { editor.undo(); }), listen);
+  redo.addEventListener('click', () => command(({ editor }) => { editor.redo(); }), listen);
+  remove.addEventListener('click', () => command(({ editor }) => {
+    const id = editor.state.selectedAnnotationId;
+    if (id) editor.removeAnnotation(id);
+  }), listen);
+  annotations.addEventListener('change', () => command(({ editor }) => { editor.selectAnnotation(annotations.value || null); }), listen);
+  zoom.addEventListener('change', refreshViewport, listen);
+  exportButton.addEventListener('click', () => { void exportPng(); }, listen);
+  canvas.addEventListener('pointerdown', () => { canvas.focus({ preventScroll: true }); }, listen);
+  window.addEventListener('resize', refreshViewport, listen);
+  watchDensity();
+  const observer = new ResizeObserver(refreshViewport);
+  observer.observe(stage);
+  syncControls();
+  useSample();
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    ++loadVersion;
+    events.abort();
+    observer.disconnect();
+    if (active) retire(active);
+    active = null;
+    for (const [url, timeout] of downloads) {
+      clearTimeout(timeout);
+      URL.revokeObjectURL(url);
+    }
+    downloads.clear();
+    root.replaceChildren();
+  };
+}

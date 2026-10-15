@@ -84,6 +84,43 @@ function box(id: string): RectangleAnnotation {
 }
 
 describe('Editor controller', () => {
+  it('coalesces adjustment drafts, captures export pixels, and commits or cancels one history step', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture();
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    const original = editor.state.document;
+    editor.updateGeometry({ flipX: true });
+    editor.undo();
+    editor.beginTransaction();
+    editor.updateAdjustments({ brightness: 0.5 });
+    const exporting = editor.exportPng();
+    editor.updateAdjustments({ brightness: 0.25 });
+    expect(frames.pending.size).toBe(1);
+    frames.flush();
+    expect(pixels(target)).toEqual([[64, 0, 0, 255], [0, 0, 64, 255]]);
+    editor.cancelTransaction();
+    expect(editor.state.document).toBe(original);
+    expect(editor.state.canRedo).toBe(true);
+    expect(pixels(await decode(await exporting))).toEqual([[128, 0, 0, 255], [0, 0, 128, 255]]);
+    frames.flush();
+    expect(pixels(target)).toEqual([red, blue]);
+    editor.beginTransaction();
+    editor.updateAdjustments({ brightness: 0.5 });
+    editor.updateAdjustments({ brightness: 0.75 });
+    const applied = editor.commitTransaction();
+    expect(applied.canRedo).toBe(false);
+    expect(editor.undo().document).toBe(original);
+    expect(editor.state.canUndo).toBe(false);
+    expect(editor.redo().document.adjustments.brightness).toBe(0.75);
+    const state = editor.state;
+    expect(() => editor.updateAdjustments({ brightness: NaN })).toThrow(RangeError);
+    expect(editor.state).toBe(state);
+    editor.dispose();
+    expect(() => editor.updateAdjustments({ brightness: 1 })).toThrow('disposed');
+  });
+
   it('previews and exports live geometry/annotation drafts while committing one undo step', async () => {
     const frames = animationFrames();
     const annotation = box('box');

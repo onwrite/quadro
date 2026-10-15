@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createImageDocument,
   createImageHistory,
+  addAnnotation,
+  identityMatrix,
   multiplyMatrices,
   planImageTransform,
   scaleMatrix,
   translationMatrix,
   updateImageGeometry,
+  updateImageAdjustments,
 } from '@image-editor/core';
 import { createCanvasRenderer } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
@@ -68,6 +71,57 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
 }
 
 describe('Canvas renderer pixels', () => {
+  it.each([false, true])('adjusts source RGB without changing alpha, annotations, or the original (HTML-only buffers: %s)', async htmlOnly => {
+    const colors = [[60, 120, 180, 255], [200, 100, 40, 255], [100, 150, 200, 128], [0, 0, 0, 0], [240, 240, 240, 255], [10, 20, 30, 255]];
+    const { bitmap, renderer, state } = await fixture(3, 2, colors);
+    if (htmlOnly) vi.stubGlobal('OffscreenCanvas', undefined);
+    const target = canvas(3, 2);
+    const original = canvas(3, 2);
+    original.getContext('2d')!.drawImage(bitmap, 0, 0);
+    const sourcePixels = pixels(original);
+    for (const [brightness, expected] of [
+      [0.5, [30, 60, 90, 255]], [2, [120, 240, 255, 255]],
+      [0, [0, 0, 0, 255]], [0.5, [30, 60, 90, 255]], [1, colors[0]!],
+    ] as const) {
+      const edited = updateImageAdjustments(state, { brightness });
+      const saved = JSON.stringify(edited);
+      renderer.render(target, edited);
+      expect(pixels(target)[0]).toEqual(expected);
+      expect(pixels(target).map(pixel => pixel[3])).toEqual(sourcePixels.map(pixel => pixel[3]));
+      expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(pixels(target));
+      expect(JSON.stringify(edited)).toBe(saved);
+    }
+    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0 }), {
+      type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
+      opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
+    });
+    renderer.render(target, annotated);
+    expect(pixels(target)[1]).toEqual([25, 50, 75, 255]);
+    original.getContext('2d')!.clearRect(0, 0, 3, 2);
+    original.getContext('2d')!.drawImage(bitmap, 0, 0);
+    expect(pixels(original)).toEqual(sourcePixels);
+    expect(state.adjustments.brightness).toBe(1);
+  });
+
+  it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {
+    const { renderer, state } = await fixture();
+    const edited = updateImageAdjustments(updateImageGeometry(state, {
+      crop: { x: 1, y: 0, width: 2, height: 2 }, flipX: true, rotation: Math.PI / 2,
+      outputSize: { width: 4, height: 4 },
+    }), { brightness: 0.5 });
+    const expected = [[0, 128, 128, 255], [0, 0, 128, 255], [128, 0, 128, 255], [0, 128, 0, 255]];
+    const target = canvas(4, 4);
+    renderer.render(target, edited, { imageSmoothingEnabled: false });
+    const row = (a: number[], b: number[]) => [a, a, b, b];
+    expect(pixels(target)).toEqual([...row(expected[0]!, expected[1]!), ...row(expected[0]!, expected[1]!),
+      ...row(expected[2]!, expected[3]!), ...row(expected[2]!, expected[3]!)]);
+    const preview = canvas(8, 8);
+    renderer.render(preview, edited, { outputToCanvas: translationMatrix(2, 2) });
+    const exported = await decode(await renderer.exportPng(edited));
+    expect(pixels(preview)[18]).toEqual(pixels(exported)[0]);
+    expect(pixels(preview)[45]).toEqual(pixels(exported)[15]);
+  });
+
   it.each([false, true])('replaces prior clip, transform, alpha, and effects (reset unavailable: %s)', async (withoutReset) => {
     const { bitmap, renderer, state } = await fixture();
     const saved = JSON.stringify(state);

@@ -16,10 +16,11 @@ export {
   unionRects,
 } from './geometry/rectangle.js';
 export { convertPoint, coordinateTransform } from './geometry/coordinates.js';
-export type { ImageDocument, ImageGeometry, ImageSource } from './document/model.js';
+export type { ImageAdjustments, ImageDocument, ImageGeometry, ImageSource } from './document/model.js';
 export { createImageDocument } from './document/model.js';
 export {
   updateImageGeometry,
+  updateImageAdjustments,
   addAnnotation,
   updateAnnotation,
   removeAnnotation,

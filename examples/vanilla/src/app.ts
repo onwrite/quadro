@@ -49,6 +49,9 @@ export function mountDemo(root: HTMLElement): () => void {
   const cropControls = element('[data-crop-controls]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
+  const brightnessButton = element<HTMLButtonElement>('[data-brightness]');
+  const brightnessControls = element('[data-brightness-controls]');
+  const brightnessSlider = element<HTMLInputElement>('[data-brightness-slider]');
   const events = new AbortController();
   const downloads = new Map<string, number>();
   let active: Session | null = null;
@@ -56,6 +59,7 @@ export function mountDemo(root: HTMLElement): () => void {
   let loadVersion = 0;
   let disposed = false;
   let selectionFrame: number | null = null;
+  let adjustingBrightness = false;
   const crop = createCropOverlay(element<SVGSVGElement>('[data-crop-overlay]'), (rect) => {
     if (disposed) return;
     const bounds = rect && active ? planImageTransform(active.editor.state.document).outputSize : null;
@@ -87,7 +91,7 @@ export function mountDemo(root: HTMLElement): () => void {
     selectionFrame = requestAnimationFrame(() => {
       selectionFrame = null;
       const state = active?.editor.state;
-      updateSelection(state?.document ?? null, crop.rect ? null : state?.selectedAnnotationId ?? null, viewport, canvas);
+      updateSelection(state?.document ?? null, crop.rect || adjustingBrightness ? null : state?.selectedAnnotationId ?? null, viewport, canvas);
     });
   }
 
@@ -112,7 +116,13 @@ export function mountDemo(root: HTMLElement): () => void {
     cropButton.disabled = state === undefined || busy;
     cropButton.setAttribute('aria-expanded', String(cropping));
     cropControls.hidden = !cropping;
-    selection.toggleAttribute('hidden', cropping);
+    brightnessButton.disabled = state === undefined || busy;
+    brightnessButton.setAttribute('aria-expanded', String(adjustingBrightness));
+    brightnessControls.hidden = !adjustingBrightness;
+    brightnessSlider.value = String(Math.round((state?.document.adjustments.brightness ?? 1) * 100));
+    element('[data-brightness-value]').textContent = `${brightnessSlider.value}%`;
+    selection.toggleAttribute('hidden', cropping || adjustingBrightness);
+    canvas.style.pointerEvents = adjustingBrightness ? 'none' : '';
     remove.disabled = !state?.selectedAnnotationId || busy;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
     exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Export PNG ↗';
@@ -166,7 +176,7 @@ export function mountDemo(root: HTMLElement): () => void {
   }
 
   function retire(session: Session): void {
-    if (active === session) crop.end();
+    if (active === session) { crop.end(); finishBrightness(false); }
     session.unsubscribe();
     session.resize?.dispose();
     session.pointers?.dispose();
@@ -217,12 +227,31 @@ export function mountDemo(root: HTMLElement): () => void {
   }
 
   function command(action: (session: Session) => void): void {
-    if (active === null || disposed || crop.rect) return;
+    if (active === null || disposed || crop.rect || adjustingBrightness) return;
     try {
       active.pointers?.cancel();
       active.resize?.cancel();
       action(active);
     } catch (error) { report(error); }
+  }
+
+  function finishBrightness(commit: boolean): void {
+    if (!adjustingBrightness || !active) return;
+    adjustingBrightness = false;
+    try {
+      if (commit) active.editor.commitTransaction();
+      else active.editor.cancelTransaction();
+      if (!disposed) {
+        status(commit ? 'Brightness applied.' : 'Brightness canceled.');
+        brightnessButton.focus({ preventScroll: true });
+      }
+    } catch (error) { report(error); }
+  }
+
+  function updateBrightness(value: number): void {
+    if (!adjustingBrightness || !active || disposed) return;
+    try { active.editor.updateAdjustments({ brightness: value }); }
+    catch (error) { report(error); }
   }
 
   function add(type: Annotation['type']): void {
@@ -309,6 +338,23 @@ export function mountDemo(root: HTMLElement): () => void {
     status('Drag the crop corners or move the box. Apply to crop; Escape to cancel.');
     cropFields[0]?.focus({ preventScroll: true });
   }), listen);
+  brightnessButton.addEventListener('click', () => command(({ editor }) => {
+    editor.beginTransaction();
+    adjustingBrightness = true;
+    syncControls();
+    brightnessSlider.focus({ preventScroll: true });
+    status('Adjust brightness, then Apply. Cancel or Escape restores the previous brightness.');
+  }), listen);
+  brightnessSlider.addEventListener('input', () => updateBrightness(brightnessSlider.valueAsNumber / 100), listen);
+  element('[data-brightness-apply]').addEventListener('click', () => finishBrightness(true), listen);
+  element('[data-brightness-cancel]').addEventListener('click', () => finishBrightness(false), listen);
+  element('[data-brightness-reset]').addEventListener('click', () => updateBrightness(1), listen);
+  root.ownerDocument.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && adjustingBrightness && !event.defaultPrevented) {
+      event.preventDefault();
+      finishBrightness(false);
+    }
+  }, listen);
   element('[data-crop-apply]').addEventListener('click', () => {
     const sourceRect = crop.sourceRect;
     if (!active || !sourceRect || disposed) return;

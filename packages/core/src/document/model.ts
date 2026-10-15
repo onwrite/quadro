@@ -21,10 +21,17 @@ export interface ImageGeometry {
   readonly outputSize: Size | null;
 }
 
+/** Pixel edits applied to the source image before geometry and annotation drawing. */
+export interface ImageAdjustments {
+  /** Multiplies encoded sRGB channels, clamped to 8-bit values. 0–2; 1 is unchanged. Alpha is preserved. */
+  readonly brightness: number;
+}
+
 /** Serializable, immutable image state. It contains neither image resources nor viewport state. */
 export interface ImageDocument {
   readonly source: ImageSource;
   readonly geometry: ImageGeometry;
+  readonly adjustments: ImageAdjustments;
   /** Back-to-front leaf nodes; their transforms map local geometry into output space. */
   readonly annotations: readonly Annotation[];
 }
@@ -38,7 +45,7 @@ function assertPixelSize(size: Size, name: string): void {
   }
 }
 
-/** @internal Validates complete geometry. Legacy documents without annotations restore an empty list. */
+/** @internal Validates snapshots. Legacy documents restore an empty scene and neutral adjustments. */
 export function copyImageDocument(document: ImageDocument): ImageDocument {
   const { source, geometry } = document;
   if (typeof source.id !== 'string' || source.id.trim().length === 0) {
@@ -65,6 +72,10 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
   if (outputSize !== null) {
     assertPixelSize(outputSize, 'Output');
   }
+  const brightness = document.adjustments === undefined ? 1 : document.adjustments.brightness;
+  if (!Number.isFinite(brightness) || brightness < 0 || brightness > 2) {
+    throw new RangeError('Brightness must be a finite factor between 0 and 2.');
+  }
 
   return Object.freeze({
     source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
@@ -77,6 +88,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
         ? null
         : Object.freeze({ width: outputSize.width, height: outputSize.height }),
     }),
+    adjustments: Object.freeze({ brightness }),
     annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
@@ -102,6 +114,7 @@ export function createImageDocument(
       ...geometry,
     },
     annotations,
+    adjustments: { brightness: 1 },
   });
 }
 

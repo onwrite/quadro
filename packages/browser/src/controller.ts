@@ -1,8 +1,8 @@
 import {
   addAnnotation, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
-  reorderAnnotation, updateAnnotation, updateImageGeometry,
+  reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageGeometry,
 } from '@image-editor/core';
-import type { AffineMatrix, Annotation, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
+import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
 import { hitTestAnnotation } from './hit-test.js';
 import type { AnnotationHitTestOptions } from './hit-test.js';
 import { createCanvasRenderer } from './renderer.js';
@@ -30,6 +30,8 @@ export interface EditorController {
   readonly state: EditorState;
   /** Applies one geometry patch as one undo step, or updates an active transaction. */
   readonly updateGeometry: (changes: Partial<ImageGeometry>) => EditorState;
+  /** Applies one pixel-adjustment patch, or updates an active transaction. */
+  readonly updateAdjustments: (changes: Partial<ImageAdjustments>) => EditorState;
   /** Annotation commands commit one step, or update a transaction. Nodes are complete replacements. */
   readonly addAnnotation: (annotation: Annotation) => EditorState;
   readonly updateAnnotation: (annotation: Annotation) => EditorState;
@@ -185,6 +187,11 @@ export function createEditorController(
       assertActive();
       assertNoDrag();
       return commit(updateImageGeometry(history.document, changes));
+    },
+    updateAdjustments(changes: Partial<ImageAdjustments>): EditorState {
+      assertActive();
+      assertNoDrag();
+      return commit(updateImageAdjustments(history.document, changes));
     },
     addAnnotation(annotation: Annotation): EditorState {
       assertActive();

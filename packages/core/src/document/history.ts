@@ -26,7 +26,8 @@ export interface ImageHistory {
 }
 
 function sameEdits(left: ImageDocument, right: ImageDocument): boolean {
-  return sameGeometry(left.geometry, right.geometry) && sameAnnotations(left.annotations, right.annotations);
+  return left.adjustments.brightness === right.adjustments.brightness &&
+    sameGeometry(left.geometry, right.geometry) && sameAnnotations(left.annotations, right.annotations);
 }
 
 /**

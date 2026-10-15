@@ -1,8 +1,14 @@
 import { multiplyMatrices } from '../geometry/matrix.js';
 import type { Annotation } from '../scene/annotation.js';
 import { copyImageDocument, sameGeometry } from './model.js';
-import type { ImageDocument, ImageGeometry } from './model.js';
+import type { ImageAdjustments, ImageDocument, ImageGeometry } from './model.js';
 import { planImageTransform } from './transform.js';
+
+/** Applies source pixel edits without changing geometry or annotation coordinates/style. */
+export function updateImageAdjustments(document: ImageDocument, changes: Partial<ImageAdjustments>): ImageDocument {
+  const current = copyImageDocument(document);
+  return copyImageDocument({ ...current, adjustments: { ...current.adjustments, ...changes } });
+}
 
 /**
  * Replaces supplied geometry fields and keeps annotations anchored to source content.

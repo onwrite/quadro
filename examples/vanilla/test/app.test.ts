@@ -72,6 +72,96 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
+  function setBrightness(root: HTMLElement, percent: number): void {
+    const slider = root.querySelector<HTMLInputElement>('[data-brightness-slider]')!;
+    slider.value = String(percent);
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('previews image brightness without changing annotation colors, commits one undo step, and resets through a new draft', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('brightness.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('brightness.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const original = await exportPixels();
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const id = list.value;
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    setBrightness(root, 125);
+    setBrightness(root, 150);
+    await expect.poll(previewPixel).toEqual([120, 135, 150, 255]);
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-crop]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
+    expect(canvas.style.pointerEvents).toBe('none');
+    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    expect(list.value).toBe(id);
+    expect(canvas.style.pointerEvents).toBe('');
+    const brightened = await exportPixels();
+    expect(brightened.pixel(5, 5)).toEqual([120, 135, 150, 255]);
+    // The green annotation composites over adjusted source pixels; its own paint is unchanged.
+    const center = brightened.pixel(60, 40);
+    for (const [index, expected] of [104, 151, 157].entries()) expect(Math.abs(center[index]! - expected)).toBeLessThanOrEqual(1);
+    expect(center[3]).toBe(255);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(original.pixels);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(brightened.pixels);
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
+    await expect.poll(previewPixel).toEqual([80, 90, 100, 255]);
+    await page.getByRole('button', { name: 'Cancel brightness', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(brightened.pixels);
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(original.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(brightened.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(list.options.length).toBe(0); // One history entry for the entire first adjustment.
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+  });
+
+  it('preserves redo on canceled/unchanged brightness and cancels drafts on image replacement or teardown', async () => {
+    const { root, dispose } = await fixture();
+    await open(await imageFile('cancel-brightness.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('cancel-brightness.png');
+    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    for (const finish of ['cancel', 'Escape', 'reset'] as const) {
+      await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+      setBrightness(root, 50);
+      await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+      expect(root.querySelector('[data-brightness-value]')!.textContent).toBe('50%');
+      if (finish === 'cancel') await page.getByRole('button', { name: 'Cancel brightness', exact: true }).click();
+      else if (finish === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      else {
+        await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
+        await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+      }
+      expect(root.querySelector('[data-brightness-controls]')!.hasAttribute('hidden')).toBe(true);
+      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+      expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector('[data-brightness]'));
+    }
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    setBrightness(root, 50);
+    await open(await imageFile('replacement.png', 90, 60));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('replacement.png · 90 × 60');
+    expect(root.querySelector('[data-brightness-controls]')!.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('[data-brightness-slider]')!.valueAsNumber).toBe(100);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
+    setBrightness(root, 150);
+    dispose();
+    expect(root.childElementCount).toBe(0);
+  });
+
   async function setCrop(x: number, y: number, width: number, height: number) {
     for (const [label, value] of [['width', width], ['height', height], ['X', x], ['Y', y]] as const) {
       await page.getByLabelText(`Crop ${label}`, { exact: true }).fill(String(value));

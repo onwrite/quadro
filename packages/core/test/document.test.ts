@@ -1,10 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { createImageDocument, planImageTransform, updateImageGeometry } from '../src/index.js';
+import { createImageDocument, planImageTransform, updateImageAdjustments, updateImageGeometry } from '../src/index.js';
 import type { ImageDocument, ImageGeometry, ImageSource, Rect } from '../src/index.js';
 
 const source: ImageSource = { id: 'original', width: 400, height: 300 };
 
 describe('image documents', () => {
+  it('copies and serializes immutable pixel adjustments independently of geometry and restores neutral legacy values', () => {
+    const before = createImageDocument(source, { rotation: Math.PI / 2 });
+    const patch = { brightness: 1.5 };
+    const after = updateImageAdjustments(before, patch);
+    patch.brightness = 0;
+    expect(before.adjustments.brightness).toBe(1);
+    expect(after.adjustments.brightness).toBe(1.5);
+    expect(Reflect.set(after.adjustments, 'brightness', 0)).toBe(false);
+    expect(planImageTransform(after)).toEqual(planImageTransform(before));
+    const restored = JSON.parse(JSON.stringify(after)) as ImageDocument;
+    expect(updateImageGeometry(restored, { flipX: true }).adjustments).toEqual({ brightness: 1.5 });
+    expect(updateImageAdjustments(restored, {})).toEqual(after);
+    Reflect.deleteProperty(restored, 'adjustments');
+    expect(updateImageAdjustments(restored, {}).adjustments).toEqual({ brightness: 1 });
+  });
+
+  it('rejects non-finite, out-of-range, and incomplete pixel adjustments without changing a snapshot', () => {
+    const before = createImageDocument(source);
+    for (const brightness of [-0.01, 2.01, NaN, Infinity]) {
+      expect(() => updateImageAdjustments(before, { brightness })).toThrow(RangeError);
+    }
+    const restored = JSON.parse(JSON.stringify(before)) as ImageDocument;
+    Reflect.deleteProperty(restored.adjustments, 'brightness');
+    expect(() => planImageTransform(restored)).toThrow(RangeError);
+    expect(before.adjustments.brightness).toBe(1);
+  });
+
   it('creates a full-image default and retains prior snapshots across updates', () => {
     const before = createImageDocument(source);
     const after = updateImageGeometry(before, { crop: { x: 10, y: 20, width: 120, height: 80 }, flipX: true });

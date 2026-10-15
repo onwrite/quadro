@@ -74,7 +74,7 @@ and transform instead of repeatedly transforming bounds.
 
 ## Image documents and transform plans
 
-The document stores metadata for the original image, persistent geometry edits, and
+The document stores metadata for the original image, persistent geometry and pixel edits, and
 an ordered annotation scene.
 `source.id` is an opaque identifier; the application manages its corresponding image
 resource separately. Source and explicit output dimensions must be positive safe
@@ -85,10 +85,12 @@ positive area and lie completely within the original source.
 | --- | --- |
 | `ImageSource` | Original image `{ id, width, height }` metadata. |
 | `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
-| `ImageDocument` | `{ source, geometry, annotations }`; serializable state without image handles or viewport state. |
+| `ImageAdjustments` | Source-image brightness factor from 0 to 2, with 1 unchanged. |
+| `ImageDocument` | `{ source, geometry, adjustments, annotations }`; serializable state without image handles or viewport state. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
-| `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image and an empty scene. Copies caller-owned objects. |
+| `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, and an empty scene. Copies caller-owned objects. |
 | `updateImageGeometry(document, changes)` | New validated snapshot; supplied geometry fields replace complete fields. Remaps annotation transforms to preserve source anchoring. |
+| `updateImageAdjustments(document, changes)` | New validated snapshot with supplied pixel edits. Geometry, annotation coordinates, and paint values are preserved. |
 | `planImageTransform(document)` | Pure derived geometry for crop → source-axis flips → rotation → resize. |
 
 Rotation occurs after cropping and flipping. Rotated bounds are rebased to a top-left
@@ -106,8 +108,15 @@ resource/rendering boundary.
 
 Defaults apply only during document creation. Planning and updates require complete
 document geometry and reject omitted fields in restored snapshots. Legacy documents
-without an `annotations` field restore an empty scene; malformed annotation lists
-are rejected. Every returned snapshot includes the list.
+without an `annotations` field restore an empty scene, and those without `adjustments`
+restore neutral brightness. Incomplete adjustment objects and malformed scenes are
+rejected. Every returned snapshot includes both fields.
+
+Brightness multiplies encoded sRGB RGB channels before image geometry and resampling,
+rounding and clamping to 8-bit values. Alpha and annotation paints are unchanged. A
+factor of 0 produces black source pixels, 1 preserves the source, and 2 doubles channel
+values. Use `updateImageAdjustments(document, { brightness: 1 })` to reset. These edits
+are included in serialization, history, and transactions alongside geometry and scenes.
 
 ```ts
 import {

@@ -15,7 +15,7 @@ owns it and calls `imageBitmap.close()` when it is no longer needed.
 | --- | --- |
 | `render(target, document, options = {})` | Replaces a caller-sized HTML/Offscreen canvas frame and returns the core `ImageTransformPlan`. |
 | `exportPng(document)` | Resolves to a PNG `Blob` at the document's planned output size. Uses the same draw path as preview. |
-| `dispose()` | Releases the derived crop buffer; idempotent. Rendering/export after disposal rejects. Leaves the caller's original bitmap open. |
+| `dispose()` | Releases the derived source buffer; idempotent. Rendering/export after disposal rejects. Leaves the caller's original bitmap open. |
 
 `CanvasTarget` is `HTMLCanvasElement | OffscreenCanvas`. Use a dedicated target:
 the renderer clears its pixels and resets its drawing state, including existing
@@ -33,6 +33,22 @@ Viewport matrices may collapse an axis, but all composed coefficients must be fi
 Annotation paint construction, clipping, and transformed vertices must also remain
 finite; numeric failures reject before clearing a valid frame.
 Native context allocation, decoding, or PNG encoding failures propagate to the caller.
+
+## Pixel adjustments
+
+Brightness applies to original source RGB before crop/geometry sampling. A neutral
+factor uses the existing draw path. Non-neutral factors multiply and clamp sRGB channels
+in an isolated source-region canvas using native `ImageData`; alpha is retained. Canvas
+filter support is not required. The original bitmap is unchanged and annotations draw
+after adjustment, retaining their own colors and opacity.
+A 256-entry channel table reduces per-pixel work with the same rounding/clamping rules,
+without adding full-image buffers. A new brightness value currently reads/processes its
+source region synchronously; large images can exceed a frame budget. Cached redraws
+avoid that processing.
+
+One derived buffer is cached by integer source region and brightness. Viewport, rotation,
+flip, and resize changes reuse it; changing the factor processes the original again,
+avoiding cumulative rounding. Preview and export share this source and drawing path.
 
 ## Annotation drawing
 
@@ -123,6 +139,7 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | --- | --- |
 | `state` | Stable, immutable `EditorState` with `document`, `canUndo`, `canRedo`, `isTransactionActive`, `selectedAnnotationId`, and `isDraggingAnnotation`. Replaced by document, history, or interaction changes; readable after disposal. |
 | `updateGeometry(patch)` | Validates renderable geometry, applies the edit, and returns its state snapshot. |
+| `updateAdjustments(patch)` | Applies validated pixel adjustments as one edit, or updates an active transaction. |
 | `addAnnotation(node)` | Appends a complete node. |
 | `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
 | `removeAnnotation(id)` | Removes a node. |
@@ -395,13 +412,13 @@ pnpm test:browser:install
 pnpm check
 ```
 
-The browser suite checks native pixel values for cropping, mirrors, rotation, resize,
+The browser suite checks native pixel values for brightness, cropping, mirrors, rotation, resize,
 fractional coverage, crop-edge filtering, context isolation, undo/redo, and decoded
 PNG output. It also verifies the HTML canvas export fallback. Chromium is the current
 test browser; other browser engines have not yet been verified. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
-Transaction tests cover grouped geometry/scene edits, cancellation, no-op groups,
+Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.
 Interaction tests cover runtime selection, transformed moves, copied inputs,
 no-op gestures, edit ownership, cancellation, history, and preview/PNG pixels.

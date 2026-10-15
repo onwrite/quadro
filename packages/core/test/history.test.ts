@@ -6,6 +6,7 @@ import {
   identityMatrix,
   planImageTransform,
   updateImageGeometry,
+  updateImageAdjustments,
 } from '../src/index.js';
 import type { ImageDocument, ImageGeometry } from '../src/index.js';
 
@@ -14,6 +15,24 @@ function initialDocument(): ImageDocument {
 }
 
 describe('image history', () => {
+  it('records pixel adjustments and preserves redo through canceled or unchanged adjustment transactions', () => {
+    const history = createImageHistory(initialDocument());
+    const original = history.document;
+    const darkened = history.commit(updateImageAdjustments(original, { brightness: 0.5 }));
+    expect(history.undo()).toBe(original);
+    expect(history.redo()).toBe(darkened);
+    history.undo();
+    history.beginTransaction();
+    history.commit(updateImageAdjustments(history.document, { brightness: 1.5 }));
+    expect(history.cancelTransaction()).toBe(original);
+    expect(history.canRedo).toBe(true);
+    history.beginTransaction();
+    history.commit(updateImageAdjustments(history.document, { brightness: 0 }));
+    history.commit(updateImageAdjustments(history.document, { brightness: 1 }));
+    expect(history.commitTransaction()).toBe(original);
+    expect(history.redo()).toBe(darkened);
+  });
+
   it('walks backwards and forwards through complete edit snapshots in order', () => {
     const original = initialDocument();
     const history = createImageHistory(original);

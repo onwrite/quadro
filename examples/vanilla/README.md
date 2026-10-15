@@ -30,7 +30,14 @@ displayed image. The box stays within the current image and has a minimum size o
 one pixel. Apply crop creates one undo step; Cancel crop or Escape discards the draft
 without changing the document, selection, or redo history. Undo restores a previous
 crop, including content outside it. Further crops operate within the current crop.
-Rotation handles and pixel adjustments are still future work.
+Rotation handles and further pixel adjustments are still future work.
+
+Brightness opens a live adjustment from 0% (black) through 100% (unchanged) to 200%.
+Apply records the whole adjustment as one undo step. Cancel or Escape restores the
+starting value and preserves redo. Reset returns the live draft to 100%; Apply confirms
+it. An unchanged final value adds no history step. Geometry/annotation controls and
+export are disabled while adjusting; zoom remains available. Replacing the image or
+unmounting cancels the draft. Annotation paint colors and alpha remain unchanged.
 
 Output size sets the exported width and height in positive, whole pixels. Aspect ratio
 is locked by default; changing either dimension calculates the other, rounded to the
@@ -77,6 +84,11 @@ dimensions use `editor.updateGeometry({ outputSize })`; Reset passes `null`. The
 remaps annotation transforms, including their stroke scale. Preview and PNG export
 continue to render from the original bitmap. Size controls are disabled during crop
 mode and annotation gestures. This adds no SDK API or dependencies.
+
+Brightness uses `editor.updateAdjustments` inside an ordinary controller transaction,
+with source pixels processed before annotation paint. Its slider uses the same preview
+schedule and PNG path as all other edits. The application owns the active adjustment
+mode and closes its transaction before replacing or disposing the current controller.
 
 `src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
 thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are
@@ -143,6 +155,8 @@ Output size tests cover locked rounding, free dimensions, re-locking, validation
 drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and history.
 Combined edits cover explicit-size quarter turns, cropping without stretching, natural
 size reset, and repeated crops at fractional source coordinates.
+Brightness tests check live image pixels beneath unchanged annotation paint, whole-edit
+undo/redo, Apply/Cancel/Reset, no-op redo preservation, and replacement/teardown.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

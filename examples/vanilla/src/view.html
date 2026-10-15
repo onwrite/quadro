@@ -43,6 +43,17 @@
             <span data-empty class="empty-preview">Opening your canvas…</span>
           </div>
           <div class="preview-footer"><span data-image-info>No image loaded</span><label class="zoom-label">Zoom <select data-zoom aria-label="Zoom" disabled><option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label></div>
+          <form data-output-size class="output-size" aria-label="Output size">
+            <fieldset data-size-controls disabled>
+              <legend>Output size <span>pixels</span></legend>
+              <div class="size-fields">
+                <label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label>
+                <label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label>
+                <label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label>
+              </div>
+              <div class="size-actions"><button class="button" type="submit">Apply size</button><button data-output-reset class="quiet-button" type="button">Reset size</button></div>
+            </fieldset>
+          </form>
         </div>
         <aside class="sidebar" aria-label="Annotation tools">
           <p class="eyebrow">MAKE YOUR MARK</p><h2>Annotations</h2><p class="tool-hint">Drag shapes to move. Drag rectangle corners to resize.</p>

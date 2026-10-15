@@ -32,11 +32,25 @@ without changing the document, selection, or redo history. Undo restores a previ
 crop, including content outside it. Further crops operate within the current crop.
 Rotation handles and pixel adjustments are still future work.
 
+Output size sets the exported width and height in positive, whole pixels. Aspect ratio
+is locked by default; changing either dimension calculates the other, rounded to the
+nearest pixel with a minimum of one. Uncheck the lock for independent dimensions.
+Checking it again captures the current field ratio. Fields are drafts until Apply size;
+Reset size restores the current crop's natural dimensions, accounting for rotation.
+Each applied change is one undo step; unchanged dimensions preserve redo and automatic
+sizing. Zoom and annotation edits retain a pending size draft. Opening another image
+resets the fields and enables the ratio lock.
+
+Quarter turns also swap explicitly resized dimensions. Cropping a resized image reduces
+its output dimensions to the crop box size while preserving scale. A crop may therefore
+cover fractional source pixels. Reset size rounds their natural dimensions up, following
+the SDK's existing output planning; later crops stay inside that source region.
+
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
 including display density changes that leave the CSS viewport unchanged;
 zoom and canvas layout never change document state or exported dimensions. The image
-info shows the current output dimensions and updates after orientation/crop edits and
+info shows the current output dimensions and updates after geometry edits and
 undo/redo. Export downloads a new PNG at full output resolution, with annotations;
 quarter turns swap width and height. Original file
 metadata is not copied. Local files are decoded in the browser and are not uploaded.
@@ -57,6 +71,13 @@ Orientation controls are disabled during move/resize gestures. Orientation edits
 history navigation refresh the preview viewport from the planned output size while
 preserving the chosen zoom. No orientation data is stored in the viewport itself.
 
+`src/output-size.ts` manages the native form's draft fields, validation, and ratio lock.
+It captures a ratio rather than repeatedly deriving it from rounded fields. Applied
+dimensions use `editor.updateGeometry({ outputSize })`; Reset passes `null`. The core
+remaps annotation transforms, including their stroke scale. Preview and PNG export
+continue to render from the original bitmap. Size controls are disabled during crop
+mode and annotation gestures. This adds no SDK API or dependencies.
+
 `src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
 thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are
 disabled in crop mode. Applying maps the output rectangle through the current transform
@@ -65,6 +86,8 @@ The core preserves annotation anchoring and the renderer uses the same crop for 
 and export. Cancel does not need a history transaction. Zoom/layout/density changes or
 lost pointer capture cancel the current pointer gesture while retaining crop mode and
 the previous draft; Escape exits crop mode. Replacing the image discards the draft.
+The crop adapter clips mapped coordinates to the current source region so rounded
+natural-output padding cannot introduce previously cropped content or exceed the source.
 
 `src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
@@ -116,6 +139,10 @@ Crop tests compare cropped PNG pixels with regions of the prior export after rot
 and flipping, including annotations, repeated crops, and undo/redo. Native pointer tests
 check corner resizing, movement, bounds, minimum size, grab offsets, fixed handle size,
 zoom/density cancellation, and unchanged history on canceled or unchanged crops.
+Output size tests cover locked rounding, free dimensions, re-locking, validation, pending
+drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and history.
+Combined edits cover explicit-size quarter turns, cropping without stretching, natural
+size reset, and repeated crops at fractional source coordinates.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

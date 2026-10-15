@@ -6,6 +6,7 @@ import { sampleCanvas } from './sample.js';
 import { createSelectionOverlay } from './selection.js';
 import { bindRectangleResize } from './resize.js';
 import { createCropOverlay } from './crop.js';
+import { bindOutputSize } from './output-size.js';
 import view from './view.html?raw';
 import './style.css';
 
@@ -47,6 +48,7 @@ export function mountDemo(root: HTMLElement): () => void {
   const cropButton = element<HTMLButtonElement>('[data-crop]');
   const cropControls = element('[data-crop-controls]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
+  const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
   const events = new AbortController();
   const downloads = new Map<string, number>();
   let active: Session | null = null;
@@ -70,6 +72,15 @@ export function mountDemo(root: HTMLElement): () => void {
       cropButton.focus({ preventScroll: true });
     }
   }, report);
+  const outputSize = bindOutputSize(element<HTMLFormElement>('[data-output-size]'), (size) => command(({ editor }) => {
+    const current = planImageTransform(editor.state.document).outputSize;
+    // Applying unchanged dimensions should retain automatic sizing and redo history.
+    if (size === null || size.width !== current.width || size.height !== current.height) editor.updateGeometry({ outputSize: size });
+    const output = planImageTransform(editor.state.document).outputSize;
+    outputSize.update(editor.state.document.source.id, output, true);
+    refreshViewport();
+    status(`${size === null ? 'Natural size restored' : 'Output size applied'} · ${output.width} × ${output.height}.`);
+  }));
 
   function scheduleSelection(): void {
     if (disposed || selectionFrame !== null) return;
@@ -93,6 +104,7 @@ export function mountDemo(root: HTMLElement): () => void {
     const state = active?.editor.state;
     const cropping = crop.rect !== null;
     const busy = (state?.isTransactionActive ?? false) || cropping;
+    sizeControls.disabled = state === undefined || busy;
     undo.disabled = !state?.canUndo || cropping;
     redo.disabled = !state?.canRedo || cropping;
     rectangle.disabled = line.disabled = annotations.disabled = state === undefined || busy;
@@ -123,6 +135,7 @@ export function mountDemo(root: HTMLElement): () => void {
     active.pointers?.cancel();
     active.resize?.cancel();
     const output = planImageTransform(active.editor.state.document).outputSize;
+    outputSize.update(active.editor.state.document.source.id, output);
     imageInfo.textContent = `${active.name} · ${output.width} × ${output.height}`;
     const { width, height } = stage.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
@@ -233,7 +246,10 @@ export function mountDemo(root: HTMLElement): () => void {
       const geometry = editor.state.document.geometry;
       const turns = Math.round(geometry.rotation / (Math.PI / 2));
       if (action === 'left' || action === 'right') {
-        editor.updateGeometry({ rotation: ((turns + (action === 'left' ? 3 : 1)) % 4) * Math.PI / 2 });
+        editor.updateGeometry({
+          rotation: ((turns + (action === 'left' ? 3 : 1)) % 4) * Math.PI / 2,
+          outputSize: geometry.outputSize ? { width: geometry.outputSize.height, height: geometry.outputSize.width } : null,
+        });
         status(`Rotated image ${action} 90°.`);
       } else if (action === 'horizontal' || action === 'vertical') {
         // Core flips precede rotation; the UI flips along the displayed axes.
@@ -297,7 +313,10 @@ export function mountDemo(root: HTMLElement): () => void {
     const sourceRect = crop.sourceRect;
     if (!active || !sourceRect || disposed) return;
     try {
-      active.editor.updateGeometry({ crop: sourceRect });
+      const draft = crop.rect!;
+      // Cropping removes output pixels while retaining an existing resize scale.
+      active.editor.updateGeometry({ crop: sourceRect, outputSize: active.editor.state.document.geometry.outputSize
+        ? { width: draft.width, height: draft.height } : null });
       crop.end();
       refreshViewport();
       status('Crop applied. Undo restores the previous image.');
@@ -334,6 +353,7 @@ export function mountDemo(root: HTMLElement): () => void {
     events.abort();
     observer.disconnect();
     crop.dispose();
+    outputSize.dispose();
     if (active) retire(active);
     active = null;
     for (const [url, timeout] of downloads) {

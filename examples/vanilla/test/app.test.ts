@@ -79,6 +79,179 @@ describe('vanilla SDK demo', () => {
     await page.getByLabelText('Crop width', { exact: true }).click(); // Commit the last native input change.
   }
 
+  it('applies locked output sizes without rounding drift and scales annotations, preview, and export in one history step', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('output.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('output.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const original = await exportPixels();
+    const width = page.getByLabelText('Output width', { exact: true });
+    const height = page.getByLabelText('Output height', { exact: true });
+    const dimensions = () => Array.from(root.querySelectorAll<HTMLInputElement>('[data-output-width], [data-output-height]'), input => input.valueAsNumber);
+    expect(root.querySelector<HTMLInputElement>('[data-aspect-lock]')!.checked).toBe(true);
+    await width.fill('61');
+    expect(dimensions()).toEqual([61, 41]);
+    await height.fill('40');
+    expect(dimensions()).toEqual([60, 40]);
+    await width.fill('1');
+    expect(dimensions()).toEqual([1, 1]);
+    await width.fill('240');
+    expect(dimensions()).toEqual([240, 160]);
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
+    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 160');
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeCloseTo(96);
+    const resized = await exportPixels();
+    expect([resized.width, resized.height]).toEqual([240, 160]);
+    expect(resized.pixel(80, 80)).toEqual(original.pixel(40, 40));
+    expect(resized.pixel(20, 20)).toEqual(original.pixel(10, 10));
+    const left = (canvas.width - 240) / 2;
+    const top = (canvas.height - 160) / 2;
+    await expect.poll(() => Array.from(canvas.getContext('2d')!.getImageData(left + 80, top + 80, 1, 1).data)).toEqual(resized.pixel(80, 80));
+    await commands.demoPointer('down', canvas.clientWidth / 2, canvas.clientHeight / 2);
+    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
+    await commands.demoPointer('up', canvas.clientWidth / 2, canvas.clientHeight / 2);
+    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(false);
+    await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+    expect((await exportPixels()).pixels).toEqual(resized.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(dimensions()).toEqual([120, 80]);
+    expect((await exportPixels()).pixels).toEqual(original.pixels);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(resized.pixels);
+    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    expect(dimensions()).toEqual([120, 80]);
+    expect((await exportPixels()).pixels).toEqual(original.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(dimensions()).toEqual([240, 160]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(dimensions()).toEqual([120, 80]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+  });
+
+  it('combines free output sizing with cropping, displayed-axis flips, quarter turns, and natural-size reset', async () => {
+    const { root } = await fixture();
+    await open(await quadrantFile());
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
+    await setCrop(20, 10, 240, 80);
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const id = list.value;
+    await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
+    await page.getByLabelText('Output width', { exact: true }).fill('120');
+    await page.getByLabelText('Lock aspect ratio', { exact: true }).click(); // Capture the new, freely chosen ratio.
+    await page.getByLabelText('Output height', { exact: true }).fill('40');
+    expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(60);
+    await page.getByLabelText('Output height', { exact: true }).fill('80');
+    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    const png = await exportPixels();
+    expect([png.width, png.height]).toEqual([120, 80]);
+    expect(png.pixel(5, 5)).toEqual([20, 60, 220, 255]);
+    expect(png.pixel(115, 5)).toEqual([240, 30, 20, 255]);
+    expect(png.pixel(5, 75)).toEqual([230, 180, 10, 255]);
+    expect(png.pixel(115, 75)).toEqual([20, 180, 40, 255]);
+    const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeCloseTo(48);
+    expect(outline.getBoundingClientRect().height).toBeCloseTo(32);
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('80 × 120');
+    await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    const turned = await exportPixels();
+    expect([turned.width, turned.height]).toEqual([80, 120]);
+    expect(turned.pixel(5, 5)).toEqual(png.pixel(5, 5));
+    expect(turned.pixel(75, 115)).toEqual(png.pixel(115, 75));
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(4, 10, 60, 90);
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 90');
+    const cropped = await exportPixels();
+    expect([cropped.width, cropped.height]).toEqual([60, 90]);
+    expect(cropped.pixel(5, 5)).toEqual(turned.pixel(9, 15));
+    expect(list.value).toBe(id);
+    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 180');
+    const natural = await exportPixels();
+    expect([natural.width, natural.height]).toEqual([60, 180]);
+    await expect.poll(() => outline.getBoundingClientRect().height).toBeCloseTo(96);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(cropped.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(turned.pixels);
+  });
+
+  it('rejects invalid output sizes, preserves redo on no-ops, and retains drafts through zoom while reopening resets the form', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('validation.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('validation.png');
+    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    for (const button of ['Apply size', 'Reset size']) {
+      await page.getByRole('button', { name: button, exact: true }).click();
+      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+      expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    }
+    for (const value of ['', '0', '-1', '1.5', '9007199254740992']) {
+      await page.getByLabelText('Output width', { exact: true }).fill(value);
+      await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+      expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.validity.valid).toBe(false);
+      expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
+      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+    }
+    await page.getByLabelText('Output width', { exact: true }).fill('61');
+    await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+    expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(61);
+    expect(root.querySelector<HTMLInputElement>('[data-output-height]')!.valueAsNumber).toBe(41);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(61);
+    await page.getByLabelText('Output width', { exact: true }).fill('90');
+    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
+    await page.getByLabelText('Output width', { exact: true }).fill('100');
+    await open(await imageFile('replacement.png', 90, 60));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('replacement.png · 90 × 60');
+    expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(90);
+    expect(root.querySelector<HTMLInputElement>('[data-output-height]')!.valueAsNumber).toBe(60);
+    expect(root.querySelector<HTMLInputElement>('[data-aspect-lock]')!.checked).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+  });
+
+  it('keeps repeated natural-size crops inside a fractional source crop after downscaling', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('fractional.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fractional.png');
+    await page.getByLabelText('Output width', { exact: true }).fill('90');
+    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(1, 1, 89, 59); // Source crop reaches the original right/bottom edges at fractional scale.
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('89 × 59');
+    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('119 × 79');
+    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(1, 1, 118, 78);
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('118 × 78');
+    expect(root.querySelector('[data-message]')!.getAttribute('data-kind')).toBe('info');
+    const png = await exportPixels();
+    expect([png.width, png.height]).toEqual([118, 78]);
+    expect(png.pixel(10, 10)).toEqual([80, 90, 100, 255]);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('119 × 79');
+  });
+
   it('crops rotated/flipped image content and annotations with matching preview/PNG pixels and one undo step', async () => {
     const { root } = await fixture();
     await open(await quadrantFile());

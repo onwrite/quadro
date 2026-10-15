@@ -54,6 +54,18 @@ button:hover:enabled, .open-button:hover { filter: brightness(.96); }
 [data-image-info] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom-label { display: flex; align-items: center; gap: 9px; }
 .zoom-label select { border: 1px solid #dfe4d8; background: #fff; border-radius: 5px; padding: 5px; color: #4e5e49; font-size: 11px; }
+.output-size { padding: 14px 20px; border-top: 1px solid #e3e6de; background: #fbfcf8; }
+.output-size fieldset { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.output-size legend { font-size: 11px; font-weight: 600; padding: 0; margin-bottom: 10px; }
+.output-size legend span { font-weight: 400; color: #7c8578; margin-left: 5px; }
+.size-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.size-fields label { display: grid; gap: 5px; font-size: 10px; color: #61735a; }
+.size-fields input[type="number"] { width: 78px; min-width: 0; padding: 6px; font-size: 12px; color: #273a36; border: 1px solid #d1d9c9; border-radius: 5px; }
+.size-fields input:focus-visible { outline: 2px solid #738cfc; outline-offset: 2px; }
+.size-fields .aspect-lock { display: flex; align-items: center; gap: 5px; min-height: 30px; font-size: 11px; }
+.aspect-lock input { accent-color: #324f3e; margin: 0; }
+.size-actions { display: flex; gap: 8px; }
+.output-size fieldset:disabled .size-fields { opacity: .4; }
 .sidebar { padding: 27px 20px 20px; border-left: 1px solid #e3e6de; display: flex; flex-direction: column; }
 h2 { font-size: 17px; letter-spacing: -.35px; font-weight: 600; margin: 0 0 8px; }
 .tool-hint { font-size: 11px; line-height: 1.7; color: #7a8475; margin: 0 0 22px; }

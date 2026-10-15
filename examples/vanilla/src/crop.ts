@@ -1,4 +1,4 @@
-import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformRect } from '@image-editor/core';
+import { identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect } from '@image-editor/core';
 import type { AffineMatrix, ImageDocument, Rect, Size } from '@image-editor/core';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
@@ -137,7 +137,13 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
 
   return {
     get rect(): Rect | null { return rect; },
-    get sourceRect(): Rect | null { return rect && plan ? transformRect(rect, plan.outputToSource) : null; },
+    get sourceRect(): Rect | null {
+      if (!rect || !plan) return null;
+      if (rect.x === 0 && rect.y === 0 && rect.width === plan.outputSize.width && rect.height === plan.outputSize.height) return plan.sourceRect;
+      // Natural output rounds fractional source crops up. Do not sample that padding
+      // as new source content when cropping again after Reset to natural size.
+      return intersectRects(transformRect(rect, plan.outputToSource), plan.sourceRect);
+    },
     begin(document: ImageDocument): void {
       if (disposed) return;
       finishGesture(false);

@@ -1,4 +1,6 @@
 import type { Rect, Size } from '../geometry/types.js';
+import { copyAnnotations } from '../scene/annotation.js';
+import type { Annotation } from '../scene/annotation.js';
 
 /** Metadata for an original image; id refers to a resource managed outside the document. */
 export interface ImageSource extends Size {
@@ -23,6 +25,8 @@ export interface ImageGeometry {
 export interface ImageDocument {
   readonly source: ImageSource;
   readonly geometry: ImageGeometry;
+  /** Back-to-front leaf nodes; their transforms map local geometry into output space. */
+  readonly annotations: readonly Annotation[];
 }
 
 function assertPixelSize(size: Size, name: string): void {
@@ -34,7 +38,7 @@ function assertPixelSize(size: Size, name: string): void {
   }
 }
 
-/** @internal Copies and validates a complete document without filling omitted fields. */
+/** @internal Validates complete geometry. Legacy documents without annotations restore an empty list. */
 export function copyImageDocument(document: ImageDocument): ImageDocument {
   const { source, geometry } = document;
   if (typeof source.id !== 'string' || source.id.trim().length === 0) {
@@ -73,6 +77,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
         ? null
         : Object.freeze({ width: outputSize.width, height: outputSize.height }),
     }),
+    annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
 
@@ -84,6 +89,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
 export function createImageDocument(
   source: ImageSource,
   geometry: Partial<ImageGeometry> = {},
+  annotations: readonly Annotation[] = [],
 ): ImageDocument {
   return copyImageDocument({
     source,
@@ -95,19 +101,20 @@ export function createImageDocument(
       outputSize: null,
       ...geometry,
     },
+    annotations,
   });
 }
 
-/**
- * Returns a validated new snapshot; prior snapshots remain usable for undo/redo.
- * Each supplied field replaces that field, including the complete crop/outputSize.
- */
-export function updateImageGeometry(
-  document: ImageDocument,
-  changes: Partial<ImageGeometry>,
-): ImageDocument {
-  return copyImageDocument({
-    source: document.source,
-    geometry: { ...document.geometry, ...changes },
-  });
+/** @internal Exact stored-value comparison shared by history and annotation remapping. */
+export function sameGeometry(left: ImageGeometry, right: ImageGeometry): boolean {
+  return (
+    left.crop.x === right.crop.x && left.crop.y === right.crop.y &&
+    left.crop.width === right.crop.width && left.crop.height === right.crop.height &&
+    left.rotation === right.rotation && left.flipX === right.flipX && left.flipY === right.flipY &&
+    (
+      left.outputSize === null && right.outputSize === null ||
+      left.outputSize !== null && right.outputSize !== null &&
+      left.outputSize.width === right.outputSize.width && left.outputSize.height === right.outputSize.height
+    )
+  );
 }

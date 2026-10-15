@@ -17,7 +17,17 @@ export {
 } from './geometry/rectangle.js';
 export { convertPoint, coordinateTransform } from './geometry/coordinates.js';
 export type { ImageDocument, ImageGeometry, ImageSource } from './document/model.js';
-export { createImageDocument, updateImageGeometry } from './document/model.js';
+export { createImageDocument } from './document/model.js';
+export {
+  updateImageGeometry,
+  addAnnotation,
+  updateAnnotation,
+  removeAnnotation,
+  reorderAnnotation,
+} from './document/operations.js';
+export type {
+  Annotation, AnnotationColor, AnnotationStroke, RectangleAnnotation, LineAnnotation,
+} from './scene/annotation.js';
 export type { ImageTransformPlan } from './document/transform.js';
 export { planImageTransform } from './document/transform.js';
 export type { ImageHistory } from './document/history.js';

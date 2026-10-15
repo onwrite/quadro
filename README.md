@@ -4,7 +4,8 @@ An open-source, framework-agnostic image-editing SDK in its foundational stage.
 The intended architecture combines an image-processing pipeline for transformations
 and adjustments with a lightweight scene graph for annotations. Shared geometry,
 serializable image documents, bounded undo/redo, pure image transform planning,
-Canvas 2D preview/PNG export, and a framework-agnostic editor controller are implemented.
+rectangle/line annotation state, Canvas 2D preview/PNG export, and a framework-agnostic
+editor controller are implemented. Annotation drawing is the next rendering milestone.
 
 ## Development
 
@@ -21,7 +22,7 @@ pnpm test:watch
 
 ## Workspace
 
-- `packages/core`: pure TypeScript geometry, immutable image documents, history, and transform planning; no runtime dependencies, DOM, or framework imports.
+- `packages/core`: pure TypeScript geometry, immutable image documents and annotation scenes, history, and transform planning; no runtime dependencies, DOM, or framework imports.
 - `packages/browser`: Canvas 2D rendering, PNG export, and editor control with scheduled previews; depends only on the workspace core package at runtime.
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
@@ -50,4 +51,4 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Pixel adjustments, annotations, UI components, and framework adapters are future work.
+Annotation drawing, pixel adjustments, UI components, and framework adapters are future work.

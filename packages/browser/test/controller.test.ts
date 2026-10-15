@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createImageDocument, translationMatrix } from '@image-editor/core';
+import type { Annotation, RectangleAnnotation } from '@image-editor/core';
 import { createEditorController } from '../src/index.js';
 import type { CanvasTarget, EditorControllerOptions, EditorState } from '../src/index.js';
 
@@ -29,11 +30,11 @@ function pixels(target: CanvasTarget): number[][] {
   return Array.from({ length: data.length / 4 }, (_, index) => Array.from(data.slice(index * 4, index * 4 + 4)));
 }
 
-async function fixture(options: EditorControllerOptions = {}) {
+async function fixture(options: EditorControllerOptions = {}, annotations: readonly Annotation[] = []) {
   const source = canvas();
   source.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray([...red, ...blue]), 2, 1), 0, 0);
   const bitmap = await createImageBitmap(source);
-  const document = createImageDocument({ id: 'original', width: 2, height: 1 });
+  const document = createImageDocument({ id: 'original', width: 2, height: 1 }, {}, annotations);
   const editor = createEditorController(document, bitmap, options);
   cleanup.push(() => bitmap.close(), () => editor.dispose());
   return { editor, bitmap };
@@ -74,6 +75,28 @@ function animationFrames() {
 }
 
 describe('Editor controller', () => {
+  it('preserves annotation data and restores remapped geometry through undo and redo notifications', async () => {
+    const annotation: RectangleAnnotation = {
+      type: 'rectangle', id: 'box', rect: { x: 0, y: 0, width: 0.5, height: 1 },
+      transform: translationMatrix(0.25, 0), opacity: 1,
+      fill: { r: 255, g: 0, b: 0, a: 1 }, stroke: null,
+    };
+    const { editor } = await fixture({}, [annotation]);
+    const initial = editor.state;
+    const observed: EditorState[] = [];
+    editor.subscribe((state) => observed.push(state));
+    const flipped = editor.updateGeometry({ flipX: true });
+    expect(flipped.document.annotations[0]).toEqual({
+      ...annotation, transform: { a: -1, b: 0, c: 0, d: 1, e: 1.75, f: 0 },
+    });
+    const undone = editor.undo();
+    expect(undone.document).toBe(initial.document);
+    expect(undone.document.annotations).toEqual([annotation]);
+    const redone = editor.redo();
+    expect(redone.document).toBe(flipped.document);
+    expect(observed).toEqual([flipped, undone, redone]);
+  });
+
   it('publishes immutable document/history snapshots and preserves redo on no-op edits', async () => {
     const { editor } = await fixture();
     const initial = editor.state;

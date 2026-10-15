@@ -1,12 +1,13 @@
-import { copyImageDocument } from './model.js';
-import type { ImageDocument, ImageGeometry } from './model.js';
+import { sameAnnotations } from '../scene/annotation.js';
+import { copyImageDocument, sameGeometry } from './model.js';
+import type { ImageDocument } from './model.js';
 
 /** A history of immutable document snapshots for one original image at a time. */
 export interface ImageHistory {
   readonly document: ImageDocument;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  /** Commits one undo step. Identical geometry is a no-op and preserves redo. */
+  /** Commits one undo step. Identical geometry and annotations preserve redo. */
   readonly commit: (document: ImageDocument) => ImageDocument;
   /** Returns the prior snapshot, or the current snapshot if undo is unavailable. */
   readonly undo: () => ImageDocument;
@@ -14,21 +15,6 @@ export interface ImageHistory {
   readonly redo: () => ImageDocument;
   /** Clears both stacks. Optionally replaces the document, including its source. */
   readonly reset: (document?: ImageDocument) => ImageDocument;
-}
-
-function sameGeometry(left: ImageGeometry, right: ImageGeometry): boolean {
-  return (
-    left.crop.x === right.crop.x && left.crop.y === right.crop.y &&
-    left.crop.width === right.crop.width && left.crop.height === right.crop.height &&
-    left.rotation === right.rotation &&
-    left.flipX === right.flipX && left.flipY === right.flipY &&
-    (
-      left.outputSize === null && right.outputSize === null ||
-      left.outputSize !== null && right.outputSize !== null &&
-      left.outputSize.width === right.outputSize.width &&
-      left.outputSize.height === right.outputSize.height
-    )
-  );
 }
 
 /**
@@ -66,7 +52,7 @@ export function createImageHistory(
       ) {
         throw new RangeError('Committed documents must keep the current source. Use reset to replace it.');
       }
-      if (sameGeometry(current.geometry, next.geometry)) {
+      if (sameGeometry(current.geometry, next.geometry) && sameAnnotations(current.annotations, next.annotations)) {
         return current;
       }
       past.push(current);

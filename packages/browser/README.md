@@ -60,6 +60,10 @@ document, bounded history, and its own renderer. The initial source dimensions m
 match the bitmap. It has no framework imports, and never loads or closes the original
 image. Create another controller to edit a different source.
 
+Annotation nodes in the document are preserved and remapped with geometry edits and
+restored by undo/redo. Preview and PNG currently render image pixels; annotation
+drawing and controller annotation commands are the next milestone.
+
 | Member | Contract |
 | --- | --- |
 | `state` | Stable, immutable `EditorState` with `document`, `canUndo`, and `canRedo`. Replaced only by a document/history change; readable after disposal. |

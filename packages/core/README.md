@@ -1,7 +1,7 @@
 # @image-editor/core
 
-Dependency-free geometry and image documents shared by the future processing pipeline
-and scene graph. Values are readonly structural objects, and operations return new
+Dependency-free geometry, image documents, and a minimal rectangle/line annotation
+scene model. Values are readonly structural objects, and operations return new
 values without mutating inputs. There are no classes, browser APIs, or implicit
 global transforms. Geometry primitives use TypeScript readonly contracts; document
 snapshots and derived image plans are also deeply frozen at runtime.
@@ -74,7 +74,8 @@ and transform instead of repeatedly transforming bounds.
 
 ## Image documents and transform plans
 
-The document stores metadata for the original image and persistent geometry edits.
+The document stores metadata for the original image, persistent geometry edits, and
+an ordered annotation scene.
 `source.id` is an opaque identifier; the application manages its corresponding image
 resource separately. Source and explicit output dimensions must be positive safe
 integer pixel counts. Crop coordinates can be fractional, but the crop must have
@@ -84,10 +85,10 @@ positive area and lie completely within the original source.
 | --- | --- |
 | `ImageSource` | Original image `{ id, width, height }` metadata. |
 | `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
-| `ImageDocument` | `{ source, geometry }`; serializable state without image handles or viewport state. |
+| `ImageDocument` | `{ source, geometry, annotations }`; serializable state without image handles or viewport state. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
-| `createImageDocument(source, geometry = {})` | Validated immutable snapshot; defaults to the full untransformed image. Copies caller-owned objects. |
-| `updateImageGeometry(document, changes)` | New validated snapshot; unspecified fields remain, while supplied crop/size objects replace the complete field. |
+| `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image and an empty scene. Copies caller-owned objects. |
+| `updateImageGeometry(document, changes)` | New validated snapshot; supplied geometry fields replace complete fields. Remaps annotation transforms to preserve source anchoring. |
 | `planImageTransform(document)` | Pure derived geometry for crop → source-axis flips → rotation → resize. |
 
 Rotation occurs after cropping and flipping. Rotated bounds are rebased to a top-left
@@ -104,7 +105,9 @@ numeric bounds, not browser canvas size or memory limits; those belong to the fu
 resource/rendering boundary.
 
 Defaults apply only during document creation. Planning and updates require complete
-document geometry and reject omitted fields in restored snapshots.
+document geometry and reject omitted fields in restored snapshots. Legacy documents
+without an `annotations` field restore an empty scene; malformed annotation lists
+are rejected. Every returned snapshot includes the list.
 
 ```ts
 import {
@@ -142,7 +145,7 @@ into the output after rotation.
 ## Source, output, and viewport spaces
 
 - **Source** refers to the original image. Crops remain in this coordinate space.
-- **Output** refers to the transformed image. Future annotations live in this space.
+- **Output** refers to the transformed image. Annotation transforms map local geometry into this space.
 - **Viewport** controls display and interaction. Keep its transform outside the document.
 
 Compose an application-owned `outputToViewport` matrix with `plan.sourceToOutput`
@@ -162,8 +165,68 @@ const oldOutputToNewOutput = coordinateTransform(
 const remappedPoint = transformPoint(oldOutputPoint, oldOutputToNewOutput);
 ```
 
-This maps coordinates only. It does not create annotations or decide whether points
-outside a changed crop should be hidden or removed.
+This is the coordinate conversion applied automatically to annotation transforms by
+`updateImageGeometry`. Viewport transformations do not remap the document.
+
+## Annotation scene
+
+`document.annotations` is an immutable array of serializable leaf nodes in painter
+order: index `0` is at the back and the last index is at the front. Ids are non-empty
+strings, unique within a document and supplied by the caller. All node fields are
+required; `null` explicitly disables a rectangle fill or stroke.
+
+| Type | Data |
+| --- | --- |
+| `Annotation` | Union of `RectangleAnnotation` and `LineAnnotation`. |
+| `RectangleAnnotation` | `type: 'rectangle'`, `id`, local `rect`, `transform`, `opacity`, nullable `fill` and `stroke`. Requires positive rectangle dimensions and at least one paint. |
+| `LineAnnotation` | `type: 'line'`, `id`, distinct local `start`/`end` points, `transform`, `opacity`, and a required `stroke`. |
+| `AnnotationColor` | `{ r, g, b, a }`: integer RGB channels in `[0, 255]` and finite alpha in `[0, 1]`. |
+| `AnnotationStroke` | `{ color, width }`: positive finite width in local coordinates. |
+
+Node opacity is in `[0, 1]`. Transforms use the existing affine convention and must
+have a finite inverse. Local coordinates, rectangle corners, and transformed
+vertices must remain finite. Negative positions and positions outside the image are
+allowed. Document operations copy every supported field and deeply freeze nested
+geometry, transforms, colors, strokes, nodes, and the array.
+
+| Operation | Contract |
+| --- | --- |
+| `addAnnotation(document, annotation)` | Appends a complete node at the front of painter order. Duplicate ids throw `RangeError`. |
+| `updateAnnotation(document, annotation)` | Replaces the complete node with that id, retaining its position. |
+| `removeAnnotation(document, id)` | Removes the matching node. |
+| `reorderAnnotation(document, id, index)` | Moves the node to its final zero-based index, in `[0, length - 1]`. |
+
+Missing ids and invalid indices throw `RangeError`. Operations return new validated
+documents without mutating inputs or committing history themselves. They can be
+passed directly to `history.commit` for one undo step. Complete replacement keeps
+updates explicit; spread an existing node to retain its other fields.
+
+```ts
+import { addAnnotation, createImageDocument, createImageHistory, translationMatrix } from '@image-editor/core';
+
+const history = createImageHistory(createImageDocument({ id: 'image', width: 400, height: 300 }));
+history.commit(addAnnotation(history.document, {
+  type: 'rectangle', id: 'highlight',
+  rect: { x: 0, y: 0, width: 40, height: 20 },
+  transform: translationMatrix(20, 30), opacity: 1,
+  fill: { r: 255, g: 200, b: 0, a: 0.5 }, stroke: null,
+}));
+history.undo();
+history.redo();
+```
+
+When image geometry changes, the new node transform is
+`newPlan.sourceToOutput × oldPlan.outputToSource × oldNode.transform`. This preserves
+oriented rectangles and line endpoints; local geometry and styling stay unchanged.
+Stroke width scales with the node transform. Nodes outside a changed crop are
+retained so expanding the crop can reveal them again. Unchanged geometry skips
+remapping to prevent floating-point drift. A remapping that overflows or loses a
+finite inverse throws before any history change.
+
+This milestone provides annotation data and editing operations. The browser
+controller preserves scenes across geometry edits and undo/redo; preview and PNG
+currently draw image pixels. Annotation drawing and controller annotation commands
+will be integrated with the renderer in the next milestone.
 
 ## Undo/redo history
 
@@ -183,8 +246,8 @@ stacks combined, plus the current snapshot; `0` accepts edits without retaining 
 
 Each committed edit is one undo step. Commit a completed interaction, such as the
 end of a crop drag, rather than every transient preview. A new edit after undo
-discards the redo branch. Geometry with identical stored values creates no undo
-step and preserves redo; this is value equality, not equivalence of rendered pixels.
+discards the redo branch. Identical stored geometry, annotation data, and painter order
+create no undo step and preserve redo; equality compares values, not rendered pixels.
 The oldest undo snapshot is discarded when the configured limit is exceeded.
 
 Initialization, commits, and resets copy caller-owned objects and validate complete

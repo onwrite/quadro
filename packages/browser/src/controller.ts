@@ -5,8 +5,9 @@ import {
 import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
 import { hitTestAnnotation } from './hit-test.js';
 import type { AnnotationHitTestOptions } from './hit-test.js';
-import { createCanvasRenderer } from './renderer.js';
+import { createCanvasRenderer, presentFrame } from './renderer.js';
 import type { CanvasRenderOptions, CanvasTarget } from './renderer.js';
+import { createRenderWorker, WorkerUnavailableError } from './render-worker.js';
 
 /** One immutable runtime snapshot for document and interaction subscribers. */
 export interface EditorState {
@@ -98,6 +99,12 @@ export function createEditorController(
   let disposed = false;
   let preview: { target: CanvasTarget; options: CanvasRenderOptions } | null = null;
   let frame: number | null = null;
+  let previewRevision = 0;
+  let previewDirty = false;
+  let processingPreview = false;
+  let background: ReturnType<typeof createRenderWorker> | null = null;
+  let workerDisabled = false;
+  let exports = 0;
   const listeners = new Set<(state: EditorState) => void>();
   const notifications: EditorState[] = [];
   let notifying = false;
@@ -133,18 +140,67 @@ export function createEditorController(
     }
   }
 
+  function workerFor(document: ImageDocument): ReturnType<typeof createRenderWorker> | null {
+    if (document.adjustments.brightness === 1 || workerDisabled) return null;
+    if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
+    if (!background) {
+      try { background = createRenderWorker(document.source.id, image); }
+      catch { workerDisabled = true; }
+    }
+    return background;
+  }
+
+  function disableWorker(): void {
+    workerDisabled = true;
+    background?.dispose();
+  }
+
   function schedulePreview(): void {
     if (preview === null || frame !== null || disposed) return;
     try {
       frame = globalThis.requestAnimationFrame(() => {
         frame = null;
         if (disposed || preview === null) return;
-        try { renderer.render(preview.target, state.document, preview.options); }
-        catch (error) { report(error); }
+        const document = state.document;
+        const { target, options } = preview;
+        const worker = workerFor(document);
+        if (worker && processingPreview) return;
+        previewDirty = false;
+        if (!worker) {
+          try { renderer.render(target, document, options); }
+          catch (error) { report(error); }
+          return;
+        }
+        const revision = previewRevision;
+        const { width, height } = target;
+        const current = (): boolean => !disposed && previewRevision === revision && preview?.target === target &&
+          target.width === width && target.height === height;
+        processingPreview = true;
+        void worker.preview(document, width, height, options).then(image => {
+          try { if (current()) presentFrame(target, image); }
+          finally { image.close(); }
+        }).catch(error => {
+          if (error instanceof WorkerUnavailableError) {
+            disableWorker();
+            if (current()) {
+              try { renderer.render(target, document, options); }
+              catch (failure) { report(failure); }
+            }
+          } else if (current()) report(error);
+        }).finally(() => {
+          processingPreview = false;
+          if (previewDirty) schedulePreview();
+        });
       });
     } catch (error) {
       report(error);
     }
+  }
+
+  function invalidatePreview(): void {
+    previewRevision++;
+    previewDirty = true;
+    schedulePreview();
   }
 
   function publish(document: ImageDocument): EditorState {
@@ -156,7 +212,7 @@ export function createEditorController(
     const next = snapshot();
     state = next;
     notifications.push(next);
-    if (documentChanged) schedulePreview();
+    if (documentChanged) invalidatePreview();
     if (!notifying) {
       notifying = true;
       try {
@@ -298,6 +354,8 @@ export function createEditorController(
     setPreview(target: CanvasTarget | null, options: CanvasRenderOptions = {}): void {
       assertActive();
       if (target === null) {
+        previewRevision++;
+        previewDirty = false;
         preview = null;
         if (frame !== null) globalThis.cancelAnimationFrame(frame);
         frame = null;
@@ -324,15 +382,32 @@ export function createEditorController(
           ...(imageSmoothingQuality === undefined ? {} : { imageSmoothingQuality }),
         },
       };
-      schedulePreview();
+      invalidatePreview();
     },
     async exportPng(): Promise<Blob> {
       assertActive();
-      return renderer.exportPng(state.document);
+      const document = state.document;
+      exports++;
+      try {
+        const worker = workerFor(document);
+        if (worker) {
+          try { return await worker.exportPng(document); }
+          catch (error) {
+            if (!(error instanceof WorkerUnavailableError)) throw error;
+            disableWorker();
+          }
+        }
+        return await renderer.exportPng(document);
+      } finally {
+        exports--;
+        if (disposed && exports === 0) renderer.dispose();
+      }
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      previewRevision++;
+      previewDirty = false;
       if (frame !== null) globalThis.cancelAnimationFrame(frame);
       frame = null;
       preview = null;
@@ -344,7 +419,8 @@ export function createEditorController(
         reconcileSelection(history.document);
         state = snapshot();
       }
-      renderer.dispose();
+      background?.dispose();
+      if (exports === 0) renderer.dispose();
     },
   });
 }

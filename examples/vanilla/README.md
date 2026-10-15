@@ -86,9 +86,14 @@ continue to render from the original bitmap. Size controls are disabled during c
 mode and annotation gestures. This adds no SDK API or dependencies.
 
 Brightness uses `editor.updateAdjustments` inside an ordinary controller transaction,
-with source pixels processed before annotation paint. Its slider uses the same preview
-schedule and PNG path as all other edits. The application owns the active adjustment
-mode and closes its transaction before replacing or disposing the current controller.
+with source pixels processed before annotation paint. The controller prepares adjusted
+preview frames and PNG exports in a worker when supported, retaining only the latest
+pending preview request. Its neutral path redraws without waiting for an older job.
+The application owns the active adjustment mode and closes its transaction before
+replacing or disposing the current controller. Replacement discards old preview results;
+already-started exports retain their captured document until encoding finishes.
+Vite bundles the worker asset for both development and production. Hosts without worker
+Canvas support use the synchronous renderer.
 
 `src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
 thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are

@@ -99,7 +99,7 @@ describe('Editor controller', () => {
     editor.updateAdjustments({ brightness: 0.25 });
     expect(frames.pending.size).toBe(1);
     frames.flush();
-    expect(pixels(target)).toEqual([[64, 0, 0, 255], [0, 0, 64, 255]]);
+    await expect.poll(() => pixels(target)).toEqual([[64, 0, 0, 255], [0, 0, 64, 255]]);
     editor.cancelTransaction();
     expect(editor.state.document).toBe(original);
     expect(editor.state.canRedo).toBe(true);

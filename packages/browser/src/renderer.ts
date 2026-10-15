@@ -80,6 +80,14 @@ function release(canvas: CanvasTarget): void {
   canvas.height = 0;
 }
 
+/** @internal Presents an already-rendered worker frame with the same destination-state reset. */
+export function presentFrame(target: CanvasTarget, image: ImageBitmap): void {
+  const context = context2d(target);
+  if (typeof context.reset === 'function') context.reset();
+  else target.width = target.width;
+  context.drawImage(image, 0, 0);
+}
+
 /**
  * Binds one decoded, immutable original image to its document source id. ImageBitmap
  * ownership remains with the caller. Keeps one isolated, adjusted crop canvas,

@@ -42,9 +42,9 @@ in an isolated source-region canvas using native `ImageData`; alpha is retained.
 filter support is not required. The original bitmap is unchanged and annotations draw
 after adjustment, retaining their own colors and opacity.
 A 256-entry channel table reduces per-pixel work with the same rounding/clamping rules,
-without adding full-image buffers. A new brightness value currently reads/processes its
-source region synchronously; large images can exceed a frame budget. Cached redraws
-avoid that processing.
+without adding full-image buffers. The direct renderer processes a new brightness value
+synchronously; large images can exceed a frame budget. Cached redraws avoid that
+processing. The controller uses background processing as described below.
 
 One derived buffer is cached by integer source region and brightness. Viewport, rotation,
 flip, and resize changes reuse it; changing the factor processes the original again,
@@ -169,6 +169,34 @@ Invalid model edits throw before changing state, history, notifications, or sche
 Each geometry or annotation change is a separate undo step unless a transaction is active.
 Annotation commands use the core model's validation: ids must exist for replacement,
 removal, and reordering; added ids must be unique and indices must be in range.
+
+### Background processing
+
+The controller lazily creates a module Web Worker for non-neutral brightness previews
+and exports. The worker owns a private bitmap clone and uses the same Canvas renderer
+for source adjustment, geometry, annotation paint, and PNG encoding. Neutral previews
+and exports retain the synchronous draw path. No browser resource enters the document
+or history, and no dependency or public API is needed.
+
+Only one adjusted preview is in flight. Further edits replace the pending request;
+after completion the controller submits the latest document and viewport. Results
+from an older edit, cancellation, detached/replaced preview, or changed canvas size
+are discarded. Received preview bitmaps are closed after presentation or discard.
+Returning to neutral brightness can redraw immediately while an older worker job finishes.
+Call `setPreview` after resizing the canvas to request a frame at its new dimensions.
+
+Disposal terminates background processing after any already-started PNG exports settle.
+Those exports retain the document captured at invocation, including when cancellation
+or a replacement controller follows. Keep the caller's original bitmap open until
+pending exports finish, as with direct rendering.
+
+Consumers should bundle the standard `new Worker(new URL(..., import.meta.url))`
+entry and deploy its generated asset alongside the SDK bundle; the example's Vite
+build does this automatically. If Worker/OffscreenCanvas is unavailable, worker creation
+is blocked, or its module fails to load or initialize, the controller falls back to
+the synchronous renderer. A host's worker policy must allow its generated module asset
+to use background processing. The fallback preserves pixels but can block interaction
+while processing large images. Operation errors still reach `onError` or reject export.
 
 ### Gesture transactions
 
@@ -418,6 +446,9 @@ PNG output. It also verifies the HTML canvas export fallback. Chromium is the cu
 test browser; other browser engines have not yet been verified. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
+Real-worker tests compare preview/decoded PNG pixels with direct rendering and hold
+frame delivery to check latest-request coalescing, cancellation, target replacement,
+bitmap cleanup, exports surviving disposal, and synchronous fallback.
 Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.
 Interaction tests cover runtime selection, transformed moves, copied inputs,

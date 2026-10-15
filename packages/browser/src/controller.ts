@@ -1,5 +1,8 @@
-import { createImageHistory, planImageTransform, updateImageGeometry } from '@image-editor/core';
-import type { ImageDocument, ImageGeometry } from '@image-editor/core';
+import {
+  addAnnotation, createImageHistory, planImageTransform, removeAnnotation,
+  reorderAnnotation, updateAnnotation, updateImageGeometry,
+} from '@image-editor/core';
+import type { Annotation, ImageDocument, ImageGeometry } from '@image-editor/core';
 import { createCanvasRenderer } from './renderer.js';
 import type { CanvasRenderOptions, CanvasTarget } from './renderer.js';
 
@@ -20,6 +23,11 @@ export interface EditorController {
   readonly state: EditorState;
   /** Applies one geometry patch as one undo step. Unchanged geometry is a no-op. */
   readonly updateGeometry: (changes: Partial<ImageGeometry>) => EditorState;
+  /** Annotation commands each commit one undo step. Nodes are complete replacements. */
+  readonly addAnnotation: (annotation: Annotation) => EditorState;
+  readonly updateAnnotation: (annotation: Annotation) => EditorState;
+  readonly removeAnnotation: (id: string) => EditorState;
+  readonly reorderAnnotation: (id: string, index: number) => EditorState;
   readonly undo: () => EditorState;
   readonly redo: () => EditorState;
   /** Synchronous change notifications; returns an idempotent unsubscribe function. */
@@ -129,13 +137,32 @@ export function createEditorController(
     return next;
   }
 
+  function commit(document: ImageDocument): EditorState {
+    planImageTransform(document);
+    return publish(history.commit(document));
+  }
+
   return Object.freeze({
     get state(): EditorState { return state; },
     updateGeometry(changes: Partial<ImageGeometry>): EditorState {
       assertActive();
-      const next = updateImageGeometry(history.document, changes);
-      planImageTransform(next);
-      return publish(history.commit(next));
+      return commit(updateImageGeometry(history.document, changes));
+    },
+    addAnnotation(annotation: Annotation): EditorState {
+      assertActive();
+      return commit(addAnnotation(history.document, annotation));
+    },
+    updateAnnotation(annotation: Annotation): EditorState {
+      assertActive();
+      return commit(updateAnnotation(history.document, annotation));
+    },
+    removeAnnotation(id: string): EditorState {
+      assertActive();
+      return commit(removeAnnotation(history.document, id));
+    },
+    reorderAnnotation(id: string, index: number): EditorState {
+      assertActive();
+      return commit(reorderAnnotation(history.document, id, index));
     },
     undo(): EditorState {
       assertActive();

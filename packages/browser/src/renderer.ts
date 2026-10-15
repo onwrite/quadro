@@ -2,9 +2,13 @@ import {
   identityMatrix,
   multiplyMatrices,
   planImageTransform,
+  transformPoint,
   translationMatrix,
 } from '@image-editor/core';
-import type { AffineMatrix, ImageDocument, ImageTransformPlan, Rect } from '@image-editor/core';
+import type {
+  AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect,
+} from '@image-editor/core';
+import { prepareAnnotationPaints } from './annotations.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
 
@@ -51,6 +55,24 @@ function finiteMatrix(matrix: AffineMatrix): void {
   if (![matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].every(Number.isFinite)) {
     throw new RangeError('Canvas transforms must contain finite coefficients.');
   }
+}
+
+function finitePoints(points: readonly Point[], matrix: AffineMatrix): void {
+  for (const point of points) {
+    const mapped = transformPoint(point, matrix);
+    if (!Number.isFinite(mapped.x) || !Number.isFinite(mapped.y)) {
+      throw new RangeError('Canvas coordinates must remain finite after transformation.');
+    }
+  }
+}
+
+function corners(rect: Rect): readonly Point[] {
+  const { x, y, width, height } = rect;
+  return [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }];
+}
+
+function colorStyle(color: AnnotationColor): string {
+  return `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a})`;
 }
 
 function release(canvas: CanvasTarget): void {
@@ -128,6 +150,19 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     finiteMatrix(viewport);
     const sourceToCanvas = multiplyMatrices(viewport, plan.sourceToOutput);
     finiteMatrix(sourceToCanvas);
+    finitePoints(corners(plan.sourceRect), sourceToCanvas);
+    // Planning validates complete nodes. Legacy documents can omit the scene.
+    const annotations = document.annotations ?? [];
+    for (const annotation of annotations) {
+      const matrix = multiplyMatrices(viewport, annotation.transform);
+      finiteMatrix(matrix);
+      finitePoints(annotation.type === 'rectangle' ? corners(annotation.rect) : [annotation.start, annotation.end], matrix);
+    }
+    const footprint = corners(plan.sourceRect).map((point) => transformPoint(point, plan.sourceToOutput));
+    const paints = prepareAnnotationPaints(annotations, footprint);
+    for (const paint of paints) {
+      for (const polygon of paint.polygons) finitePoints(polygon, viewport);
+    }
     const smoothing = options.imageSmoothingEnabled ?? true;
     const quality = options.imageSmoothingQuality ?? 'high';
     if (typeof smoothing !== 'boolean' || !['low', 'medium', 'high'].includes(quality)) {
@@ -156,6 +191,19 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       // Let the image rectangle provide crop coverage. Path clips can multiply
       // fractional alpha and differ between HTML and Offscreen canvas backends.
       context.drawImage(sampled.image, x, y, width, height, x, y, width, height);
+      context.setTransform(viewport.a, viewport.b, viewport.c, viewport.d, viewport.e, viewport.f);
+      for (const paint of paints) {
+        context.globalAlpha = paint.opacity;
+        context.fillStyle = colorStyle(paint.color);
+        context.beginPath();
+        for (const polygon of paint.polygons) {
+          if (polygon.length < 3) continue;
+          context.moveTo(polygon[0]!.x, polygon[0]!.y);
+          for (const point of polygon.slice(1)) context.lineTo(point.x, point.y);
+          context.closePath();
+        }
+        context.fill('evenodd');
+      }
     } finally {
       context.restore();
     }

@@ -223,10 +223,9 @@ retained so expanding the crop can reveal them again. Unchanged geometry skips
 remapping to prevent floating-point drift. A remapping that overflows or loses a
 finite inverse throws before any history change.
 
-This milestone provides annotation data and editing operations. The browser
-controller preserves scenes across geometry edits and undo/redo; preview and PNG
-currently draw image pixels. Annotation drawing and controller annotation commands
-will be integrated with the renderer in the next milestone.
+The browser adapter draws these nodes over the image in both preview and PNG export,
+clipping paints to the transformed crop footprint. Its controller exposes the same
+four annotation commands with history, notifications, and scheduled previews.
 
 ## Undo/redo history
 

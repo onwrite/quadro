@@ -30,7 +30,31 @@ clips, filters, alpha, effects, and saved states. `render` preserves its dimensi
 Source ids and intrinsic bitmap dimensions must match the document. Complete document
 geometry, transforms, and options are validated before destination pixels are cleared.
 Viewport matrices may collapse an axis, but all composed coefficients must be finite.
+Annotation paint construction, clipping, and transformed vertices must also remain
+finite; numeric failures reject before clearing a valid frame.
 Native context allocation, decoding, or PNG encoding failures propagate to the caller.
+
+## Annotation drawing
+
+Rectangle and line nodes draw over the image in document painter order. Each node's
+transform maps local geometry to output space; `outputToCanvas` then maps the result
+to destination pixels. Image geometry has already remapped node transforms in the
+core, so it is applied once. Viewport changes scale geometry and stroke widths without
+changing document state.
+
+Rectangle fills draw before their strokes. Rectangle outlines use miter corners and
+lines use butt caps. Stroke widths are measured in local coordinates and follow the
+complete affine transform, including non-uniform scale. Paint colors use the core's
+numeric RGBA values. Node opacity multiplies each paint's alpha; fills, strokes, and
+overlapping nodes use normal source-over compositing.
+
+Paints are clipped to the transformed source crop, including rotated image edges.
+Nodes retained outside a crop stay hidden until the crop expands. Rectangle fills,
+outline regions with holes, and line stroke regions are clipped as vector polygons
+before rasterization. This preserves fractional coverage consistently across HTML
+and Offscreen canvas backends without adding canvas-sized annotation buffers. The
+image retains its existing sampling and crop-coverage path. Native rasterization and
+filtering still determine exact edge coverage across browser engines.
 
 ## Crop correctness and resource lifetime
 
@@ -61,13 +85,16 @@ match the bitmap. It has no framework imports, and never loads or closes the ori
 image. Create another controller to edit a different source.
 
 Annotation nodes in the document are preserved and remapped with geometry edits and
-restored by undo/redo. Preview and PNG currently render image pixels; annotation
-drawing and controller annotation commands are the next milestone.
+restored by undo/redo. Preview and PNG use the same image and annotation drawing path.
 
 | Member | Contract |
 | --- | --- |
 | `state` | Stable, immutable `EditorState` with `document`, `canUndo`, and `canRedo`. Replaced only by a document/history change; readable after disposal. |
 | `updateGeometry(patch)` | Validates renderable geometry, then commits one undo step and returns its state snapshot. |
+| `addAnnotation(node)` | Appends a complete node and commits one undo step. |
+| `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
+| `removeAnnotation(id)` | Removes a node and commits one undo step. |
+| `reorderAnnotation(id, index)` | Moves a node to its final zero-based painter index and commits one undo step. |
 | `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops. |
 | `subscribe(listener)` | Synchronous change notifications with immutable snapshots; returns an idempotent unsubscribe function. Does not emit the initial state. |
 | `setPreview(target, renderOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported options and all six viewport coefficients, including from a native `DOMMatrix`. Pass `null` to detach and cancel pending work. |
@@ -81,9 +108,12 @@ reported to the browser. A subscriber failure does not prevent other subscribers
 from receiving the change. Nested edits are notified in commit order; each command
 returns its own snapshot even if a subscriber makes a later edit.
 
-Unchanged geometry preserves the state object and redo history and emits nothing.
-Invalid edits throw before changing state, history, notifications, or scheduled work.
-Each geometry update is a separate undo step; gesture grouping is future work.
+Unchanged stored geometry and annotations preserve the state object and redo history
+and emit nothing, including no-op replacements and reordering.
+Invalid model edits throw before changing state, history, notifications, or scheduled work.
+Each geometry or annotation change is a separate undo step; gesture grouping is future work.
+Annotation commands use the core model's validation: ids must exist for replacement,
+removal, and reordering; added ids must be unique and indices must be in range.
 
 Attaching a preview schedules its first frame. Edits and undo/redo coalesce into
 at most one pending animation frame, which draws the latest document, target, and
@@ -101,7 +131,7 @@ In this example, `sourceFile`, `preview`, `undoButton`, and `redoButton` are pro
 by the application.
 
 ```ts
-import { createImageDocument } from '@image-editor/core';
+import { createImageDocument, identityMatrix } from '@image-editor/core';
 import { createEditorController } from '@image-editor/browser';
 
 const bitmap = await createImageBitmap(sourceFile);
@@ -118,6 +148,12 @@ const unsubscribe = editor.subscribe((state) => {
 preview.width = bitmap.width;
 preview.height = bitmap.height;
 editor.setPreview(preview);
+editor.addAnnotation({
+  type: 'rectangle', id: 'highlight',
+  rect: { x: 10, y: 10, width: 40, height: 20 },
+  transform: identityMatrix(), opacity: 1,
+  fill: { r: 255, g: 200, b: 0, a: 0.5 }, stroke: null,
+});
 editor.updateGeometry({ flipX: true });
 editor.undo();
 editor.redo();
@@ -181,3 +217,6 @@ PNG output. It also verifies the HTML canvas export fallback. Chromium is the cu
 test browser; other browser engines have not yet been verified. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
+Annotation tests cover painter order, alpha, transformed line strokes, cropped
+outlines and holes, remapped geometry, fractional/rotated clipping, decoded PNGs,
+and controller annotation commands.

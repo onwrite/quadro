@@ -74,7 +74,73 @@ function animationFrames() {
   };
 }
 
+function box(id: string): RectangleAnnotation {
+  return {
+    type: 'rectangle', id, rect: { x: 0, y: 0, width: 1, height: 1 },
+    transform: translationMatrix(0, 0), opacity: 1,
+    fill: { r: 0, g: 255, b: 0, a: 1 }, stroke: null,
+  };
+}
+
 describe('Editor controller', () => {
+  it('commits annotation commands, coalesces their previews, and exports undo/redo painter order', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture();
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    const observed: EditorState[] = [];
+    editor.subscribe((state) => observed.push(state));
+    const first = box('first');
+    editor.addAnnotation(first);
+    const blueBox = { ...first, fill: { r: 0, g: 0, b: 255, a: 1 } };
+    const updated = editor.updateAnnotation(blueBox);
+    expect(editor.updateAnnotation(blueBox)).toBe(updated);
+    expect(observed).toHaveLength(2);
+    editor.addAnnotation({ ...box('second'), fill: { r: 255, g: 0, b: 0, a: 1 } });
+    const reordered = editor.reorderAnnotation('first', 1);
+    expect(editor.reorderAnnotation('first', 1)).toBe(reordered);
+    editor.removeAnnotation('second');
+    expect(frames.pending.size).toBe(1);
+    frames.flush();
+    expect(pixels(target)).toEqual([blue, blue]);
+    editor.undo();
+    const beforeReorder = editor.undo();
+    expect(beforeReorder.document.annotations.map((annotation) => annotation.id)).toEqual(['first', 'second']);
+    expect(pixels(await decode(await editor.exportPng()))).toEqual([red, blue]);
+    const redone = editor.redo();
+    expect(redone.document).toBe(reordered.document);
+    frames.flush();
+    expect(pixels(target)).toEqual([blue, blue]);
+    expect(observed).toHaveLength(8);
+  });
+
+  it('rejects invalid annotation commands without changing state, redo, notifications, or a valid frame', async () => {
+    const frames = animationFrames();
+    const first = box('first');
+    const { editor } = await fixture({}, [first]);
+    const target = canvas();
+    editor.setPreview(target);
+    editor.addAnnotation(box('second'));
+    editor.undo();
+    frames.flush();
+    const before = editor.state;
+    const frame = pixels(target);
+    const listener = vi.fn();
+    editor.subscribe(listener);
+    expect(() => editor.addAnnotation(first)).toThrow(RangeError);
+    expect(() => editor.updateAnnotation(box('missing'))).toThrow(RangeError);
+    expect(() => editor.updateAnnotation({ ...first, opacity: 2 })).toThrow(RangeError);
+    expect(() => editor.removeAnnotation('missing')).toThrow(RangeError);
+    expect(() => editor.reorderAnnotation('first', 1)).toThrow(RangeError);
+    expect(editor.state).toBe(before);
+    expect(editor.state.canRedo).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+    expect(frames.pending.size).toBe(0);
+    expect(pixels(target)).toEqual(frame);
+    expect(editor.redo().document.annotations.map((annotation) => annotation.id)).toEqual(['first', 'second']);
+  });
+
   it('preserves annotation data and restores remapped geometry through undo and redo notifications', async () => {
     const annotation: RectangleAnnotation = {
       type: 'rectangle', id: 'box', rect: { x: 0, y: 0, width: 0.5, height: 1 },
@@ -279,6 +345,10 @@ describe('Editor controller', () => {
     expect(() => editor.updateGeometry({ flipX: false })).toThrow('disposed');
     expect(() => editor.undo()).toThrow('disposed');
     expect(() => editor.redo()).toThrow('disposed');
+    expect(() => editor.addAnnotation(box('box'))).toThrow('disposed');
+    expect(() => editor.updateAnnotation(box('box'))).toThrow('disposed');
+    expect(() => editor.removeAnnotation('box')).toThrow('disposed');
+    expect(() => editor.reorderAnnotation('box', 0)).toThrow('disposed');
     expect(() => editor.setPreview(null)).toThrow('disposed');
     expect(() => editor.subscribe(remaining)).toThrow('disposed');
     await expect(editor.exportPng()).rejects.toThrow('disposed');

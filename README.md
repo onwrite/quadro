@@ -4,8 +4,8 @@ An open-source, framework-agnostic image-editing SDK in its foundational stage.
 The intended architecture combines an image-processing pipeline for transformations
 and adjustments with a lightweight scene graph for annotations. Shared geometry,
 serializable image documents, bounded undo/redo, pure image transform planning,
-rectangle/line annotation state, Canvas 2D preview/PNG export, and a framework-agnostic
-editor controller are implemented. Annotation drawing is the next rendering milestone.
+rectangle/line annotation drawing, Canvas 2D preview/PNG export, and a framework-agnostic
+editor controller with annotation commands are implemented.
 
 ## Development
 
@@ -51,4 +51,4 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Annotation drawing, pixel adjustments, UI components, and framework adapters are future work.
+Pixel adjustments, interaction tools, UI components, and framework adapters are future work.

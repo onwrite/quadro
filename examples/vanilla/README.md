@@ -22,14 +22,21 @@ Add a rectangle or line and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
 annotation in the list to select or remove it. A contrasting outline identifies the
 selected rectangle or line on the preview. Drag a rectangle's corner handles to resize
-it; Escape cancels the gesture. A completed resize is one undo step. Cropping controls,
-rotation handles, and pixel adjustments are still future work.
+it; Escape cancels the gesture. A completed resize is one undo step.
+
+Choose Crop, drag its four corners to resize, or drag inside the box to move it.
+The X/Y/Width/Height fields also allow exact, whole-pixel adjustments in the currently
+displayed image. The box stays within the current image and has a minimum size of
+one pixel. Apply crop creates one undo step; Cancel crop or Escape discards the draft
+without changing the document, selection, or redo history. Undo restores a previous
+crop, including content outside it. Further crops operate within the current crop.
+Rotation handles and pixel adjustments are still future work.
 
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
 including display density changes that leave the CSS viewport unchanged;
 zoom and canvas layout never change document state or exported dimensions. The image
-info shows the current output dimensions and updates after orientation edits and
+info shows the current output dimensions and updates after orientation/crop edits and
 undo/redo. Export downloads a new PNG at full output resolution, with annotations;
 quarter turns swap width and height. Original file
 metadata is not copied. Local files are decoded in the browser and are not uploaded.
@@ -49,6 +56,15 @@ to the current quarter turn. Rotation is normalized to four quarter-turn values.
 Orientation controls are disabled during move/resize gestures. Orientation edits and
 history navigation refresh the preview viewport from the planned output size while
 preserving the chosen zoom. No orientation data is stored in the viewport itself.
+
+`src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
+thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are
+disabled in crop mode. Applying maps the output rectangle through the current transform
+plan into the existing source-coordinate crop, then calls `editor.updateGeometry` once.
+The core preserves annotation anchoring and the renderer uses the same crop for preview
+and export. Cancel does not need a history transaction. Zoom/layout/density changes or
+lost pointer capture cancel the current pointer gesture while retaining crop mode and
+the previous draft; Escape exits crop mode. Replacing the image discards the draft.
 
 `src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
@@ -96,6 +112,10 @@ fixed handle sizing under zoom/density, hidden-handle picking, and resized PNG p
 Orientation tests use an asymmetric image to compare preview and PNG corner pixels,
 displayed-axis flips after rotation, refitting on quarter turns, history round trips,
 and annotation anchoring, selection, and dragging after geometry changes.
+Crop tests compare cropped PNG pixels with regions of the prior export after rotation
+and flipping, including annotations, repeated crops, and undo/redo. Native pointer tests
+check corner resizing, movement, bounds, minimum size, grab offsets, fixed handle size,
+zoom/density cancellation, and unchanged history on canceled or unchanged crops.
 Core and browser SDK tests run separately.
 Chromium is the verified browser; broader engine compatibility is still future work.
 

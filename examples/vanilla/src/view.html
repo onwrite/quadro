@@ -25,10 +25,21 @@
             <button data-orientation="right" type="button" title="Rotate right 90°" disabled><span aria-hidden="true">↷</span> Rotate right</button>
             <button data-orientation="horizontal" type="button" disabled><span aria-hidden="true">↔</span> Flip horizontal</button>
             <button data-orientation="vertical" type="button" disabled><span aria-hidden="true">↕</span> Flip vertical</button>
+            <button data-crop type="button" aria-expanded="false" aria-controls="crop-controls" disabled><span aria-hidden="true">⌗</span> Crop</button>
+          </div>
+          <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
+            <div class="crop-fields">
+              <label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label>
+              <label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label>
+              <label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label>
+              <label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label>
+            </div>
+            <div class="crop-actions"><button data-crop-apply class="button export-button" type="button">Apply crop</button><button data-crop-cancel class="button" type="button">Cancel crop</button></div>
           </div>
           <div data-stage class="stage">
             <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them and rectangle corners to resize. Escape cancels a gesture."></canvas>
             <svg data-selection class="selection-overlay"></svg>
+            <svg data-crop-overlay class="crop-overlay" hidden></svg>
             <span data-empty class="empty-preview">Opening your canvas…</span>
           </div>
           <div class="preview-footer"><span data-image-info>No image loaded</span><label class="zoom-label">Zoom <select data-zoom aria-label="Zoom" disabled><option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label></div>

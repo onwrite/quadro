@@ -72,6 +72,155 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
+  async function setCrop(x: number, y: number, width: number, height: number) {
+    for (const [label, value] of [['width', width], ['height', height], ['X', x], ['Y', y]] as const) {
+      await page.getByLabelText(`Crop ${label}`, { exact: true }).fill(String(value));
+    }
+    await page.getByLabelText('Crop width', { exact: true }).click(); // Commit the last native input change.
+  }
+
+  it('crops rotated/flipped image content and annotations with matching preview/PNG pixels and one undo step', async () => {
+    const { root } = await fixture();
+    await open(await quadrantFile());
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
+    await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const id = list.value;
+    const original = await exportPixels();
+    function region(png: Awaited<ReturnType<typeof exportPixels>>, x: number, y: number, width: number, height: number) {
+      const pixels = new Uint8ClampedArray(width * height * 4);
+      for (let row = 0; row < height; row++) {
+        const start = ((y + row) * png.width + x) * 4;
+        pixels.set(png.pixels.subarray(start, start + width * 4), row * width * 4);
+      }
+      return pixels;
+    }
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(20, 10, 240, 80);
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('480 × 120'); // Draft does not edit the document.
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 80');
+    expect(list.value).toBe(id);
+    const cropped = await exportPixels();
+    expect([cropped.width, cropped.height]).toEqual([240, 80]);
+    expect(cropped.pixels).toEqual(region(original, 20, 10, 240, 80));
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const left = (canvas.width - 240) / 2;
+    const top = (canvas.height - 80) / 2;
+    await expect.poll(() => Array.from(canvas.getContext('2d')!.getImageData(left + 130, top + 40, 1, 1).data)).toEqual(cropped.pixel(130, 40));
+    const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
+    await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(left + 124);
+    // A second crop must map through the previous source offset and orientation too.
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(10, 20, 100, 40);
+    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(region(cropped, 10, 20, 100, 40));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(cropped.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(original.pixels);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect((await exportPixels()).pixels).toEqual(cropped.pixels);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(list.options.length).toBe(0); // Only the annotation edit preceded the crop.
+  });
+
+  it('preserves selection and redo on canceled or unchanged crops and clears drafts when opening another image', async () => {
+    const { root } = await fixture();
+    await open(await imageFile('crop-cancel.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-cancel.png');
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+    const id = list.value;
+    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByLabelText('Annotations', { exact: true }).selectOptions(id);
+    for (const finish of ['cancel', 'Escape', 'unchanged'] as const) {
+      await page.getByRole('button', { name: 'Crop', exact: true }).click();
+      if (finish !== 'unchanged') await setCrop(10, 5, 80, 50);
+      if (finish === 'cancel') await page.getByRole('button', { name: 'Cancel crop', exact: true }).click();
+      else if (finish === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      else await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+      expect(root.querySelector('[data-crop-controls]')!.hasAttribute('hidden')).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector('[data-crop]'));
+      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+      expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
+      expect(list.value).toBe(id);
+    }
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    expect(list.options.length).toBe(2);
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await setCrop(10, 5, 80, 50);
+    await open(await imageFile('fresh.png', 90, 60));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fresh.png · 90 × 60');
+    expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    expect(Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber)).toEqual([0, 0, 90, 60]);
+  });
+
+  it('moves and resizes crop drafts at zoom/density, bounds them to image pixels, and cancels a gesture before remapping', async () => {
+    const { root, dispose } = await fixture();
+    await open(await imageFile('crop-pointer.png'));
+    await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-pointer.png');
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
+    const values = () => Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber);
+    const corner = (name: string) => {
+      const box = root.querySelector(`[data-crop-corner="${name}"] ellipse:last-child`)!.getBoundingClientRect();
+      const target = canvas.getBoundingClientRect();
+      return { x: box.left + box.width / 2 - target.left, y: box.top + box.height / 2 - target.top };
+    };
+    try {
+      await commands.demoDensity(2);
+      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 2);
+      await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+      await page.getByRole('button', { name: 'Crop', exact: true }).click();
+      let start = corner('se');
+      expect(root.querySelector('[data-crop-corner="se"] ellipse:last-child')!.getBoundingClientRect().width).toBeCloseTo(10);
+      await commands.demoPointer('down', start.x + 3, start.y + 3); // Preserve the grab offset.
+      await commands.demoPointer('move', start.x - 37, start.y - 17);
+      expect(values()).toEqual([0, 0, 100, 70]);
+      await commands.demoPointer('up', start.x - 57, start.y - 27);
+      expect(values()).toEqual([0, 0, 90, 65]);
+      const nw = corner('nw');
+      start = { x: nw.x + 90, y: nw.y + 65 };
+      await commands.demoPointer('down', start.x, start.y);
+      await commands.demoPointer('up', start.x + 200, start.y + 100);
+      expect(values()).toEqual([30, 15, 90, 65]);
+      start = corner('nw');
+      await commands.demoPointer('down', start.x, start.y);
+      await commands.demoPointer('up', start.x + 300, start.y + 200);
+      expect(values()).toEqual([119, 79, 1, 1]);
+      await setCrop(0, 0, 90, 65);
+      // Width/height expand only into available pixels at the current position.
+      await setCrop(0, 0, 120, 80);
+      start = corner('se');
+      await commands.demoPointer('down', start.x, start.y);
+      await commands.demoPointer('move', start.x - 20, start.y - 20);
+      expect(values()).toEqual([0, 0, 110, 70]);
+      const zoom = root.querySelector<HTMLSelectElement>('[data-zoom]')!;
+      zoom.value = '1';
+      zoom.dispatchEvent(new Event('change'));
+      await commands.demoPointer('up', start.x - 40, start.y - 40);
+      expect(values()).toEqual([0, 0, 120, 80]);
+      start = corner('se');
+      await commands.demoPointer('down', start.x, start.y);
+      await commands.demoPointer('move', start.x - 10, start.y - 10);
+      await commands.demoDensity(3);
+      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 3);
+      expect(values()).toEqual([0, 0, 120, 80]);
+      await commands.demoPointer('up', start.x - 30, start.y - 30);
+      expect(values()).toEqual([0, 0, 120, 80]);
+      await page.getByRole('button', { name: 'Cancel crop', exact: true }).click();
+      expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    } finally { dispose(); await commands.demoDensity(1); }
+  });
+
   it('rotates and flips along displayed axes with identical preview/PNG semantics and one history step per action', async () => {
     const { root } = await fixture();
     await open(await quadrantFile());

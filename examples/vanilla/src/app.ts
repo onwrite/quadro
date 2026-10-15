@@ -1,10 +1,11 @@
 import { createImageDocument, identityMatrix, planImageTransform } from '@image-editor/core';
-import type { AffineMatrix, Annotation } from '@image-editor/core';
+import type { AffineMatrix, Annotation, Rect } from '@image-editor/core';
 import { bindAnnotationPointerEvents, createEditorController } from '@image-editor/browser';
 import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
 import { sampleCanvas } from './sample.js';
 import { createSelectionOverlay } from './selection.js';
 import { bindRectangleResize } from './resize.js';
+import { createCropOverlay } from './crop.js';
 import view from './view.html?raw';
 import './style.css';
 
@@ -43,6 +44,9 @@ export function mountDemo(root: HTMLElement): () => void {
   const message = element<HTMLElement>('[data-message]');
   const imageInfo = element<HTMLElement>('[data-image-info]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
+  const cropButton = element<HTMLButtonElement>('[data-crop]');
+  const cropControls = element('[data-crop-controls]');
+  const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const events = new AbortController();
   const downloads = new Map<string, number>();
   let active: Session | null = null;
@@ -50,13 +54,29 @@ export function mountDemo(root: HTMLElement): () => void {
   let loadVersion = 0;
   let disposed = false;
   let selectionFrame: number | null = null;
+  const crop = createCropOverlay(element<SVGSVGElement>('[data-crop-overlay]'), (rect) => {
+    if (disposed) return;
+    const bounds = rect && active ? planImageTransform(active.editor.state.document).outputSize : null;
+    for (const field of cropFields) {
+      const key = field.dataset.cropField as keyof Rect;
+      field.value = rect ? String(rect[key]) : '';
+      if (rect && bounds) {
+        field.max = String(key === 'x' ? bounds.width - rect.width : key === 'y' ? bounds.height - rect.height : key === 'width' ? bounds.width - rect.x : bounds.height - rect.y);
+      }
+    }
+    syncControls();
+    if (!rect) {
+      status('Crop canceled.');
+      cropButton.focus({ preventScroll: true });
+    }
+  }, report);
 
   function scheduleSelection(): void {
     if (disposed || selectionFrame !== null) return;
     selectionFrame = requestAnimationFrame(() => {
       selectionFrame = null;
       const state = active?.editor.state;
-      updateSelection(state?.document ?? null, state?.selectedAnnotationId ?? null, viewport, canvas);
+      updateSelection(state?.document ?? null, crop.rect ? null : state?.selectedAnnotationId ?? null, viewport, canvas);
     });
   }
 
@@ -71,11 +91,16 @@ export function mountDemo(root: HTMLElement): () => void {
 
   function syncControls(): void {
     const state = active?.editor.state;
-    const busy = state?.isTransactionActive ?? false;
-    undo.disabled = !state?.canUndo;
-    redo.disabled = !state?.canRedo;
+    const cropping = crop.rect !== null;
+    const busy = (state?.isTransactionActive ?? false) || cropping;
+    undo.disabled = !state?.canUndo || cropping;
+    redo.disabled = !state?.canRedo || cropping;
     rectangle.disabled = line.disabled = annotations.disabled = state === undefined || busy;
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
+    cropButton.disabled = state === undefined || busy;
+    cropButton.setAttribute('aria-expanded', String(cropping));
+    cropControls.hidden = !cropping;
+    selection.toggleAttribute('hidden', cropping);
     remove.disabled = !state?.selectedAnnotationId || busy;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
     exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Export PNG ↗';
@@ -114,6 +139,7 @@ export function mountDemo(root: HTMLElement): () => void {
       f: (bitmapHeight - output.height * scale * bitmapHeight / height) / 2,
     };
     active.editor.setPreview(canvas, { outputToCanvas: viewport });
+    crop.update(viewport, canvas);
     scheduleSelection();
   }
 
@@ -127,6 +153,7 @@ export function mountDemo(root: HTMLElement): () => void {
   }
 
   function retire(session: Session): void {
+    if (active === session) crop.end();
     session.unsubscribe();
     session.resize?.dispose();
     session.pointers?.dispose();
@@ -177,7 +204,7 @@ export function mountDemo(root: HTMLElement): () => void {
   }
 
   function command(action: (session: Session) => void): void {
-    if (active === null || disposed) return;
+    if (active === null || disposed || crop.rect) return;
     try {
       active.pointers?.cancel();
       active.resize?.cancel();
@@ -220,7 +247,7 @@ export function mountDemo(root: HTMLElement): () => void {
 
   async function exportPng(): Promise<void> {
     const session = active;
-    if (!session || session.exports > 0 || session.editor.state.isTransactionActive) return;
+    if (!session || session.exports > 0 || session.editor.state.isTransactionActive || crop.rect) return;
     session.exports++;
     syncControls();
     try {
@@ -261,6 +288,29 @@ export function mountDemo(root: HTMLElement): () => void {
   undo.addEventListener('click', () => command(({ editor }) => { editor.undo(); refreshViewport(); }), listen);
   redo.addEventListener('click', () => command(({ editor }) => { editor.redo(); refreshViewport(); }), listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
+  cropButton.addEventListener('click', () => command(({ editor }) => {
+    crop.begin(editor.state.document);
+    status('Drag the crop corners or move the box. Apply to crop; Escape to cancel.');
+    cropFields[0]?.focus({ preventScroll: true });
+  }), listen);
+  element('[data-crop-apply]').addEventListener('click', () => {
+    const sourceRect = crop.sourceRect;
+    if (!active || !sourceRect || disposed) return;
+    try {
+      active.editor.updateGeometry({ crop: sourceRect });
+      crop.end();
+      refreshViewport();
+      status('Crop applied. Undo restores the previous image.');
+      cropButton.focus({ preventScroll: true });
+    } catch (error) { report(error); }
+  }, listen);
+  element('[data-crop-cancel]').addEventListener('click', () => {
+    crop.end();
+  }, listen);
+  for (const field of cropFields) field.addEventListener('change', () => {
+    try { crop.setRect({ [field.dataset.cropField!]: field.valueAsNumber }); }
+    catch (error) { field.value = String(crop.rect?.[field.dataset.cropField as keyof Rect] ?? ''); report(error); }
+  }, listen);
   remove.addEventListener('click', () => command(({ editor }) => {
     const id = editor.state.selectedAnnotationId;
     if (id) editor.removeAnnotation(id);
@@ -283,6 +333,7 @@ export function mountDemo(root: HTMLElement): () => void {
     ++loadVersion;
     events.abort();
     observer.disconnect();
+    crop.dispose();
     if (active) retire(active);
     active = null;
     for (const [url, timeout] of downloads) {

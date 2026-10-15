@@ -1,0 +1,26 @@
+{
+  "name": "@image-editor/browser",
+  "version": "0.0.0",
+  "description": "Canvas 2D rendering and PNG export for the image-editing SDK.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm --filter @image-editor/core build && pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@image-editor/core": "workspace:*"
+  }
+}

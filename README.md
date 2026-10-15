@@ -3,8 +3,8 @@
 An open-source, framework-agnostic image-editing SDK in its foundational stage.
 The intended architecture combines an image-processing pipeline for transformations
 and adjustments with a lightweight scene graph for annotations. Shared geometry,
-serializable image documents, bounded undo/redo, and pure image transform planning
-are implemented.
+serializable image documents, bounded undo/redo, pure image transform planning,
+and Canvas 2D preview/PNG export are implemented.
 
 ## Development
 
@@ -13,8 +13,8 @@ Use pnpm 10.3.0 (pinned in `packageManager`) and Node.js 22 (22.12 or later),
 
 ```sh
 pnpm install
-pnpm typecheck
-pnpm test
+pnpm test:browser:install
+pnpm check
 pnpm build
 pnpm test:watch
 ```
@@ -22,16 +22,26 @@ pnpm test:watch
 ## Workspace
 
 - `packages/core`: pure TypeScript geometry, immutable image documents, history, and transform planning; no runtime dependencies, DOM, or framework imports.
+- `packages/browser`: Canvas 2D rendering and PNG export; depends only on the workspace core package at runtime.
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
 
 TypeScript emits ES modules and declarations directly. No bundler or monorepo task
-runner is needed at this stage. TypeScript and Vitest are the only direct development
-dependencies. Vitest runs the focused tests in Node; `typecheck` also checks test code.
+runner is needed at this stage. TypeScript, Vitest, its Playwright browser provider,
+and Playwright are development dependencies. Core tests run in Node; rendering tests
+check actual pixels and decoded PNGs in headless Chromium. `typecheck` also checks
+test code. Test and typecheck scripts build workspace dependencies first, so they
+work from a fresh checkout without stale core artifacts.
 
-The single public entry point is `@image-editor/core`; internal modules are not
-package exports. See [the core API](packages/core/README.md) for conventions,
-behavior, and examples. Build before importing the package from another workspace package.
+Run `pnpm check` before committing: it checks source and test types, then runs both
+test suites. Vitest transpiles TypeScript without checking its types. The workspace
+pins TypeScript 7.0.2; an editor using another compiler version can report different
+diagnostics, so keep its TypeScript language service aligned with the workspace.
+
+The public entry points are `@image-editor/core` and `@image-editor/browser`;
+internal modules are not package exports. See [the core API](packages/core/README.md)
+and [the Canvas adapter](packages/browser/README.md) for conventions and examples.
+Build before importing either package from another workspace package.
 
 Packing the core package runs its build automatically, so a fresh checkout produces
 an archive containing the exported JavaScript and declarations:
@@ -40,5 +50,4 @@ an archive containing the exported JavaScript and declarations:
 pnpm --dir packages/core pack --pack-destination ../../artifacts
 ```
 
-Pixel rendering, pixel adjustments, annotations, UI components, and framework
-adapters are future work.
+Pixel adjustments, annotations, UI components, and framework adapters are future work.

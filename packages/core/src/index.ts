@@ -20,3 +20,5 @@ export type { ImageDocument, ImageGeometry, ImageSource } from './document/model
 export { createImageDocument, updateImageGeometry } from './document/model.js';
 export type { ImageTransformPlan } from './document/transform.js';
 export { planImageTransform } from './document/transform.js';
+export type { ImageHistory } from './document/history.js';
+export { createImageHistory } from './document/history.js';

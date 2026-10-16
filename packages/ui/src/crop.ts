@@ -130,12 +130,14 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
   svg.ownerDocument.addEventListener('lostpointercapture', event => {
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) cancelPointer(event);
   }, { ...listen, capture: true });
-  svg.getRootNode().addEventListener('keydown', event => {
-    if ((event as KeyboardEvent).key === 'Escape' && rect && !event.defaultPrevented) { event.preventDefault(); end(); }
-  }, listen);
   svg.ownerDocument.defaultView?.addEventListener('blur', () => finishGesture(true), listen);
 
   return {
+    cancelGesture(): boolean {
+      if (!gesture) return false;
+      finishGesture(true);
+      return true;
+    },
     get rect(): Rect | null { return rect; },
     get sourceRect(): Rect | null {
       if (!rect || !plan) return null;

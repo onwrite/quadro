@@ -52,8 +52,13 @@ async function fixture() {
   const dispose = mountDemo(root);
   cleanup.push(() => root.remove(), dispose);
   const shadow = root.querySelector('[data-image-editor]')!.shadowRoot!;
-  await expect.poll(() => shadow.querySelector('[data-image-info]')?.textContent).toContain('Dune study');
+  await expect.poll(() => shadow.querySelector('[data-image-info]')?.textContent).toContain('Coastal study');
   return { root: shadow, dispose };
+}
+
+async function showTool(name: 'Crop' | 'Finetune' | 'Annotate' | 'Resize'): Promise<void> {
+  const button = page.getByRole('button', { name, exact: true });
+  await button.click();
 }
 
 async function open(file: File): Promise<void> {
@@ -79,25 +84,45 @@ describe('vanilla SDK demo', () => {
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  it('previews image brightness without changing annotation colors, commits one undo step, and resets through a new draft', async () => {
+  function releaseAdjustment(root: ShadowRoot, key: 'brightness' | 'contrast' | 'saturation'): void {
+    root.querySelector(`[data-${key}-slider]`)!.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function resetAdjustment(key: 'brightness' | 'contrast' | 'saturation'): Promise<void> {
+    await page.getByLabelText('More adjustment options', { exact: true }).click();
+    await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
+  }
+
+  async function commitSize(): Promise<void> {
+    await page.getByLabelText('Output width', { exact: true }).element().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  }
+
+  async function restoreSize(): Promise<void> {
+    await page.getByLabelText('More resize options', { exact: true }).click();
+    await page.getByRole('button', { name: 'Restore natural size', exact: true }).click();
+  }
+
+  it('previews brightness beneath annotations, commits on release, and resets through secondary options', async () => {
     const { root } = await fixture();
     await open(await imageFile('brightness.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('brightness.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const original = await exportPixels();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
+    await showTool('Finetune');
     await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     setAdjustment(root, 'brightness', 125);
     setAdjustment(root, 'brightness', 150);
     await expect.poll(previewPixel).toEqual([120, 135, 150, 255]);
-    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
-    expect(root.querySelector<HTMLButtonElement>('[data-crop]')!.disabled).toBe(true);
-    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('[data-tool="crop"]')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(false);
     expect(canvas.style.pointerEvents).toBe('none');
-    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    releaseAdjustment(root, 'brightness');
     expect(list.value).toBe(id);
     expect(canvas.style.pointerEvents).toBe('');
     const brightened = await exportPixels();
@@ -111,13 +136,13 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
     await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-    await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
+    await resetAdjustment('brightness');
     await expect.poll(previewPixel).toEqual([80, 90, 100, 255]);
-    await page.getByRole('button', { name: 'Cancel brightness', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
     await page.getByRole('button', { name: 'Brightness', exact: true }).click();
-    await page.getByRole('button', { name: 'Reset brightness', exact: true }).click();
-    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    await resetAdjustment('brightness');
+    releaseAdjustment(root, 'brightness');
     expect((await exportPixels()).pixels).toEqual(original.pixels);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
@@ -132,14 +157,16 @@ describe('vanilla SDK demo', () => {
     const label = key === 'contrast' ? 'Contrast' : 'Saturation';
     await open(await imageFile(`${key}.png`));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`${key}.png`);
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    await showTool('Finetune');
     await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     setAdjustment(root, 'brightness', 150);
-    await page.getByRole('button', { name: 'Apply brightness', exact: true }).click();
+    releaseAdjustment(root, 'brightness');
     if (key === 'saturation') {
       await page.getByRole('button', { name: 'Contrast', exact: true }).click();
       setAdjustment(root, 'contrast', 50);
-      await page.getByRole('button', { name: 'Apply contrast', exact: true }).click();
+      releaseAdjustment(root, 'contrast');
     }
     const prior = await exportPixels();
     const expected = key === 'contrast' ? [124, 132, 139, 255] : [127, 131, 135, 255];
@@ -150,10 +177,10 @@ describe('vanilla SDK demo', () => {
     setAdjustment(root, key, 150);
     setAdjustment(root, key, 50);
     await expect.poll(previewPixel).toEqual(expected);
-    expect(root.querySelector<HTMLButtonElement>('[data-brightness]')!.disabled).toBe(true);
-    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-brightness]')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(false);
     expect(canvas.style.pointerEvents).toBe('none');
-    await page.getByRole('button', { name: `Apply ${key}`, exact: true }).click();
+    releaseAdjustment(root, key);
     const combined = await exportPixels();
     expect([combined.width, combined.height]).toEqual([120, 80]);
     expect(combined.pixel(5, 5)).toEqual(expected);
@@ -166,13 +193,13 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(combined.pixels);
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
+    await resetAdjustment(key);
     await expect.poll(previewPixel).toEqual(resetPixel);
-    await page.getByRole('button', { name: `Cancel ${key}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(combined.pixels);
     await page.getByRole('button', { name: label, exact: true }).click();
-    await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
-    await page.getByRole('button', { name: `Apply ${key}`, exact: true }).click();
+    await resetAdjustment(key);
+    releaseAdjustment(root, key);
     expect(root.querySelector<HTMLInputElement>('[data-brightness-slider]')!.valueAsNumber).toBe(150);
     if (key === 'saturation') expect(root.querySelector<HTMLInputElement>('[data-contrast-slider]')!.valueAsNumber).toBe(50);
     expect((await exportPixels()).pixels).toEqual(prior.pixels);
@@ -185,30 +212,30 @@ describe('vanilla SDK demo', () => {
     const label = key.charAt(0).toUpperCase() + key.slice(1);
     await open(await imageFile(`cancel-${key}.png`));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`cancel-${key}.png`);
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    for (const finish of ['cancel', 'Escape', 'reset'] as const) {
-      await page.getByRole('button', { name: label, exact: true }).click();
+    await showTool('Finetune');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    for (const finish of ['Escape', 'unchanged'] as const) {
       setAdjustment(root, key, 50);
-      await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
-      expect(root.querySelector(`[data-${key}-value]`)!.textContent).toBe('50%');
-      if (finish === 'cancel') await page.getByRole('button', { name: `Cancel ${key}`, exact: true }).click();
-      else if (finish === 'Escape') root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-      else {
-        await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
-        await page.getByRole('button', { name: `Apply ${key}`, exact: true }).click();
+      expect(root.querySelector(`[data-${key}-value]`)!.textContent).toBe('-50');
+      if (finish === 'Escape') {
+        root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
+      } else {
+        setAdjustment(root, key, 100);
+        releaseAdjustment(root, key);
       }
-      expect(root.querySelector(`[data-${key}-controls]`)!.hasAttribute('hidden')).toBe(true);
+      expect(root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!.valueAsNumber).toBe(100);
       expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-      expect(root.activeElement).toBe(root.querySelector(`[data-${key}]`));
     }
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     await page.getByRole('button', { name: label, exact: true }).click();
     setAdjustment(root, key, 50);
     await open(await imageFile('replacement.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('replacement.png · 90 × 60');
-    expect(root.querySelector(`[data-${key}-controls]`)!.hasAttribute('hidden')).toBe(true);
     expect(root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!.valueAsNumber).toBe(100);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -228,22 +255,17 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('output.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('output.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const original = await exportPixels();
+    await showTool('Resize');
     const width = page.getByLabelText('Output width', { exact: true });
-    const height = page.getByLabelText('Output height', { exact: true });
     const dimensions = () => Array.from(root.querySelectorAll<HTMLInputElement>('[data-output-width], [data-output-height]'), input => input.valueAsNumber);
     expect(root.querySelector<HTMLInputElement>('[data-aspect-lock]')!.checked).toBe(true);
-    await width.fill('61');
-    expect(dimensions()).toEqual([61, 41]);
-    await height.fill('40');
-    expect(dimensions()).toEqual([60, 40]);
-    await width.fill('1');
-    expect(dimensions()).toEqual([1, 1]);
     await width.fill('240');
     expect(dimensions()).toEqual([240, 160]);
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
-    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    await commitSize();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 160');
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
@@ -266,7 +288,7 @@ describe('vanilla SDK demo', () => {
     expect((await exportPixels()).pixels).toEqual(original.pixels);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(resized.pixels);
-    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    await restoreSize();
     expect(dimensions()).toEqual([120, 80]);
     expect((await exportPixels()).pixels).toEqual(original.pixels);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -282,21 +304,24 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await quadrantFile());
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
-    expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
+    await showTool('Crop');
+    expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(false);
     await setCrop(20, 10, 240, 80);
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Finetune');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
+    await showTool('Resize');
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
     await page.getByLabelText('Output width', { exact: true }).fill('120');
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click(); // Capture the new, freely chosen ratio.
     await page.getByLabelText('Output height', { exact: true }).fill('40');
     expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(60);
     await page.getByLabelText('Output height', { exact: true }).fill('80');
-    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    await commitSize();
     const png = await exportPixels();
     expect([png.width, png.height]).toEqual([120, 80]);
     expect(png.pixel(5, 5)).toEqual([20, 60, 220, 255]);
@@ -306,6 +331,7 @@ describe('vanilla SDK demo', () => {
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
     await expect.poll(() => outline.getBoundingClientRect().width).toBeCloseTo(48);
     expect(outline.getBoundingClientRect().height).toBeCloseTo(32);
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('80 × 120');
     await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
@@ -313,15 +339,16 @@ describe('vanilla SDK demo', () => {
     expect([turned.width, turned.height]).toEqual([80, 120]);
     expect(turned.pixel(5, 5)).toEqual(png.pixel(5, 5));
     expect(turned.pixel(75, 115)).toEqual(png.pixel(115, 75));
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await showTool('Crop');
     await setCrop(4, 10, 60, 90);
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 90');
     const cropped = await exportPixels();
     expect([cropped.width, cropped.height]).toEqual([60, 90]);
     expect(cropped.pixel(5, 5)).toEqual(turned.pixel(9, 15));
     expect(list.value).toBe(id);
-    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    await showTool('Resize');
+    await restoreSize();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 180');
     const natural = await exportPixels();
     expect([natural.width, natural.height]).toEqual([60, 180]);
@@ -336,16 +363,17 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('validation.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('validation.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    for (const button of ['Apply size', 'Reset size']) {
-      await page.getByRole('button', { name: button, exact: true }).click();
-      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
-      expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    }
+    await showTool('Resize');
+    await commitSize();
+    await restoreSize();
+    expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     for (const value of ['', '0', '-1', '1.5', '9007199254740992']) {
       await page.getByLabelText('Output width', { exact: true }).fill(value);
-      await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+      await commitSize();
       expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.validity.valid).toBe(false);
       expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
       expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
@@ -354,10 +382,11 @@ describe('vanilla SDK demo', () => {
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
     expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(61);
     expect(root.querySelector<HTMLInputElement>('[data-output-height]')!.valueAsNumber).toBe(41);
-    await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    expect(root.querySelector<HTMLInputElement>('[data-output-width]')!.valueAsNumber).toBe(61);
+    await commitSize();
+    expect(root.querySelector('[data-image-info]')!.textContent).toContain('61 × 41');
+    expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(true);
     await page.getByLabelText('Output width', { exact: true }).fill('90');
-    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
+    await commitSize();
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
     await page.getByLabelText('Output width', { exact: true }).fill('100');
     await open(await imageFile('replacement.png', 90, 60));
@@ -372,22 +401,25 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('fractional.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fractional.png');
+    await showTool('Resize');
     await page.getByLabelText('Output width', { exact: true }).fill('90');
-    await page.getByRole('button', { name: 'Apply size', exact: true }).click();
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await commitSize();
+    await showTool('Crop');
     await setCrop(1, 1, 89, 59); // Source crop reaches the original right/bottom edges at fractional scale.
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('89 × 59');
-    await page.getByRole('button', { name: 'Reset size', exact: true }).click();
+    await showTool('Resize');
+    await restoreSize();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('119 × 79');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Crop');
+    await showTool('Finetune');
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await showTool('Crop');
     await setCrop(1, 1, 118, 78);
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('118 × 78');
     expect(root.querySelector('[data-message]')!.getAttribute('data-kind')).toBe('info');
     const png = await exportPixels();
@@ -401,8 +433,10 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await quadrantFile());
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
     await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
@@ -415,12 +449,12 @@ describe('vanilla SDK demo', () => {
       }
       return pixels;
     }
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await showTool('Crop');
     await setCrop(20, 10, 240, 80);
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('480 × 120'); // Draft does not edit the document.
-    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(true);
-    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
+    await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 80');
     expect(list.value).toBe(id);
     const cropped = await exportPixels();
@@ -433,9 +467,9 @@ describe('vanilla SDK demo', () => {
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
     await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(left + 124);
     // A second crop must map through the previous source offset and orientation too.
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await showTool('Crop');
     await setCrop(10, 20, 100, 40);
-    await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
+    await showTool('Finetune');
     expect((await exportPixels()).pixels).toEqual(region(cropped, 10, 20, 100, 40));
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
@@ -448,37 +482,37 @@ describe('vanilla SDK demo', () => {
     expect(list.options.length).toBe(0); // Only the annotation edit preceded the crop.
   });
 
-  it('preserves selection and redo on canceled or unchanged crops and clears drafts when opening another image', async () => {
+  it('preserves selection and unchanged-crop redo, commits on tool changes, and discards frames on replacement', async () => {
     const { root } = await fixture();
     await open(await imageFile('crop-cancel.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-cancel.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByLabelText('Annotations', { exact: true }).selectOptions(id);
-    for (const finish of ['cancel', 'Escape', 'unchanged'] as const) {
-      await page.getByRole('button', { name: 'Crop', exact: true }).click();
-      if (finish !== 'unchanged') await setCrop(10, 5, 80, 50);
-      if (finish === 'cancel') await page.getByRole('button', { name: 'Cancel crop', exact: true }).click();
-      else if (finish === 'Escape') root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
-      else await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
-      expect(root.querySelector('[data-crop-controls]')!.hasAttribute('hidden')).toBe(true);
-      expect(root.activeElement).toBe(root.querySelector('[data-crop]'));
-      expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
-      expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
-      expect(list.value).toBe(id);
-    }
+    await showTool('Crop');
+    await showTool('Finetune'); // An unchanged visit must preserve redo and selection.
+    expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
+    expect(list.value).toBe(id);
+    await showTool('Crop');
+    await setCrop(10, 5, 80, 50);
+    await showTool('Annotate');
+    expect(root.querySelector('[data-image-info]')!.textContent).toContain('80 × 50');
+    expect(list.value).toBe(id);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect(root.querySelector('[data-image-info]')!.textContent).toContain('120 × 80');
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    expect(list.options.length).toBe(2);
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    expect(list.options.length).toBe(1);
+    await showTool('Crop');
     await setCrop(10, 5, 80, 50);
     await open(await imageFile('fresh.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fresh.png · 90 × 60');
     expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    await page.getByRole('button', { name: 'Crop', exact: true }).click();
+    await showTool('Crop');
     expect(Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber)).toEqual([0, 0, 90, 60]);
   });
 
@@ -497,7 +531,8 @@ describe('vanilla SDK demo', () => {
       await commands.demoDensity(2);
       await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 2);
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
-      await page.getByRole('button', { name: 'Crop', exact: true }).click();
+      await showTool('Crop');
+      await showTool('Crop');
       let start = corner('se');
       expect(root.querySelector('[data-crop-corner="se"] ellipse:last-child')!.getBoundingClientRect().width).toBeCloseTo(10);
       await commands.demoPointer('down', start.x + 3, start.y + 3); // Preserve the grab offset.
@@ -534,7 +569,7 @@ describe('vanilla SDK demo', () => {
       expect(values()).toEqual([0, 0, 120, 80]);
       await commands.demoPointer('up', start.x - 30, start.y - 30);
       expect(values()).toEqual([0, 0, 120, 80]);
-      await page.getByRole('button', { name: 'Cancel crop', exact: true }).click();
+      await showTool('Finetune');
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     } finally { dispose(); await commands.demoDensity(1); }
   });
@@ -562,6 +597,7 @@ describe('vanilla SDK demo', () => {
       return png;
     }
     const original = await check(120, 480, [red, green, blue, gold]);
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
     await check(480, 120, [blue, red, gold, green]);
     await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
@@ -586,6 +622,7 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('anchored.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('anchored.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
@@ -596,14 +633,18 @@ describe('vanilla SDK demo', () => {
     await commands.demoPointer('down', left + 60, top + 40);
     expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]'), button => button.disabled)).toEqual([true, true, true, true]);
     await commands.demoPointer('up', left + 72, top + 48);
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
+    await showTool('Annotate');
     const outputLeft = (canvas.clientWidth - 80) / 2;
     const outputTop = (canvas.clientHeight - 120) / 2;
     const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
     await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 16);
     expect(path.getBoundingClientRect().width).toBeCloseTo(32);
     expect((await exportPixels()).pixel(19, 90)[1]).toBeGreaterThan(110);
+    await showTool('Crop');
     await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
+    await showTool('Annotate');
     await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 32);
     const flipped = await exportPixels();
     expect(flipped.pixel(60, 90)[1]).toBeGreaterThan(110);
@@ -625,6 +666,7 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('small.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('small.png · 120 × 80');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     expect(list.options.length).toBe(1);
@@ -666,6 +708,7 @@ describe('vanilla SDK demo', () => {
     const { root } = await fixture();
     await open(await imageFile('selection.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('selection.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const outline = root.querySelector('[data-outline]')!;
     await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
@@ -697,6 +740,7 @@ describe('vanilla SDK demo', () => {
     const file = await imageFile('same.png');
     await open(file);
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('same.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     const outline = root.querySelector('[data-outline]')!;
     await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
@@ -717,6 +761,7 @@ describe('vanilla SDK demo', () => {
     const { root, dispose } = await fixture();
     await open(await imageFile('resize.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('resize.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const rectangleId = list.value;
@@ -821,6 +866,7 @@ describe('vanilla SDK demo', () => {
     const { root, dispose } = await fixture();
     await open(await imageFile('density.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('density.png');
+    await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('1');
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;

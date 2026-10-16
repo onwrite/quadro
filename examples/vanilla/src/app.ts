@@ -1,5 +1,5 @@
 import { mountEditor } from '@image-editor/ui';
-import { sampleCanvas } from './sample.js';
+import { sampleImage } from './sample.js';
 import view from './view.html?raw';
 import './style.css';
 
@@ -26,7 +26,7 @@ export function mountDemo(root: HTMLElement): () => void {
   });
 
   function useSample(): void {
-    void editor.loadImage(sampleCanvas(), 'Dune study').catch(() => {});
+    void editor.loadImage(sampleImage(), 'Coastal study').catch(() => {});
   }
 
   page.querySelector('[data-sample]')!.addEventListener('click', useSample, { signal: events.signal });

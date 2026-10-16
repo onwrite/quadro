@@ -40,7 +40,7 @@ export default defineConfig({
         }),
         downloadDemo: defineBrowserCommand(async ({ page, frame }) => {
           const pending = page.waitForEvent('download');
-          await (await frame()).getByRole('button', { name: 'Export PNG' }).click();
+          await (await frame()).getByRole('button', { name: 'Done, export PNG' }).click();
           const download = await pending;
           const stream = await download.createReadStream();
           if (!stream) throw new Error('Download stream is unavailable.');

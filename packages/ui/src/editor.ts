@@ -67,11 +67,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const message = element<HTMLElement>('[data-message]');
   const imageInfo = element<HTMLElement>('[data-image-info]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
-  const cropButton = element<HTMLButtonElement>('[data-crop]');
   const cropControls = element('[data-crop-controls]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const cropOverlay = element<SVGSVGElement>('[data-crop-overlay]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
+  const toolButtons = root.querySelectorAll<HTMLButtonElement>('[data-tool]');
+  const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
+  const zoomButtons = root.querySelectorAll<HTMLButtonElement>('[data-zoom-step]');
+  const zoomLevels = Array.from(zoom.options).slice(1).map(option => Number(option.value));
+  const resetAdjustment = element<HTMLButtonElement>('[data-adjustment-reset]');
   const adjustmentControls = ([
     ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
   ] as const).map(([key, label]) => ({
@@ -88,7 +92,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   let loadVersion = 0;
   let disposed = false;
   let selectionFrame: number | null = null;
+  let activeTool = 'finetune';
+  let selectedAdjustment = adjustmentControls[0]!;
+  let previewScale = 1;
+  let previewBounds = { width: 0, height: 0, density: 0 };
   let adjusting: (typeof adjustmentControls)[number] | null = null;
+  let adjustmentPointer: { id: number; slider: HTMLInputElement } | null = null;
+  const adjustmentKeys = new Set<string>();
+  let ignoreAdjustmentInput = false;
+  let canceledAdjustmentPointer: number | null = null;
+  const canceledAdjustmentKeys = new Set<string>();
   const crop = createCropOverlay(cropOverlay, (rect) => {
     if (disposed) return;
     const bounds = rect && active ? planImageTransform(active.editor.state.document).outputSize : null;
@@ -100,17 +113,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       }
     }
     syncControls();
-    if (!rect) {
-      status('Crop canceled.');
-      cropButton.focus({ preventScroll: true });
-    }
   }, report);
   const outputSize = bindOutputSize(element<HTMLFormElement>('[data-output-size]'), (size) => command(({ editor }) => {
     const current = planImageTransform(editor.state.document).outputSize;
     // Applying unchanged dimensions should retain automatic sizing and redo history.
     if (size === null || size.width !== current.width || size.height !== current.height) editor.updateGeometry({ outputSize: size });
     const output = planImageTransform(editor.state.document).outputSize;
-    outputSize.update(editor.state.document.source.id, output, true);
+    outputSize.update(editor.state.document.source.id, output, size === null);
     refreshViewport();
     status(`${size === null ? 'Natural size restored' : 'Output size applied'} · ${output.width} × ${output.height}.`);
   }));
@@ -133,31 +142,50 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     status(error instanceof Error ? error.message : 'Something went wrong. Please try again.', true);
   }
 
+  function syncZoomButtons(): void {
+    for (const button of zoomButtons) {
+      const atLimit = button.dataset.zoomStep === '1'
+        ? previewScale >= zoomLevels.at(-1)!
+        : previewScale <= zoomLevels[0]!;
+      button.disabled = active === null || atLimit;
+    }
+  }
+
   function syncControls(): void {
     const state = active?.editor.state;
     const cropping = crop.rect !== null;
-    const busy = (state?.isTransactionActive ?? false) || cropping;
+    const busy = (state?.isTransactionActive ?? false) && adjusting === null;
+    for (const button of toolButtons) {
+      const selected = button.dataset.tool === activeTool;
+      button.setAttribute('aria-pressed', String(selected));
+      button.disabled = state === undefined || (busy && !selected);
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== activeTool;
     sizeControls.disabled = state === undefined || busy;
-    undo.disabled = !state?.canUndo || cropping;
-    redo.disabled = !state?.canRedo || cropping;
+    undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !cropChanged());
+    redo.disabled = state === undefined || busy || !!adjusting || cropChanged() || !state.canRedo;
     rectangle.disabled = line.disabled = annotations.disabled = state === undefined || busy;
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
-    cropButton.disabled = state === undefined || busy;
-    cropButton.setAttribute('aria-expanded', String(cropping));
     cropControls.hidden = !cropping;
     for (const control of adjustmentControls) {
       control.button.disabled = state === undefined || busy;
-      control.button.setAttribute('aria-expanded', String(adjusting === control));
-      control.panel.hidden = adjusting !== control;
+      control.button.setAttribute('aria-pressed', String(selectedAdjustment === control));
+      control.panel.hidden = selectedAdjustment !== control;
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? 1) * 100));
-      control.value.textContent = `${control.slider.value}%`;
+      const relative = Number(control.slider.value) - 100;
+      control.value.textContent = `${relative > 0 ? '+' : ''}${relative}`;
+      control.slider.disabled = state === undefined || busy;
+      control.slider.setAttribute('aria-valuetext', `${control.slider.value}% ${control.key}`);
     }
+    resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
+    resetAdjustment.disabled = state === undefined || busy;
     selection.toggleAttribute('hidden', cropping || adjusting !== null);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
     remove.disabled = !state?.selectedAnnotationId || busy;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
-    exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Export PNG ↗';
+    exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done';
     zoom.disabled = state === undefined;
+    syncZoomButtons();
     element('[data-empty]').hidden = state !== undefined;
     const nodes = state?.document.annotations ?? [];
     // Retain the native list and its focus while a drag publishes document drafts.
@@ -181,11 +209,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const { width, height } = stage.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
     const density = window.devicePixelRatio || 1;
+    if (adjustmentPointer && (width !== previewBounds.width || height !== previewBounds.height || density !== previewBounds.density)) finishAdjustment(false);
+    previewBounds = { width, height, density };
     const bitmapWidth = Math.max(1, Math.round(width * density));
     const bitmapHeight = Math.max(1, Math.round(height * density));
     if (canvas.width !== bitmapWidth) canvas.width = bitmapWidth;
     if (canvas.height !== bitmapHeight) canvas.height = bitmapHeight;
-    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 48) / output.width, Math.max(1, height - 48) / output.height, 1) : Number(zoom.value);
+    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / output.width, Math.max(1, height - 16) / output.height, 1) : Number(zoom.value);
+    previewScale = scale;
+    syncZoomButtons();
+    zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : 'Fit';
     // CSS pixels and backing pixels can differ, including from rounded DPR sizes.
     viewport = {
       a: scale * bitmapWidth / width, b: 0, c: 0, d: scale * bitmapHeight / height,
@@ -235,6 +268,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       next = { editor, bitmap, name, pointers: null, resize: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
+      activeTool = 'finetune';
+      selectedAdjustment = adjustmentControls[0]!;
       zoom.value = 'fit';
       next.pointers = bindAnnotationPointerEvents(canvas, editor, {
         getOutputToCanvas: () => viewport,
@@ -245,7 +280,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       next.resize = bindRectangleResize(selection, editor, () => viewport, report);
       refreshViewport();
       syncControls();
-      status(`Opened ${name}. Add a rectangle or line to get started.`);
+      status(`Opened ${name}. Choose a tool to start editing.`);
     } catch (error) {
       if (next) {
         retire(next);
@@ -259,16 +294,44 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
   }
 
+  function cropChanged(): boolean {
+    if (!crop.rect || !active) return false;
+    const output = planImageTransform(active.editor.state.document).outputSize;
+    return crop.rect.x !== 0 || crop.rect.y !== 0 || crop.rect.width !== output.width || crop.rect.height !== output.height;
+  }
+
+  function finishCrop(commit: boolean): void {
+    if (!crop.rect || !active) return;
+    const draft = crop.rect;
+    const sourceRect = crop.sourceRect;
+    if (commit && sourceRect) {
+      active.editor.updateGeometry({ crop: sourceRect, outputSize: active.editor.state.document.geometry.outputSize
+        ? { width: draft.width, height: draft.height } : null });
+    }
+    crop.end();
+    refreshViewport();
+  }
+
   function command(action: (session: Session) => void): void {
-    if (active === null || disposed || crop.rect || adjusting) return;
+    if (active === null || disposed) return;
     try {
       active.pointers?.cancel();
       active.resize?.cancel();
+      finishAdjustment(true);
+      finishCrop(true);
       action(active);
     } catch (error) { report(error); }
   }
 
   function finishAdjustment(commit: boolean): void {
+    const interacting = !!adjusting || !!adjustmentPointer || adjustmentKeys.size > 0;
+    if (!commit && interacting) {
+      canceledAdjustmentPointer = adjustmentPointer?.id ?? null;
+      for (const key of adjustmentKeys) canceledAdjustmentKeys.add(key);
+    }
+    adjustmentPointer = null;
+    adjustmentKeys.clear();
+    if (interacting) ignoreAdjustmentInput = !commit;
     if (!adjusting || !active) return;
     const control = adjusting;
     adjusting = null;
@@ -277,13 +340,26 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       else active.editor.cancelTransaction();
       if (!disposed) {
         status(`${control.label} ${commit ? 'applied' : 'canceled'}.`);
-        control.button.focus({ preventScroll: true });
       }
     } catch (error) { report(error); }
   }
 
   function updateAdjustment(control: (typeof adjustmentControls)[number], value: number): void {
-    if (adjusting !== control || !active || disposed) return;
+    if (!active || disposed || crop.rect) return;
+    if (ignoreAdjustmentInput) { syncControls(); return; }
+    if (adjusting && adjusting !== control) finishAdjustment(true);
+    if (adjusting === null) {
+      if (active.editor.state.document.adjustments[control.key] === value) return;
+      active.pointers?.cancel();
+      active.resize?.cancel();
+      adjusting = selectedAdjustment = control;
+      activeTool = 'finetune';
+      // The controller publishes synchronously. Mark ownership first so that
+      // notification cannot briefly disable the range and release its pointer.
+      try { active.editor.beginTransaction(); }
+      catch (error) { adjusting = null; syncControls(); report(error); return; }
+      syncControls();
+    }
     try { active.editor.updateAdjustments({ [control.key]: value }); }
     catch (error) { report(error); }
   }
@@ -321,12 +397,21 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         status(`Flipped image ${action === 'horizontal' ? 'horizontally' : 'vertically'}.`);
       }
       refreshViewport();
+      if (activeTool === 'crop') crop.begin(editor.state.document);
     });
   }
 
   async function exportPng(): Promise<void> {
+    if (!active || disposed || active.exports > 0) return;
+    if (activeTool === 'resize' && !outputSize.commit(true)) return;
+    try {
+      finishAdjustment(true);
+      finishCrop(true);
+      if (activeTool === 'crop') crop.begin(active.editor.state.document);
+    }
+    catch (error) { report(error); return; }
     const session = active;
-    if (!session || session.exports > 0 || session.editor.state.isTransactionActive || crop.rect) return;
+    if (!session || session.exports > 0 || session.editor.state.isTransactionActive) return;
     session.exports++;
     syncControls();
     try {
@@ -340,11 +425,28 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     } finally {
       session.exports--;
       if (session.retired && session.exports === 0) session.bitmap.close();
-      if (!disposed) syncControls();
+      if (!disposed) {
+        if (active === session && activeTool === 'crop' && !crop.rect) crop.begin(session.editor.state.document);
+        syncControls();
+      }
     }
   }
 
   const listen = { signal: events.signal };
+  for (const button of toolButtons) button.addEventListener('click', () => {
+    if (!active || disposed || (active.editor.state.isTransactionActive && !adjusting)) return;
+    if (activeTool === button.dataset.tool) return;
+    if (activeTool === 'resize' && !outputSize.commit(true)) return;
+    command(({ editor }) => {
+      activeTool = button.dataset.tool!;
+      for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
+      if (activeTool === 'crop') {
+        crop.begin(editor.state.document);
+        status('Drag the crop frame. Switching tools or Done keeps the crop.');
+      }
+      syncControls();
+    });
+  }, listen);
   file.addEventListener('change', () => {
     const chosen = file.files?.[0];
     file.value = ''; // Selecting the same file again should reopen it.
@@ -353,50 +455,99 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }, listen);
   rectangle.addEventListener('click', () => add('rectangle'), listen);
   line.addEventListener('click', () => add('line'), listen);
-  undo.addEventListener('click', () => command(({ editor }) => { editor.undo(); refreshViewport(); }), listen);
-  redo.addEventListener('click', () => command(({ editor }) => { editor.redo(); refreshViewport(); }), listen);
+  function history(direction: 'undo' | 'redo'): void {
+    command(({ editor }) => {
+      editor[direction]();
+      refreshViewport();
+      if (activeTool === 'crop') crop.begin(editor.state.document);
+    });
+  }
+  undo.addEventListener('click', () => history('undo'), listen);
+  redo.addEventListener('click', () => history('redo'), listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
-  cropButton.addEventListener('click', () => command(({ editor }) => {
-    crop.begin(editor.state.document);
-    status('Drag the crop corners or move the box. Apply to crop; Escape to cancel.');
-    cropFields[0]?.focus({ preventScroll: true });
-  }), listen);
   for (const control of adjustmentControls) {
-    control.button.addEventListener('click', () => command(({ editor }) => {
-      editor.beginTransaction();
-      adjusting = control;
+    control.button.addEventListener('click', () => command(() => {
+      activeTool = 'finetune';
+      selectedAdjustment = control;
       syncControls();
       control.slider.focus({ preventScroll: true });
-      status(`Adjust ${control.key}, then Apply. Cancel or Escape restores the previous ${control.key}.`);
     }), listen);
+    control.slider.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      ignoreAdjustmentInput = false;
+      canceledAdjustmentPointer = null;
+      canceledAdjustmentKeys.clear();
+      adjustmentPointer = { id: event.pointerId, slider: control.slider };
+    }, listen);
+    control.slider.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
+      if (!event.repeat && adjustmentKeys.size === 0) {
+        ignoreAdjustmentInput = false;
+        canceledAdjustmentPointer = null;
+        canceledAdjustmentKeys.clear();
+      }
+      adjustmentKeys.add(event.key);
+    }, listen);
     control.slider.addEventListener('input', () => updateAdjustment(control, control.slider.valueAsNumber / 100), listen);
-    element(`[data-${control.key}-apply]`).addEventListener('click', () => finishAdjustment(true), listen);
-    element(`[data-${control.key}-cancel]`).addEventListener('click', () => finishAdjustment(false), listen);
-    element(`[data-${control.key}-reset]`).addEventListener('click', () => updateAdjustment(control, 1), listen);
+    control.slider.addEventListener('change', () => {
+      if (!adjustmentPointer && adjustmentKeys.size === 0) finishAdjustment(true);
+    }, listen);
+    control.slider.addEventListener('blur', () => {
+      if (adjustmentPointer?.slider !== control.slider) finishAdjustment(true);
+    }, listen);
   }
+  resetAdjustment.addEventListener('click', () => {
+    command(({ editor }) => editor.updateAdjustments({ [selectedAdjustment.key]: 1 }));
+    const menu = resetAdjustment.closest('details')!;
+    menu.open = false;
+    menu.querySelector('summary')!.focus({ preventScroll: true });
+  }, listen);
+  window.addEventListener('pointerup', event => {
+    if (adjustmentPointer?.id === event.pointerId) finishAdjustment(true);
+    if (canceledAdjustmentPointer === event.pointerId) {
+      // Firefox can emit one last range input after pointerup. Keep a canceled
+      // drag suppressed through that native event turn, including its change.
+      const id = event.pointerId;
+      window.setTimeout(() => {
+        if (disposed || canceledAdjustmentPointer !== id) return;
+        canceledAdjustmentPointer = null;
+        if (canceledAdjustmentKeys.size === 0) ignoreAdjustmentInput = false;
+      }, 0);
+    } else if (event.isPrimary && event.button === 0 && canceledAdjustmentKeys.size === 0) ignoreAdjustmentInput = false;
+  }, listen);
+  const cancelAdjustmentPointer = (event: PointerEvent): void => {
+    if (adjustmentPointer?.id === event.pointerId) finishAdjustment(false);
+  };
+  window.addEventListener('pointercancel', cancelAdjustmentPointer, listen);
+  root.addEventListener('lostpointercapture', event => cancelAdjustmentPointer(event as PointerEvent), listen);
+  window.addEventListener('keyup', event => {
+    canceledAdjustmentKeys.delete(event.key);
+    if (!adjustmentKeys.delete(event.key)) {
+      if (canceledAdjustmentPointer === null && canceledAdjustmentKeys.size === 0) ignoreAdjustmentInput = false;
+      return;
+    }
+    if (adjustmentKeys.size === 0) finishAdjustment(true);
+  }, listen);
+  window.addEventListener('blur', () => finishAdjustment(false), listen);
+  // macOS WebKit can leave a dragged native range unfocused. Route Escape only
+  // to the editor that owns the pointer, even when key focus remains in the host.
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && adjustmentPointer && !event.defaultPrevented) {
+      event.preventDefault();
+      finishAdjustment(false);
+    }
+  }, listen);
   root.addEventListener('keydown', event => {
     const { key, defaultPrevented } = event as KeyboardEvent;
     if (key === 'Escape' && adjusting && !defaultPrevented) {
       event.preventDefault();
       finishAdjustment(false);
+    } else if (key === 'Escape' && !defaultPrevented && crop.cancelGesture()) {
+      event.preventDefault();
+    } else if (key === 'Escape' && activeTool === 'resize' && active && !defaultPrevented) {
+      event.preventDefault();
+      outputSize.update(active.editor.state.document.source.id, planImageTransform(active.editor.state.document).outputSize, true);
     }
-  }, listen);
-  element('[data-crop-apply]').addEventListener('click', () => {
-    const sourceRect = crop.sourceRect;
-    if (!active || !sourceRect || disposed) return;
-    try {
-      const draft = crop.rect!;
-      // Cropping removes output pixels while retaining an existing resize scale.
-      active.editor.updateGeometry({ crop: sourceRect, outputSize: active.editor.state.document.geometry.outputSize
-        ? { width: draft.width, height: draft.height } : null });
-      crop.end();
-      refreshViewport();
-      status('Crop applied. Undo restores the previous image.');
-      cropButton.focus({ preventScroll: true });
-    } catch (error) { report(error); }
-  }, listen);
-  element('[data-crop-cancel]').addEventListener('click', () => {
-    crop.end();
   }, listen);
   for (const field of cropFields) field.addEventListener('change', () => {
     try { crop.setRect({ [field.dataset.cropField!]: field.valueAsNumber }); }
@@ -408,6 +559,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }), listen);
   annotations.addEventListener('change', () => command(({ editor }) => { editor.selectAnnotation(annotations.value || null); }), listen);
   zoom.addEventListener('change', refreshViewport, listen);
+  for (const button of zoomButtons) button.addEventListener('click', () => {
+    const next = button.dataset.zoomStep === '1'
+      ? zoomLevels.find(value => value > previewScale + 1e-6)
+      : [...zoomLevels].reverse().find(value => value < previewScale - 1e-6);
+    if (next === undefined) return;
+    zoom.value = String(next);
+    refreshViewport();
+  }, listen);
   exportButton.addEventListener('click', () => { void exportPng(); }, listen);
   canvas.addEventListener('pointerdown', () => { canvas.focus({ preventScroll: true }); }, listen);
   // Keep Escape inside this editor even when an SVG gesture starts from host focus.

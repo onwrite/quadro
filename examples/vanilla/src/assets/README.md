@@ -1,0 +1,21 @@
+# Coastal study
+
+`coastal-study.jpg` is an original AI-generated sample photograph for the private
+vanilla demo. It is not bundled into the SDK packages. It was generated with OpenAI's
+image generation tool on 2026-10-15, then encoded as an sRGB JPEG at quality 85,
+preserving the full composition at 1642 × 958 pixels (434,907 bytes).
+
+The harbor scene was created to complement the user's supplied editor references.
+It is an original composition, rather than an extracted photograph from those screenshots.
+
+## Generation prompt
+
+```text
+Use case: photorealistic-natural
+Asset type: sample photograph inside an image editing SDK demo, image only, not an interface.
+Primary request: An original authentic editorial travel photograph of a quiet coastal fishing harbor at dusk, wide landscape composition approximately 1536 by 896 pixels (12:7 aspect ratio).
+Scene: calm water reflecting a pink and lilac evening sky, layers of purple-blue clouds, thin distant fishing silhouettes and low harbor structures. Horizon at about 55 percent of the frame height.
+Subject: one small weathered teal wooden fishing boat in the right foreground, facing diagonally toward the distant harbor, with subtle worn paint and natural wooden details. Plenty of unobstructed water and sky on the left. Distinct original composition.
+Style: realistic professional travel photography, natural rich color, soft dusk light, tactile details, smooth calm reflections, believable scale, no artificial illustration or excessive HDR.
+Constraints: full edge-to-edge photograph only. No people, text, typography, logos, signatures, watermarks, frames, browser chrome, or user interface.
+```

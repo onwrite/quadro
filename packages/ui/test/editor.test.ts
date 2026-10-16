@@ -51,6 +51,57 @@ function escape(target: HTMLElement): void {
 }
 
 describe('embeddable editor', () => {
+  it('keeps zoom steps in the requested direction when Fit is below the preset range', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas(100, 2000));
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    const zoomOut = element<HTMLButtonElement>('[data-zoom-step="-1"]');
+    const zoomIn = element<HTMLButtonElement>('[data-zoom-step="1"]');
+    expect(zoom.value).toBe('fit');
+    expect(zoomOut.disabled).toBe(true);
+    zoomIn.click();
+    expect(zoom.value).toBe('0.25');
+    expect(zoomOut.disabled).toBe(true);
+    zoom.value = '4'; zoom.dispatchEvent(new Event('change'));
+    expect(zoomIn.disabled).toBe(true);
+    zoomOut.click();
+    expect(zoom.value).toBe('3');
+    expect(zoomIn.disabled).toBe(false);
+    expect(element('[data-image-info]').textContent).toContain('100 × 2000');
+  });
+
+  it('keeps edits when switching contextual tools and commits pending sliders without confirmation', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas(100, 80));
+    expect(element('[data-panel="finetune"]').hidden).toBe(false);
+    expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
+    element('[data-tool="resize"]').click();
+    expect(element('[data-panel="finetune"]').hidden).toBe(true);
+    const width = element<HTMLInputElement>('[data-output-width]');
+    width.value = '96'; width.dispatchEvent(new Event('input'));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    expect(element('[data-count]').textContent).toBe('1');
+    element('[data-tool="resize"]').click();
+    expect(width.valueAsNumber).toBe(96);
+    element('[data-tool="finetune"]').click();
+    const slider = element<HTMLInputElement>('[data-brightness-slider]');
+    slider.value = '150'; slider.dispatchEvent(new Event('input'));
+    expect(element('[data-brightness-value]').textContent).toBe('+50');
+    expect(element<HTMLButtonElement>('[data-tool="annotate"]').disabled).toBe(false);
+    expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
+    element('[data-tool="annotate"]').click();
+    expect(slider.valueAsNumber).toBe(150);
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(100);
+    expect(element<HTMLButtonElement>('[data-tool="annotate"]').disabled).toBe(false);
+    element('[data-zoom-step="1"]').click();
+    expect(element<HTMLSelectElement>('[data-zoom]').value).toBe('1.5');
+    element('[data-zoom-step="-1"]').click();
+    expect(element<HTMLSelectElement>('[data-zoom]').value).toBe('1');
+    expect(element('[data-image-info]').textContent).toContain('96 × 77');
+  });
+
   it('isolates styles, layout, history, and teardown between instances while preserving host content', async () => {
     const style = document.createElement('style');
     style.textContent = 'button { font-size: 37px !important; background: rgb(255, 0, 255) !important; }';
@@ -61,9 +112,9 @@ describe('embeddable editor', () => {
     expect(first.container.contains(first.sibling)).toBe(true);
     expect(first.element<HTMLButtonElement>('[data-export]').disabled).toBe(true);
     expect(getComputedStyle(first.sibling).fontSize).toBe('37px');
-    expect(getComputedStyle(first.element('[data-export]')).fontSize).toBe('12px');
-    expect(getComputedStyle(first.element('.sidebar')).borderLeftWidth).toBe('0px');
-    expect(getComputedStyle(second.element('.sidebar')).borderLeftWidth).toBe('1px');
+    expect(getComputedStyle(first.element('[data-export]')).fontSize).not.toBe('37px');
+    expect(getComputedStyle(first.element('.tool-rail')).flexDirection).toBe('row');
+    expect(getComputedStyle(second.element('.tool-rail')).flexDirection).toBe('column');
     await first.editor.loadImage(await imageFile('first.png'));
     await second.editor.loadImage(imageCanvas(16, 32), 'second.png');
     first.element('[data-rectangle]').click();
@@ -81,22 +132,97 @@ describe('embeddable editor', () => {
     await expect(first.editor.loadImage(await imageFile())).rejects.toThrow('destroyed');
   });
 
-  it('limits Escape to the focused editor when two adjustment or crop panels are open', async () => {
+  it('limits Escape to the editor that owns the unfinished slider gesture', async () => {
     const first = fixture(); const second = fixture();
     await first.editor.loadImage(await imageFile());
     await second.editor.loadImage(await imageFile());
-    first.element('[data-brightness]').click();
-    second.element('[data-brightness]').click();
+    for (const instance of [first, second]) {
+      const slider = instance.element<HTMLInputElement>('[data-brightness-slider]');
+      slider.value = '150'; slider.dispatchEvent(new Event('input'));
+    }
     escape(second.element('[data-brightness-slider]'));
-    expect(second.element('[data-brightness-controls]').hidden).toBe(true);
-    expect(first.element('[data-brightness-controls]').hidden).toBe(false);
-    first.element('[data-brightness-cancel]').click();
-    first.element('[data-crop]').click();
-    second.element('[data-crop]').click();
-    escape(first.element('[data-crop-field="x"]'));
-    expect(first.element('[data-crop-controls]').hidden).toBe(true);
-    expect(second.element('[data-crop-controls]').hidden).toBe(false);
-    expect(second.root.activeElement).not.toBe(first.element('[data-crop]'));
+    expect(second.element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(100);
+    expect(first.element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(150);
+    first.element('[data-brightness-slider]').dispatchEvent(new Event('change'));
+    expect(first.element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
+    expect(second.element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+  });
+
+  it('groups held keyboard input into one undo step and restores a canceled gesture', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas());
+    const slider = element<HTMLInputElement>('[data-brightness-slider]');
+    const input = (value: string) => { slider.value = value; slider.dispatchEvent(new Event('input')); };
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    input('125'); slider.dispatchEvent(new Event('change'));
+    input('150'); slider.dispatchEvent(new Event('change'));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(100);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    element('[data-redo]').click();
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    input('120');
+    escape(slider);
+    expect(slider.valueAsNumber).toBe(150);
+    input('119'); // A canceled held key must not start another transaction.
+    expect(slider.valueAsNumber).toBe(150);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft' }));
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    input('140');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft' }));
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(150);
+  });
+
+  it('commits one native slider drag and keeps Escape cancellation until the pointer is released', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas());
+    const slider = element<HTMLInputElement>('[data-brightness-slider]');
+    const track = slider.getBoundingClientRect();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const x = (fraction: number) => track.left - canvas.left + track.width * fraction;
+    const y = track.top - canvas.top + track.height / 2;
+    await commands.uiPointer('down', x(.5), y);
+    await commands.uiPointer('move', x(.65), y);
+    await commands.uiPointer('move', x(.75), y);
+    await commands.uiPointer('up', x(.8), y);
+    const changed = slider.valueAsNumber;
+    expect(changed).toBeGreaterThan(150);
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(100);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    element('[data-redo]').click();
+    await commands.uiPointer('down', x(.8), y);
+    await commands.uiPointer('move', x(.3), y);
+    await userEvent.keyboard('{Escape}');
+    await commands.uiPointer('move', x(.2), y);
+    expect(slider.valueAsNumber).toBe(changed);
+    await commands.uiPointer('up', x(.2), y);
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(100);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+  });
+
+  it('commits size fields on Enter, retains the locked ratio through rounding, and discards invalid text with Escape', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas(120, 80));
+    element('[data-tool="resize"]').click();
+    const width = element<HTMLInputElement>('[data-output-width]');
+    const enter = () => width.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const input = (value: string) => { width.value = value; width.dispatchEvent(new Event('input')); };
+    input('1'); enter();
+    expect(element('[data-image-info]').textContent).toContain('1 × 1');
+    input('240'); enter();
+    expect(element('[data-image-info]').textContent).toContain('240 × 160');
+    input('0');
+    element('[data-tool="annotate"]').click();
+    expect(element('[data-panel="resize"]').hidden).toBe(false);
+    escape(width);
+    expect(width.valueAsNumber).toBe(240);
+    element('[data-tool="annotate"]').click();
+    element('[data-undo]').click();
+    expect(element('[data-image-info]').textContent).toContain('1 × 1');
   });
 
   it('cancels SVG gestures with Escape after focus started outside the editor', async () => {
@@ -121,7 +247,7 @@ describe('embeddable editor', () => {
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
     await expect.poll(() => handle.getBoundingClientRect().left).toBeCloseTo(originalLeft);
 
-    element('[data-crop]').click();
+    element('[data-tool="crop"]').click();
     const corner = root.querySelector('[data-crop-corner="se"] ellipse:last-child')!;
     const cropStart = position(corner);
     sibling.focus();
@@ -129,7 +255,7 @@ describe('embeddable editor', () => {
     await commands.uiPointer('move', cropStart.x - 12, cropStart.y - 8);
     await userEvent.keyboard('{Escape}');
     await commands.uiPointer('release');
-    expect(element('[data-crop-controls]').hidden).toBe(true);
+    expect(element('[data-crop-controls]').hidden).toBe(false);
     expect(element('[data-image-info]').textContent).toContain('100 × 80');
   });
 
@@ -145,7 +271,6 @@ describe('embeddable editor', () => {
     element('[data-brightness]').click();
     const slider = element<HTMLInputElement>('[data-brightness-slider]');
     slider.value = '50'; slider.dispatchEvent(new Event('input'));
-    element('[data-brightness-apply]').click();
     element('[data-export]').click();
     await expect.poll(() => results.length).toBe(1);
     expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(true);
@@ -166,6 +291,30 @@ describe('embeddable editor', () => {
     expect(element('[data-image-info]').textContent).toContain('replacement.png · 12 × 8');
     expect(element('[data-message]').textContent).toContain('Opened replacement.png');
     expect(results).toHaveLength(1);
+  });
+
+  it('exports the current crop directly from Done and keeps its automatic commit undoable', async () => {
+    const results: ImageEditorExport[] = [];
+    const { editor, element } = fixture({ onExport(result) { results.push(result); } });
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="crop"]').click();
+    expect(element('[data-crop-controls]').hidden).toBe(false);
+    for (const [key, value] of [['width', '60'], ['height', '50'], ['x', '10'], ['y', '5']]) {
+      const field = element<HTMLInputElement>(`[data-crop-field="${key}"]`);
+      field.value = value!; field.dispatchEvent(new Event('change'));
+    }
+    element('[data-export]').click();
+    await expect.poll(() => results.length).toBe(1);
+    const bitmap = await createImageBitmap(results[0]!.blob);
+    try { expect([bitmap.width, bitmap.height]).toEqual([60, 50]); }
+    finally { bitmap.close(); }
+    expect(element('[data-crop-controls]').hidden).toBe(false);
+    expect(element<HTMLInputElement>('[data-crop-field="width"]').valueAsNumber).toBe(60);
+    element('[data-undo]').click();
+    expect(element('[data-image-info]').textContent).toContain('100 × 80');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    element('[data-redo]').click();
+    expect(element('[data-image-info]').textContent).toContain('60 × 50');
   });
 
   it('reports callback and decode failures without losing the current image or disabling future exports', async () => {

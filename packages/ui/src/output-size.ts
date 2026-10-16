@@ -1,6 +1,6 @@
 import type { Size } from '@image-editor/core';
 
-/** Form drafts do not change the document until Apply or Reset. */
+/** Native change/Enter commits a complete size; unfinished numeric input stays local. */
 export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null) => void) {
   const controls = form.querySelector('fieldset')!;
   const width = form.querySelector<HTMLInputElement>('[data-output-width]')!;
@@ -11,11 +11,25 @@ export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null)
   let sourceId: string | null = null;
   let output: Size | null = null;
   let ratio: Size = { width: 1, height: 1 };
+  let applying = false;
   const valid = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
 
   function read(): Size | null {
     return valid(width.valueAsNumber) && valid(height.valueAsNumber)
       ? { width: width.valueAsNumber, height: height.valueAsNumber } : null;
+  }
+
+  function commit(report = false): boolean {
+    if (controls.disabled) return false;
+    const size = read();
+    if (!size || !form.checkValidity()) {
+      if (report) form.reportValidity();
+      return false;
+    }
+    applying = true;
+    try { apply(size); }
+    finally { applying = false; }
+    return true;
   }
 
   for (const field of [width, height]) {
@@ -27,26 +41,33 @@ export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null)
       // Keep the captured ratio rather than accumulating whole-pixel rounding errors.
       other.value = String(Math.max(1, Math.round(field.valueAsNumber * factor)));
     }, listen);
+    field.addEventListener('change', () => commit(), listen);
+    field.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); commit(true); }
+    }, listen);
   }
   lock.addEventListener('change', () => { if (lock.checked) ratio = read() ?? ratio; }, listen);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (controls.disabled) return;
-    const size = read();
-    if (size) apply(size);
-    else form.reportValidity();
+    commit(true);
   }, listen);
   form.querySelector('[data-output-reset]')!.addEventListener('click', () => {
-    if (!controls.disabled) apply(null);
+    if (!controls.disabled) {
+      apply(null);
+      const menu = form.querySelector('details')!;
+      menu.open = false;
+      menu.querySelector('summary')!.focus({ preventScroll: true });
+    }
   }, listen);
 
   return {
+    commit,
     update(id: string, size: Size, reset = false): void {
       if (sourceId !== id) { lock.checked = true; reset = true; }
-      if (reset || output?.width !== size.width || output.height !== size.height) {
+      if (reset || applying || output?.width !== size.width || output.height !== size.height) {
         width.value = String(size.width);
         height.value = String(size.height);
-        ratio = size;
+        if (reset || !applying) ratio = size;
       }
       sourceId = id;
       output = size;

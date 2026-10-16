@@ -1,76 +1,52 @@
+import { icon } from './icons.js';
+
+function adjustment(key: string, label: string): string {
+  return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" role="group" aria-label="${label} adjustment" hidden>
+    <label class="adjustment-slider"><span class="sr-only">${label}</span><input data-${key}-slider aria-label="${label}" type="range" min="0" max="200" step="1" value="100" /><span data-${key}-value class="adjustment-value">0</span></label>
+  </div>`;
+}
+
 export const view = `<section class="workbench" aria-label="Image editor">
-  <div class="toolbar">
-    <div class="toolbar-group">
-      <label class="button open-button">Open image<input data-file type="file" accept="image/*" /></label>
+  <header class="toolbar">
+    <div class="file-tools"><label class="open-button" title="Open image">${icon('folder-open')}<span class="sr-only">Open image</span><input data-file aria-label="Open image" type="file" accept="image/*" /></label><span data-image-info class="image-info">No image loaded</span></div>
+    <div class="view-tools">
+      <div class="segmented history-tools" role="group" aria-label="History"><button data-undo type="button" aria-label="Undo" title="Undo" disabled>${icon('arrow-back-up')}</button><button data-redo type="button" aria-label="Redo" title="Redo" disabled>${icon('arrow-forward-up')}</button></div>
+      <div class="segmented zoom-tools" role="group" aria-label="Preview zoom"><button data-zoom-step="-1" type="button" aria-label="Zoom out" title="Zoom out" disabled>${icon('minus')}</button><select data-zoom aria-label="Zoom" title="Zoom" disabled><option value="fit">Fit</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select><button data-zoom-step="1" type="button" aria-label="Zoom in" title="Zoom in" disabled>${icon('plus')}</button></div>
     </div>
-    <div class="toolbar-group">
-      <button data-undo class="icon-button" type="button" aria-label="Undo" disabled><span aria-hidden="true">↶</span> <span>Undo</span></button>
-      <button data-redo class="icon-button" type="button" aria-label="Redo" disabled><span aria-hidden="true">↷</span> <span>Redo</span></button>
-      <span class="toolbar-divider" aria-hidden="true"></span>
-      <button data-export class="button export-button" type="button" disabled>Export PNG <span aria-hidden="true">↗</span></button>
-    </div>
+    <button data-export class="done-button" type="button" aria-label="Done, export PNG" title="Export image as PNG" disabled>Done</button>
+  </header>
+  <nav class="tool-rail" aria-label="Editing tools">
+    <button data-tool="crop" type="button" aria-pressed="false" aria-controls="crop-panel" disabled>${icon('crop')}<span>Crop</span></button>
+    <button data-tool="finetune" type="button" aria-pressed="true" aria-controls="finetune-panel" disabled>${icon('adjustments-horizontal')}<span>Finetune</span></button>
+    <button data-tool="annotate" type="button" aria-pressed="false" aria-controls="annotate-panel" disabled>${icon('pencil')}<span>Annotate</span></button>
+    <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
+  </nav>
+  <div data-stage class="stage">
+    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them and rectangle corners to resize. Escape cancels a gesture."></canvas>
+    <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" hidden></svg>
+    <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>
   </div>
-  <div class="workspace">
-    <div class="preview-column">
-      <div class="image-tools" role="group" aria-label="Image tools">
-        <button data-orientation="left" type="button" title="Rotate left 90°" disabled><span aria-hidden="true">↶</span> Rotate left</button>
-        <button data-orientation="right" type="button" title="Rotate right 90°" disabled><span aria-hidden="true">↷</span> Rotate right</button>
-        <button data-orientation="horizontal" type="button" disabled><span aria-hidden="true">↔</span> Flip horizontal</button>
-        <button data-orientation="vertical" type="button" disabled><span aria-hidden="true">↕</span> Flip vertical</button>
-        <button data-crop type="button" aria-expanded="false" aria-controls="crop-controls" disabled><span aria-hidden="true">⌗</span> Crop</button>
-        <button data-brightness type="button" aria-expanded="false" aria-controls="brightness-controls" disabled><span aria-hidden="true">☀</span> Brightness</button>
-        <button data-contrast type="button" aria-expanded="false" aria-controls="contrast-controls" disabled><span aria-hidden="true">◐</span> Contrast</button>
-        <button data-saturation type="button" aria-expanded="false" aria-controls="saturation-controls" disabled><span aria-hidden="true">◉</span> Saturation</button>
-      </div>
-      <div data-brightness-controls id="brightness-controls" class="adjustment-controls" role="group" aria-label="Brightness adjustment" hidden>
-        <label class="adjustment-slider">Brightness <input data-brightness-slider aria-label="Brightness" type="range" min="0" max="200" step="1" value="100" /><span data-brightness-value>100%</span></label>
-        <div class="adjustment-actions"><button data-brightness-apply class="button export-button" type="button" aria-label="Apply brightness">Apply</button><button data-brightness-cancel class="button" type="button" aria-label="Cancel brightness">Cancel</button><button data-brightness-reset class="quiet-button" type="button" aria-label="Reset brightness">Reset</button></div>
-      </div>
-      <div data-contrast-controls id="contrast-controls" class="adjustment-controls" role="group" aria-label="Contrast adjustment" hidden>
-        <label class="adjustment-slider">Contrast <input data-contrast-slider aria-label="Contrast" type="range" min="0" max="200" step="1" value="100" /><span data-contrast-value>100%</span></label>
-        <div class="adjustment-actions"><button data-contrast-apply class="button export-button" type="button" aria-label="Apply contrast">Apply</button><button data-contrast-cancel class="button" type="button" aria-label="Cancel contrast">Cancel</button><button data-contrast-reset class="quiet-button" type="button" aria-label="Reset contrast">Reset</button></div>
-      </div>
-      <div data-saturation-controls id="saturation-controls" class="adjustment-controls" role="group" aria-label="Saturation adjustment" hidden>
-        <label class="adjustment-slider">Saturation <input data-saturation-slider aria-label="Saturation" type="range" min="0" max="200" step="1" value="100" /><span data-saturation-value>100%</span></label>
-        <div class="adjustment-actions"><button data-saturation-apply class="button export-button" type="button" aria-label="Apply saturation">Apply</button><button data-saturation-cancel class="button" type="button" aria-label="Cancel saturation">Cancel</button><button data-saturation-reset class="quiet-button" type="button" aria-label="Reset saturation">Reset</button></div>
-      </div>
+  <div class="tool-dock">
+    <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls">
+      <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}</div>
+      <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button></div>
+      <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
+    </section>
+    <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation" hidden>
+      <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}</button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}</button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}</button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}</button></div>
       <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
-        <div class="crop-fields">
-          <label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label>
-          <label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label>
-          <label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label>
-          <label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label>
-        </div>
-        <div class="crop-actions"><button data-crop-apply class="button export-button" type="button">Apply crop</button><button data-crop-cancel class="button" type="button">Cancel crop</button></div>
+        <div class="crop-fields"><label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label><label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label><label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label><label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label></div>
+
       </div>
-      <div data-stage class="stage">
-        <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them and rectangle corners to resize. Escape cancels a gesture."></canvas>
-        <svg data-selection class="selection-overlay"></svg>
-        <svg data-crop-overlay class="crop-overlay" hidden></svg>
-        <span data-empty class="empty-preview">Open an image to get started.</span>
-      </div>
-      <div class="preview-footer"><span data-image-info>No image loaded</span><label class="zoom-label">Zoom <select data-zoom aria-label="Zoom" disabled><option value="fit">Fit</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label></div>
-      <form data-output-size class="output-size" aria-label="Output size">
-        <fieldset data-size-controls disabled>
-          <legend>Output size <span>pixels</span></legend>
-          <div class="size-fields">
-            <label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label>
-            <label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label>
-            <label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label>
-          </div>
-          <div class="size-actions"><button class="button" type="submit">Apply size</button><button data-output-reset class="quiet-button" type="button">Reset size</button></div>
-        </fieldset>
-      </form>
-    </div>
-    <aside class="sidebar" aria-label="Annotation tools">
-      <p class="eyebrow">MAKE YOUR MARK</p><h2>Annotations</h2><p class="tool-hint">Drag shapes to move. Drag rectangle corners to resize.</p>
-      <div class="add-tools"><button data-rectangle type="button" disabled><span aria-hidden="true">▭</span> Rectangle</button><button data-line type="button" disabled><span aria-hidden="true">╱</span> Line</button></div>
-      <div class="scene-heading"><label for="annotation-list">On this image</label><span data-count>0</span></div>
-      <select data-annotations id="annotation-list" size="6" aria-label="Annotations" disabled></select>
-      <p data-scene-empty class="scene-empty">A fresh start.<br />Your annotations will appear here.</p>
-      <button data-delete class="delete-button" type="button" disabled>Remove selected</button>
-      <div class="tip"><span aria-hidden="true">↗</span><p>Your original stays untouched.<br />Export saves a new PNG.</p></div>
+    </section>
+    <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
+      <div class="add-tools"><button data-rectangle class="pill-button" type="button" disabled>${icon('rectangle')} Rectangle</button><button data-line class="pill-button" type="button" disabled>${icon('line')} Line</button></div>
+      <div class="scene-tools"><label for="annotation-list">On this image <span data-count class="count">0</span></label><select data-annotations id="annotation-list" aria-label="Annotations" disabled></select><button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button></div>
+      <p data-scene-empty class="tool-hint">Add a shape, then drag it into place.</p><p class="annotation-hint">Drag to move. Drag rectangle corners to resize.</p>
     </aside>
+    <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
+      <form data-output-size class="output-size" aria-label="Output size"><fieldset data-size-controls disabled><legend class="sr-only">Output size in pixels</legend><div class="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div><details class="tool-options"><summary aria-label="More resize options">More</summary><div class="tool-menu"><button data-output-reset type="button">Restore natural size</button></div></details></fieldset></form>
+    </section>
   </div>
-  <div class="status-bar"><p data-message role="status" aria-live="polite">Open an image to start editing.</p><span>Drag to move · Esc to cancel</span></div>
+  <div class="status-bar"><p data-message role="status" aria-live="polite">Open an image to start editing.</p><span class="keyboard-hint">Esc to cancel</span></div>
 </section>`;

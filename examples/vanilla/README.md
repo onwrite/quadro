@@ -2,7 +2,7 @@
 
 A small host for the framework-independent `@image-editor/ui` package. The editor
 controls and lifecycle live in that reusable package; this private example supplies
-page content, a generated sample, and PNG downloads.
+page content, a bundled sample photograph, and PNG downloads.
 
 From the workspace root:
 
@@ -15,56 +15,58 @@ Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The c
 builds the core, browser, and UI packages first. Changes to the demo reload automatically; restart
 the command after changing SDK source to rebuild its package exports.
 
-The generated sample works immediately, with no network requests or external image
-assets. Open a local image and use the orientation controls to rotate it left/right
+The original sample photograph is bundled locally, with no external image requests.
+Its [provenance and generation prompt](src/assets/README.md) are included in the repo.
+The charcoal editor uses a left tool rail on desktop and a bottom rail on narrow
+containers. Choose Crop, Finetune, Annotate, or Resize to reveal that tool's controls.
+The centered toolbar holds history and preview zoom; the yellow Done button downloads
+the edited PNG. Open image is the folder button at the top left.
+
+Open a local image and choose Crop to rotate it left/right
 in 90° steps or flip it horizontally/vertically as currently displayed. Each action
 is one undo step. Annotations stay anchored to image content through these edits.
-Add a rectangle or line and drag it on the preview.
+Choose Annotate to add a rectangle or line and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
 annotation in the list to select or remove it. A contrasting outline identifies the
 selected rectangle or line on the preview. Drag a rectangle's corner handles to resize
 it; Escape cancels the gesture. A completed resize is one undo step.
 
-Choose Crop, drag its four corners to resize, or drag inside the box to move it.
-The X/Y/Width/Height fields also allow exact, whole-pixel adjustments in the currently
-displayed image. The box stays within the current image and has a minimum size of
-one pixel. Apply crop creates one undo step; Cancel crop or Escape discards the draft
-without changing the document, selection, or redo history. Undo restores a previous
-crop, including content outside it. Further crops operate within the current crop.
-Rotation handles and further pixel adjustments are still future work.
+Choose Crop to show its handles immediately. Drag a corner to resize, or drag inside
+the frame to move it. X/Y/Width/Height fields allow exact whole-pixel positioning.
+The surrounding image stays visible while editing, so the frame can expand again.
+Leaving Crop, changing orientation, using history, or pressing Done automatically
+commits one crop edit. Escape cancels only the unfinished drag and keeps the previous
+frame. Undo restores cropped content. Further crop visits operate within the current
+crop. The original image remains unchanged; rotation handles are future work.
 
-Brightness opens a live adjustment from 0% (black) through 100% (unchanged) to 200%.
-Apply records the whole adjustment as one undo step. Cancel or Escape restores the
-starting value and preserves redo. Reset returns the live draft to 100%; Apply confirms
-it. An unchanged final value adds no history step. Geometry/annotation controls and
-export are disabled while adjusting; zoom remains available. Replacing the image or
-unmounting cancels the draft. Annotation paint colors and alpha remain unchanged.
+Finetune opens on Brightness. Moving a slider previews immediately, and releasing it
+records one undo step for the whole drag. Holding an arrow key groups its repeats
+until release. Switching adjustments/tools or pressing Done keeps the result. Escape
+cancels the unfinished gesture; lost capture and window blur also cancel it. There is
+no per-adjustment Apply/Cancel row. More contains Reset for the selected adjustment;
+that reset is immediate and undoable. Unchanged gestures preserve redo.
 
-Contrast uses the same Apply/Cancel/Reset workflow and keeps the current brightness.
-Its range is 0% (mid-gray) through 100% (unchanged) to 200% (twice the distance from
-mid-gray). It applies after brightness, with each stage rounded/clamped to 8 bits.
-Reset changes only the active adjustment. Each completed adjustment is one undo step;
-canceling or returning to the starting value preserves redo. Only one adjustment panel
-can be active, while zoom remains available.
+Brightness ranges from 0% (black) through 100% (unchanged) to 200%. The displayed value
+is relative: -100 through 0 to +100; accessible text gives the percentage. Contrast
+ranges from 0% (mid-gray), through 100% unchanged, to 200% (twice the distance from
+mid-gray). Saturation ranges from weighted grayscale at 0%, through unchanged at
+100%, to stronger color at 200%. Source adjustments apply in brightness/contrast/
+saturation order with each stage rounded and clamped to 8 bits. Grayscale uses encoded
+RGB weights 0.2126, 0.7152, and 0.0722. Annotation paint and alpha are unchanged.
 
-Saturation follows brightness and contrast. Its range is 0% (weighted grayscale), 100%
-(unchanged), and 200% (stronger color). Gray mixes encoded RGB channels with weights
-0.2126, 0.7152, and 0.0722; saturation moves each channel toward or away from that gray.
-Alpha and annotation paint remain unchanged. Its Apply/Cancel/Reset controls use the
-same transaction workflow. Reset saturation retains the current brightness and contrast.
-
-Output size sets the exported width and height in positive, whole pixels. Aspect ratio
-is locked by default; changing either dimension calculates the other, rounded to the
-nearest pixel with a minimum of one. Uncheck the lock for independent dimensions.
-Checking it again captures the current field ratio. Fields are drafts until Apply size;
-Reset size restores the current crop's natural dimensions, accounting for rotation.
-Each applied change is one undo step; unchanged dimensions preserve redo and automatic
-sizing. Zoom and annotation edits retain a pending size draft. Opening another image
+Resize uses positive whole-pixel dimensions. Aspect ratio is locked by default;
+changing either field calculates the other, rounded to the nearest pixel with a
+minimum of one. The captured ratio survives rounding across successive edits.
+Unlock for free dimensions; re-locking captures the current ratio. A valid native
+change or Enter commits one size edit. Switching tools or Done also commits pending
+valid text. Invalid text remains editable; Escape restores the current dimensions.
+More contains Restore natural size, accounting for the current crop and rotation.
+Unchanged dimensions preserve redo and automatic sizing. Opening another image
 resets the fields and enables the ratio lock.
 
 Quarter turns also swap explicitly resized dimensions. Cropping a resized image reduces
 its output dimensions to the crop box size while preserving scale. A crop may therefore
-cover fractional source pixels. Reset size rounds their natural dimensions up, following
+cover fractional source pixels. Restoring natural size rounds their dimensions up, following
 the SDK's existing output planning; later crops stay inside that source region.
 
 Fit centers the image and scales down when needed. The percentage choices measure
@@ -72,13 +74,13 @@ output pixels in CSS pixels. The preview accounts for the canvas backing resolut
 including display density changes that leave the CSS viewport unchanged;
 zoom and canvas layout never change document state or exported dimensions. The image
 info shows the current output dimensions and updates after geometry edits and
-undo/redo. Export downloads a new PNG at full output resolution, with annotations;
+undo/redo. Done downloads a new PNG at full output resolution, with annotations;
 quarter turns swap width and height. Original file
 metadata is not copied. Local files are decoded in the browser and are not uploaded.
 
 ## Ownership and boundaries
 
-`src/app.ts` calls `mountEditor`, loads a generated canvas with `loadImage`, and
+`src/app.ts` calls `mountEditor`, loads a bundled JPEG with `loadImage`, and
 saves each PNG received by `onExport`. It owns its sample button, download URLs,
 and page teardown. The UI package owns native file input/decoding, canvas sizing,
 viewport, controls, and editor teardown; the browser/core packages own document
@@ -89,6 +91,11 @@ example shell. Its controls and styles do not depend on the page's markup or CSS
 Responsive editor layout follows the container width. Vite remains a development
 dependency for serving and bundling the example, including the browser worker;
 no additional external dependencies were introduced.
+
+The photograph belongs only to the private demo. Vite inlines it as a data URI and
+the sample helper converts it to a Blob synchronously before calling `loadImage`.
+This keeps sample replacement in the same request ordering as native file loads.
+The public UI package includes neither the photograph nor a sample loader.
 
 See the [UI API guide](../../packages/ui/README.md) for mount/load/destroy behavior,
 callback errors, source ownership, and multiple-instance isolation.
@@ -105,27 +112,26 @@ preserving the chosen zoom. No orientation data is stored in the viewport itself
 It captures a ratio rather than repeatedly deriving it from rounded fields. Applied
 dimensions use `editor.updateGeometry({ outputSize })`; Reset passes `null`. The core
 remaps annotation transforms, including their stroke scale. Preview and PNG export
-continue to render from the original bitmap. Size controls are disabled during crop
-mode and annotation gestures. This uses the existing controller API without extra dependencies.
+continue to render from the original bitmap. Size controls are disabled during annotation gestures. This uses the existing controller API without extra dependencies.
 
 Brightness, contrast, and saturation use `editor.updateAdjustments` inside ordinary controller transactions,
 with source pixels processed before annotation paint. The controller prepares adjusted
 preview frames and PNG exports in a worker when supported, retaining only the latest
 pending preview request. Its neutral path redraws without waiting for an older job.
-The application owns the active adjustment mode and closes its transaction before
-replacing or disposing the current controller. Replacement discards old preview results;
+The UI owns the gesture transaction: release commits it, cancellation restores it,
+and replacement or teardown discards unfinished input. Replacement discards old preview results;
 already-started exports retain their captured document until encoding finishes.
 Vite bundles the worker asset for both development and production. Hosts without worker
 Canvas support use the synchronous renderer.
 
 `packages/ui/src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
-thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are
-disabled in crop mode. Applying maps the output rectangle through the current transform
-plan into the existing source-coordinate crop, then calls `editor.updateGeometry` once.
+thirds grid, handles, and shade in an SVG. The overlay receives pointer gestures in
+crop mode. Leaving the tool or invoking an action that needs its result maps the
+frame through the transform plan and calls `editor.updateGeometry` once.
 The core preserves annotation anchoring and the renderer uses the same crop for preview
-and export. Cancel does not need a history transaction. Zoom/layout/density changes or
+and export. Canceled crop drags do not need a history transaction. Zoom/layout/density changes or
 lost pointer capture cancel the current pointer gesture while retaining crop mode and
-the previous draft; Escape exits crop mode. Replacing the image discards the draft.
+the previous draft; Escape restores the current gesture's starting frame. Replacing the image discards the draft.
 The crop adapter clips mapped coordinates to the current source region so rounded
 natural-output padding cannot introduce previously cropped content or exceed the source.
 
@@ -184,7 +190,7 @@ drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and his
 Combined edits cover explicit-size quarter turns, cropping without stretching, natural
 size reset, and repeated crops at fractional source coordinates.
 Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
-annotation paint, whole-edit undo/redo, Apply/Cancel/Reset, independent resets, no-op redo
+annotation paint, whole-edit undo/redo, release/keyboard commit boundaries, Escape, secondary resets, no-op redo
 preservation, and replacement/teardown.
 Core, browser SDK, and UI tests run separately. The browser SDK and UI suites run
 in Chromium, Firefox, and WebKit. Selection geometry and rectangle-gesture tests

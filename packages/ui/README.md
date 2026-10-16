@@ -21,7 +21,7 @@ const editor = mountEditor(container, {
 ```
 
 The [vanilla example](../../examples/vanilla/src/app.ts) demonstrates loading a
-generated canvas and downloading exports through this callback.
+bundled sample photograph and downloading exports through this callback.
 
 ## Public API
 
@@ -41,7 +41,7 @@ Calls made after destruction reject.
 
 `onExport` receives `{ blob, filename }`, where `blob` contains the edited PNG at
 full output resolution and `filename` is derived from the captured source name.
-It may return a promise; Export stays disabled until that promise settles. A thrown
+It may return a promise; Done stays disabled until that promise settles. A thrown
 error or rejected promise appears in the editor's status message and permits retry.
 Image replacement does not change an already-started export. Destruction suppresses
 callbacks for PNGs that have not finished encoding; a callback already invoked may
@@ -59,7 +59,8 @@ children are preserved. The stylesheet and markup are included as JavaScript
 strings, so no CSS loader, framework, or bundler-specific source import is required.
 The shadow stylesheet uses a native `<style>` element, subject to the host's style CSP.
 The layout responds to the editor's container width, including narrow embeds in a
-wide page. Give the container the desired width; the editor supplies its own height.
+wide page. Give the container its desired width and height; the editor has a minimum
+height of 620px. The tool rail moves below the image on narrow containers.
 
 The UI owns decoded bitmaps and closes them on replacement or destruction. A source
 still used by an export remains alive until that export settles. Late worker frames
@@ -69,9 +70,47 @@ and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop, quarter-turn rotation, flips, output size,
 brightness/contrast/saturation, rectangle/line annotations, selection, dragging,
-rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample generation,
+rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
+
+## Tool layout
+
+Crop opens its handles immediately; Finetune contains brightness, contrast,
+and saturation; Annotate contains shape and selection controls; Resize contains
+output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
+There are no per-tool Apply or Cancel buttons.
+
+Selecting an adjustment only changes the visible slider. Moving it previews immediately.
+Pointer release commits the entire drag as one undo step; a held keyboard key and its
+repeats commit on key release. Native change events support assistive input. Switching
+tools, leaving a slider, or pressing Done also finishes a pending adjustment. Escape,
+lost capture, window blur, or a layout/density change during a drag cancel the unfinished
+gesture. A canceled gesture stays canceled until its pointer or held key is released.
+Reset for the selected adjustment lives under More and is itself undoable.
+
+The visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
+factors remain 0 to 2. Accessible slider text states the corresponding percentage.
+Transactions stay inside the UI layer; core and browser public APIs are unchanged.
+
+Crop keeps the surrounding image visible while its frame is being edited, allowing
+it to be expanded again within the current image bounds. Leaving Crop, changing
+orientation, using history, or pressing Done commits the frame automatically as one
+undo step. Escape cancels the current crop drag while retaining the previous frame.
+Undo restores cropped content. Opening another image discards an uncommitted frame.
+
+Resize fields commit valid whole-pixel dimensions on native change or Enter. Switching
+tools and Done also flush valid input; invalid dimensions must be corrected or discarded
+with Escape. The aspect lock retains its captured ratio across rounded edits. More
+contains Restore natural size. Unchanged edits preserve redo history.
+
+The centered toolbar contains history and preview zoom. Fit displays its calculated
+percentage, while the native menu also offers fixed scales. Plus/minus step through
+those scales and disable at their limits. Zoom never changes the document. The yellow
+Done button invokes the existing PNG export callback; it does not unmount the editor.
+
+Outline icons are selected static SVG assets from Tabler Icons, licensed under MIT;
+see [third-party notices](THIRD_PARTY_NOTICES.md). No external icon runtime is required.
 
 ## Validation
 

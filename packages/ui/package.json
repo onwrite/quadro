@@ -1,0 +1,27 @@
+{
+  "name": "@image-editor/ui",
+  "version": "0.0.0",
+  "description": "Embeddable, framework-independent image editor interface.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm --filter @image-editor/browser... build && pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@image-editor/browser": "workspace:*",
+    "@image-editor/core": "workspace:*"
+  }
+}

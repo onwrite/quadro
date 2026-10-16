@@ -26,12 +26,9 @@ importers:
 
   examples/vanilla:
     dependencies:
-      '@image-editor/browser':
+      '@image-editor/ui':
         specifier: workspace:*
-        version: link:../../packages/browser
-      '@image-editor/core':
-        specifier: workspace:*
-        version: link:../../packages/core
+        version: link:../../packages/ui
     devDependencies:
       vite:
         specifier: 8.3.4
@@ -44,6 +41,15 @@ importers:
         version: link:../core
 
   packages/core: {}
+
+  packages/ui:
+    dependencies:
+      '@image-editor/browser':
+        specifier: workspace:*
+        version: link:../browser
+      '@image-editor/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

@@ -1,7 +1,7 @@
 import { multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
 import type { AffineMatrix, ImageDocument, Size } from '@image-editor/core';
 
-/** Demo-only selection feedback. Geometry stays in the SDK's canvas bitmap space. */
+/** Selection feedback. Geometry stays in the SDK's canvas bitmap space. */
 export function createSelectionOverlay(svg: SVGSVGElement) {
   const clipId = `selection-${crypto.randomUUID()}`;
   svg.innerHTML = `<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><polygon /></clipPath></defs>

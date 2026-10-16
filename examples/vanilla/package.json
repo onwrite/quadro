@@ -10,8 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@image-editor/browser": "workspace:*",
-    "@image-editor/core": "workspace:*"
+    "@image-editor/ui": "workspace:*"
   },
   "devDependencies": {
     "vite": "8.3.4"

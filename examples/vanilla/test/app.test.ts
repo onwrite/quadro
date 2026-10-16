@@ -51,8 +51,9 @@ async function fixture() {
   document.body.append(root);
   const dispose = mountDemo(root);
   cleanup.push(() => root.remove(), dispose);
-  await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('Dune study');
-  return { root, dispose };
+  const shadow = root.querySelector('[data-image-editor]')!.shadowRoot!;
+  await expect.poll(() => shadow.querySelector('[data-image-info]')?.textContent).toContain('Dune study');
+  return { root: shadow, dispose };
 }
 
 async function open(file: File): Promise<void> {
@@ -72,7 +73,7 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
-  function setAdjustment(root: HTMLElement, key: 'brightness' | 'contrast' | 'saturation', percent: number): void {
+  function setAdjustment(root: ShadowRoot, key: 'brightness' | 'contrast' | 'saturation', percent: number): void {
     const slider = root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!;
     slider.value = String(percent);
     slider.dispatchEvent(new Event('input', { bubbles: true }));
@@ -192,7 +193,7 @@ describe('vanilla SDK demo', () => {
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
       expect(root.querySelector(`[data-${key}-value]`)!.textContent).toBe('50%');
       if (finish === 'cancel') await page.getByRole('button', { name: `Cancel ${key}`, exact: true }).click();
-      else if (finish === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      else if (finish === 'Escape') root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
       else {
         await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
         await page.getByRole('button', { name: `Apply ${key}`, exact: true }).click();
@@ -200,7 +201,7 @@ describe('vanilla SDK demo', () => {
       expect(root.querySelector(`[data-${key}-controls]`)!.hasAttribute('hidden')).toBe(true);
       expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector(`[data-${key}]`));
+      expect(root.activeElement).toBe(root.querySelector(`[data-${key}]`));
     }
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -461,10 +462,10 @@ describe('vanilla SDK demo', () => {
       await page.getByRole('button', { name: 'Crop', exact: true }).click();
       if (finish !== 'unchanged') await setCrop(10, 5, 80, 50);
       if (finish === 'cancel') await page.getByRole('button', { name: 'Cancel crop', exact: true }).click();
-      else if (finish === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+      else if (finish === 'Escape') root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
       else await page.getByRole('button', { name: 'Apply crop', exact: true }).click();
       expect(root.querySelector('[data-crop-controls]')!.hasAttribute('hidden')).toBe(true);
-      expect(document.activeElement).toBe(root.querySelector('[data-crop]'));
+      expect(root.activeElement).toBe(root.querySelector('[data-crop]'));
       expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
       expect(root.querySelector('[data-image-info]')?.textContent).toContain('120 × 80');
       expect(list.value).toBe(id);
@@ -677,7 +678,7 @@ describe('vanilla SDK demo', () => {
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     await page.getByLabelText('Annotations', { exact: true }).selectOptions(list.options[0]!.value);
     await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
-    root.style.width = '1000px';
+    (root.host as HTMLElement).style.width = '1000px';
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
     await expect.poll(() => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(canvas.clientWidth / 2 - 24);

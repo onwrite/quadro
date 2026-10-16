@@ -1,7 +1,8 @@
 # Vanilla TypeScript demo
 
-A small integration example for the framework-independent SDK. It is a private
-workspace package, not a reusable editor UI or a new public SDK API.
+A small host for the framework-independent `@image-editor/ui` package. The editor
+controls and lifecycle live in that reusable package; this private example supplies
+page content, a generated sample, and PNG downloads.
 
 From the workspace root:
 
@@ -11,7 +12,7 @@ pnpm demo
 ```
 
 Open the local address printed by Vite (normally `http://127.0.0.1:5173`). The command
-builds both SDK packages first. Changes to the demo reload automatically; restart
+builds the core, browser, and UI packages first. Changes to the demo reload automatically; restart
 the command after changing SDK source to rebuild its package exports.
 
 The generated sample works immediately, with no network requests or external image
@@ -77,11 +78,20 @@ metadata is not copied. Local files are decoded in the browser and are not uploa
 
 ## Ownership and boundaries
 
-`src/app.ts` owns the native file input, image decoding, canvas sizing, viewport,
-controls, downloads, and teardown. The SDK owns document edits, history, picking,
-pointer gestures, rendering, and PNG encoding. No framework or runtime dependency
-was added. Vite is explicitly declared as a development dependency to serve and
-bundle the example, including local TypeScript and CSS.
+`src/app.ts` calls `mountEditor`, loads a generated canvas with `loadImage`, and
+saves each PNG received by `onExport`. It owns its sample button, download URLs,
+and page teardown. The UI package owns native file input/decoding, canvas sizing,
+viewport, controls, and editor teardown; the browser/core packages own document
+edits, history, picking, pointer gestures, rendering, and PNG encoding.
+
+Each editor has its own Shadow DOM and styles. The page stylesheet covers only the
+example shell. Its controls and styles do not depend on the page's markup or CSS.
+Responsive editor layout follows the container width. Vite remains a development
+dependency for serving and bundling the example, including the browser worker;
+no additional external dependencies were introduced.
+
+See the [UI API guide](../../packages/ui/README.md) for mount/load/destroy behavior,
+callback errors, source ownership, and multiple-instance isolation.
 
 Orientation controls call `editor.updateGeometry`; the core remaps annotation
 transforms and the existing renderer supplies matching preview/export pixels. Flip
@@ -91,12 +101,12 @@ Orientation controls are disabled during move/resize gestures. Orientation edits
 history navigation refresh the preview viewport from the planned output size while
 preserving the chosen zoom. No orientation data is stored in the viewport itself.
 
-`src/output-size.ts` manages the native form's draft fields, validation, and ratio lock.
+`packages/ui/src/output-size.ts` manages the native form's draft fields, validation, and ratio lock.
 It captures a ratio rather than repeatedly deriving it from rounded fields. Applied
 dimensions use `editor.updateGeometry({ outputSize })`; Reset passes `null`. The core
 remaps annotation transforms, including their stroke scale. Preview and PNG export
 continue to render from the original bitmap. Size controls are disabled during crop
-mode and annotation gestures. This adds no SDK API or dependencies.
+mode and annotation gestures. This uses the existing controller API without extra dependencies.
 
 Brightness, contrast, and saturation use `editor.updateAdjustments` inside ordinary controller transactions,
 with source pixels processed before annotation paint. The controller prepares adjusted
@@ -108,7 +118,7 @@ already-started exports retain their captured document until encoding finishes.
 Vite bundles the worker asset for both development and production. Hosts without worker
 Canvas support use the synchronous renderer.
 
-`src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
+`packages/ui/src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
 thirds grid, handles, and shade in an SVG. Annotation gestures and competing edits are
 disabled in crop mode. Applying maps the output rectangle through the current transform
 plan into the existing source-coordinate crop, then calls `editor.updateGeometry` once.
@@ -119,7 +129,7 @@ the previous draft; Escape exits crop mode. Replacing the image discards the dra
 The crop adapter clips mapped coordinates to the current source region so rounded
 natural-output padding cannot introduce previously cropped content or exceed the source.
 
-`src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
+`packages/ui/src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
 viewport, clipping to the image footprint. Its view box matches canvas bitmap pixels,
 while non-scaling strokes keep the outline width fixed in CSS pixels. Rectangle handles
@@ -128,14 +138,14 @@ visible handles receive resize gestures. Updates follow controller selection, li
 history, zoom, resizing, and display density, coalescing into animation frames alongside
 the canvas preview. The overlay never edits the document or enters PNG rendering.
 
-`src/resize.ts` maps corner pointer displacement through the captured inverse viewport
+`packages/ui/src/resize.ts` maps corner pointer displacement through the captured inverse viewport
 and annotation transform. It updates local rectangle geometry from the starting node,
 keeps the opposite corner anchored, and preserves stroke styling and the node transform.
 Dimensions clamp at one local unit (or the starting dimension if smaller), keeping them
 positive when a corner crosses its opposite. A normal controller transaction groups the
 drafts. Cancellation, lost capture, Escape, blur, replacement, and teardown restore the
 starting document and preserve redo. Zoom/layout/density changes cancel before remapping.
-The demo supports free corner resizing; lines retain selection and movement controls.
+The UI supports free corner resizing; lines retain selection and movement controls.
 
 The current editor stays usable if a file cannot decode. When multiple loads
 overlap, only the latest requested image can replace it. Reopening a file starts a
@@ -176,8 +186,10 @@ size reset, and repeated crops at fractional source coordinates.
 Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
 annotation paint, whole-edit undo/redo, Apply/Cancel/Reset, independent resets, no-op redo
 preservation, and replacement/teardown.
-Core and browser SDK tests run separately. The full SDK suite runs in Chromium,
-Firefox, and WebKit. The demo integration suite remains on Chromium because its
+Core, browser SDK, and UI tests run separately. The browser SDK and UI suites run
+in Chromium, Firefox, and WebKit. Selection geometry and rectangle-gesture tests
+live with their implementation in the UI package; its embedding tests also check
+style/keyboard isolation, callback exports, and mount/load/destroy ownership. The demo integration suite remains on Chromium because its
 display-density command uses the Chromium DevTools Protocol. Firefox and WebKit
 production-demo smoke checks cover file loading, adjustments, undo/redo, worker loading,
 and PNG downloads; automated mobile-device coverage is still future work.

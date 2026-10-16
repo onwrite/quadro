@@ -6,10 +6,16 @@ import { createEditorController } from '@image-editor/browser';
 import { createSelectionOverlay } from '../src/selection.js';
 import { bindRectangleResize } from '../src/resize.js';
 
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    uiPointer(action: 'down' | 'move' | 'up' | 'release', x?: number, y?: number): Promise<void>;
+  }
+}
+
 const cleanup: (() => void)[] = [];
 afterEach(async () => {
   for (const dispose of cleanup.splice(0).reverse()) dispose();
-  await commands.demoPointer('release');
+  await commands.uiPointer('release');
 });
 
 async function fixture(transform = identityMatrix()) {
@@ -52,12 +58,12 @@ describe('rectangle corner resizing', () => {
   it('uses live drafts and the final release coordinates for one undoable resize and PNG export', async () => {
     const { editor, errors } = await fixture();
     const original = editor.state.document;
-    await commands.demoPointer('down', 160, 120);
+    await commands.uiPointer('down', 160, 120);
     expect(editor.state.isTransactionActive).toBe(true);
     expect(editor.state.isDraggingAnnotation).toBe(false);
-    await commands.demoPointer('move', 180, 140);
+    await commands.uiPointer('move', 180, 140);
     expect(editor.state.document.annotations[0]).toMatchObject({ rect: { x: 10, y: 10, width: 35, height: 25 } });
-    await commands.demoPointer('up', 200, 160);
+    await commands.uiPointer('up', 200, 160);
     expect(editor.state.document.annotations[0]).toMatchObject({ rect: { x: 10, y: 10, width: 40, height: 30 } });
     const resized = editor.state.document;
     const png = await createImageBitmap(await editor.exportPng());
@@ -82,8 +88,8 @@ describe('rectangle corner resizing', () => {
       [40, 120, { x: 20, y: 10, width: 20, height: 25 }],
     ] as const) {
       const { editor, errors, dispose } = await fixture();
-      await commands.demoPointer('down', startX, startY);
-      await commands.demoPointer('up', startX + 40, startY + 20);
+      await commands.uiPointer('down', startX, startY);
+      await commands.uiPointer('up', startX + 40, startY + 20);
       expect(editor.state.document.annotations[0]).toMatchObject({ rect: expected });
       expect(errors).toEqual([]);
       dispose();
@@ -96,8 +102,8 @@ describe('rectangle corner resizing', () => {
       [{ a: 0, b: 1, c: 2, d: 0, e: 0, f: 0 }, 240, 280],
     ] as const) {
       const { editor, errors, dispose } = await fixture(transform);
-      await commands.demoPointer('down', startX, 160);
-      await commands.demoPointer('up', endX, 180);
+      await commands.uiPointer('down', startX, 160);
+      await commands.uiPointer('up', endX, 180);
       expect(editor.state.document.annotations[0]).toMatchObject({ rect: { x: 10, y: 10, width: 35, height: 25 }, transform });
       expect(errors).toEqual([]);
       dispose();
@@ -108,14 +114,14 @@ describe('rectangle corner resizing', () => {
     const { editor, errors } = await fixture();
     editor.updateGeometry({ flipX: true });
     const original = editor.undo().document;
-    await commands.demoPointer('down', 44, 44);
-    await commands.demoPointer('up', 44, 44);
+    await commands.uiPointer('down', 44, 44);
+    await commands.uiPointer('up', 44, 44);
     expect(editor.state.document).toBe(original);
     expect(editor.state.canRedo).toBe(true);
-    await commands.demoPointer('down', 40, 40);
-    await commands.demoPointer('move', 180, 140);
+    await commands.uiPointer('down', 40, 40);
+    await commands.uiPointer('move', 180, 140);
     expect(editor.state.document.annotations[0]).toMatchObject({ rect: { x: 39, y: 29, width: 1, height: 1 } });
-    await commands.demoPointer('up', 40, 40);
+    await commands.uiPointer('up', 40, 40);
     expect(editor.state.document).toBe(original);
     expect(editor.state.canRedo).toBe(true);
     expect(errors).toEqual([]);
@@ -125,13 +131,13 @@ describe('rectangle corner resizing', () => {
     const state = await fixture();
     state.editor.updateGeometry({ flipX: true });
     const original = state.editor.undo().document;
-    await commands.demoPointer('down', 160, 120);
-    await commands.demoPointer('move', 180, 140);
+    await commands.uiPointer('down', 160, 120);
+    await commands.uiPointer('move', 180, 140);
     if (reason === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     else if (reason === 'pointercancel') state.svg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: state.pointerId }));
     else if (reason === 'lost capture') {
       state.svg.releasePointerCapture(state.pointerId);
-      await commands.demoPointer('move', 182, 142);
+      await commands.uiPointer('move', 182, 142);
     } else if (reason === 'blur') window.dispatchEvent(new Event('blur'));
     else state.binding.dispose();
     expect(state.editor.state.document).toBe(original);
@@ -143,17 +149,17 @@ describe('rectangle corner resizing', () => {
   it('cancels on coordinate changes and cannot finalize a replacement transaction', async () => {
     const state = await fixture();
     const original = state.editor.state.document;
-    await commands.demoPointer('down', 160, 120);
-    await commands.demoPointer('move', 180, 140);
+    await commands.uiPointer('down', 160, 120);
+    await commands.uiPointer('move', 180, 140);
     state.setViewport(identityMatrix());
-    await commands.demoPointer('up', 200, 160);
+    await commands.uiPointer('up', 200, 160);
     expect(state.editor.state.document).toBe(original);
     state.setViewport({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 });
-    await commands.demoPointer('down', 160, 120);
+    await commands.uiPointer('down', 160, 120);
     state.editor.cancelTransaction();
     state.editor.beginTransaction();
     const replacement = state.editor.updateGeometry({ flipX: true });
-    await commands.demoPointer('up', 200, 160);
+    await commands.uiPointer('up', 200, 160);
     expect(state.editor.state).toBe(replacement);
     state.editor.cancelTransaction();
     expect(state.errors).toEqual([]);

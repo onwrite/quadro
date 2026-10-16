@@ -4,7 +4,7 @@ import type { AffineMatrix, ImageDocument, Rect, Size } from '@image-editor/core
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
-/** A demo-only draft in output coordinates. Applying it uses the SDK's source crop. */
+/** A UI draft in output coordinates. Applying it uses the SDK's source crop. */
 export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void) {
   svg.innerHTML = `<rect width="100%" height="100%" fill="transparent" />
     <path data-crop-shade fill="#14221bcc" fill-rule="evenodd" pointer-events="none" />
@@ -130,8 +130,8 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
   svg.ownerDocument.addEventListener('lostpointercapture', event => {
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) cancelPointer(event);
   }, { ...listen, capture: true });
-  svg.ownerDocument.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && rect && !event.defaultPrevented) { event.preventDefault(); end(); }
+  svg.getRootNode().addEventListener('keydown', event => {
+    if ((event as KeyboardEvent).key === 'Escape' && rect && !event.defaultPrevented) { event.preventDefault(); end(); }
   }, listen);
   svg.ownerDocument.defaultView?.addEventListener('blur', () => finishGesture(true), listen);
 

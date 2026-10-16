@@ -1,6 +1,6 @@
 import type { Size } from '@image-editor/core';
 
-/** Demo form drafts do not change the document until Apply or Reset. */
+/** Form drafts do not change the document until Apply or Reset. */
 export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null) => void) {
   const controls = form.querySelector('fieldset')!;
   const width = form.querySelector<HTMLInputElement>('[data-output-width]')!;

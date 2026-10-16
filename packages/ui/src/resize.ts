@@ -4,7 +4,7 @@ import type { EditorController } from '@image-editor/browser';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 
-/** Demo adapter: corner gestures use ordinary document edits inside one transaction. */
+/** Corner gestures use ordinary document edits inside one transaction. */
 export function bindRectangleResize(
   svg: SVGSVGElement,
   editor: EditorController,
@@ -112,8 +112,8 @@ export function bindRectangleResize(
   svg.ownerDocument.addEventListener('lostpointercapture', (event) => {
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) aborted(event);
   }, { ...listen, capture: true });
-  svg.ownerDocument.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && gesture && !event.defaultPrevented) { event.preventDefault(); cancel(); }
+  svg.getRootNode().addEventListener('keydown', (event) => {
+    if ((event as KeyboardEvent).key === 'Escape' && gesture && !event.defaultPrevented) { event.preventDefault(); cancel(); }
   }, listen);
   svg.ownerDocument.defaultView?.addEventListener('blur', cancel, listen);
 

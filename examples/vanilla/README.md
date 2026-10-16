@@ -46,13 +46,15 @@ cancels the unfinished gesture; lost capture and window blur also cancel it. The
 no per-adjustment Apply/Cancel row. More contains Reset for the selected adjustment;
 that reset is immediate and undoable. Unchanged gestures preserve redo.
 
-Brightness ranges from 0% (black) through 100% (unchanged) to 200%. The displayed value
-is relative: -100 through 0 to +100; accessible text gives the percentage. Contrast
-ranges from 0% (mid-gray), through 100% unchanged, to 200% (twice the distance from
+Brightness uses a bounded tone curve in linear light, preserving color proportions
+and detail at its extremes. Its displayed and accessible value runs from -100
+(darkest adjustment), through 0 unchanged, to +100. It does not represent a percentage
+of light. Contrast ranges from 0% (mid-gray), through 100% unchanged, to 200% (twice the distance from
 mid-gray). Saturation ranges from weighted grayscale at 0%, through unchanged at
 100%, to stronger color at 200%. Source adjustments apply in brightness/contrast/
-saturation order with each stage rounded and clamped to 8 bits. Grayscale uses encoded
-RGB weights 0.2126, 0.7152, and 0.0722. Annotation paint and alpha are unchanged.
+saturation order, retaining floating-point intermediates and rounding/clamping to
+8 bits once at the end. Grayscale uses encoded RGB weights 0.2126, 0.7152, and 0.0722.
+Annotation paint and alpha are unchanged.
 
 Resize uses positive whole-pixel dimensions. Aspect ratio is locked by default;
 changing either field calculates the other, rounded to the nearest pixel with a

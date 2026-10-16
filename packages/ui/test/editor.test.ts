@@ -88,6 +88,7 @@ describe('embeddable editor', () => {
     const slider = element<HTMLInputElement>('[data-brightness-slider]');
     slider.value = '150'; slider.dispatchEvent(new Event('input'));
     expect(element('[data-brightness-value]').textContent).toBe('+50');
+    expect(slider.getAttribute('aria-valuetext')).toBe('+50 brightness');
     expect(element<HTMLButtonElement>('[data-tool="annotate"]').disabled).toBe(false);
     expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
     element('[data-tool="annotate"]').click();
@@ -283,7 +284,7 @@ describe('embeddable editor', () => {
       const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 24;
       const context = canvas.getContext('2d')!;
       context.drawImage(bitmap, 0, 0);
-      expect(Array.from(context.getImageData(8, 12, 1, 1).data)).toEqual([40, 60, 80, 255]);
+      expect(Array.from(context.getImageData(8, 12, 1, 1).data)).toEqual([67, 101, 135, 255]);
     } finally { bitmap.close(); }
     await editor.loadImage(await imageFile('replacement.png', 12, 8));
     finish!();

@@ -85,7 +85,7 @@ positive area and lie completely within the original source.
 | --- | --- |
 | `ImageSource` | Original image `{ id, width, height }` metadata. |
 | `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
-| `ImageAdjustments` | Source-image brightness, contrast, and saturation factors from 0 to 2, with 1 unchanged. |
+| `ImageAdjustments` | Source-image brightness, contrast, and saturation settings from 0 to 2, with 1 unchanged. |
 | `ImageDocument` | `{ source, geometry, adjustments, annotations }`; serializable state without image handles or viewport state. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
 | `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, and an empty scene. Copies caller-owned objects. |
@@ -114,22 +114,30 @@ when those fields are absent.
 Missing brightness in a supplied adjustment object, explicitly invalid adjustment values,
 and malformed scenes are rejected. Every returned snapshot includes all three adjustments.
 
-Brightness multiplies encoded sRGB RGB channels before image geometry and resampling,
-rounding and clamping to 8-bit values. Contrast follows brightness: each channel becomes
-`128 + (channel - 128) * contrast`, again rounded and clamped to 8 bits. A contrast factor
+Brightness describes a bounded linear-light tone curve before image geometry and
+resampling. It darkens using luminance and brightens using channel headroom, applying
+one gain to all three linear RGB channels before encoding back to sRGB. Its range is
+0–2, with 1 unchanged; 0 is the darkest adjustment, and 2 is the brightest. Black and
+white stay anchored. See the [browser pipeline](../browser/README.md#pixel-adjustments)
+for the exact curve and sRGB conversion behavior.
+
+Contrast follows brightness: each encoded channel becomes
+`128 + (channel - 128) * contrast`. A contrast factor
 of 0 produces mid-gray (128), 1 preserves brightness-adjusted channels, and 2 doubles their
 distance from mid-gray.
 
 Saturation follows contrast using the encoded RGB channels: gray is
 `0.2126 * red + 0.7152 * green + 0.0722 * blue`, then each channel becomes
-`gray + (channel - gray) * saturation`, rounded and clamped to 8 bits. This operates
-on encoded sRGB without linearization. A factor of 0 yields weighted grayscale, 1
+`gray + (channel - gray) * saturation`. Contrast and saturation operate on encoded
+sRGB; all three stages keep floating-point intermediates and round/clamp to 8 bits
+only at final output. A saturation factor of 0 yields weighted grayscale, 1
 preserves the prior stages, and 2 doubles the distance from gray. Neutral gray stays gray.
 Alpha and annotation paints are unchanged. The pipeline always starts from the original
 source, without cumulative edits or resampling between stages.
 
-With neutral contrast and saturation, brightness 0 produces black, 1 preserves the source, and 2 doubles
-channel values. `updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
+Existing non-neutral brightness snapshots from the earlier multiplier implementation
+render differently under this tone curve; the document structure and neutral values
+are unchanged. `updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
 retaining brightness and saturation. Any field can be patched independently or several together.
 These edits are included in serialization, history, and transactions alongside geometry
 and scenes.

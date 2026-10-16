@@ -21,13 +21,13 @@ export interface ImageGeometry {
   readonly outputSize: Size | null;
 }
 
-/** Pixel edits applied to the source image before geometry and annotation drawing. */
+/** Source pixel edits before geometry and annotations. Preserve alpha; round/clamp RGB only after all stages. */
 export interface ImageAdjustments {
-  /** Multiplies encoded sRGB channels, clamped to 8-bit values. 0–2; 1 is unchanged. Alpha is preserved. */
+  /** Bounded linear-light tone adjustment. 0–2; 1 is unchanged, 0 is darkest. Preserves alpha. */
   readonly brightness: number;
-  /** Scales channels around 128 after brightness, clamped to 8-bit values. 0–2; 1 is unchanged. */
+  /** Scales encoded sRGB channels around 128 after brightness. 0–2; 1 is unchanged. */
   readonly contrast: number;
-  /** Mixes channels around weighted gray after contrast. 0–2; 0 is grayscale, 1 is unchanged. Alpha is preserved. */
+  /** Mixes channels around weighted gray after contrast. 0–2; 0 is grayscale, 1 is unchanged. */
   readonly saturation: number;
 }
 

@@ -9,6 +9,7 @@ import type {
   AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect,
 } from '@image-editor/core';
 import { prepareAnnotationPaints } from './annotations.js';
+import { applyAdjustments } from './adjustments.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
 
@@ -159,29 +160,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       context.drawImage(image, right, bottom, 1, 1, w + 1, h + 1, 1, 1);
       if (brightness !== 1 || contrast !== 1 || saturation !== 1) {
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        const { data } = pixels;
-        // Precompute 256 rounded/clamped channel values instead of doing so per pixel.
-        const channels = new Uint8ClampedArray(256);
-        for (let value = 0; value < channels.length; value++) channels[value] = value * brightness;
-        // Preserve each stage's 8-bit rounding/clamping while visiting image pixels only once.
-        if (contrast !== 1) {
-          for (let value = 0; value < channels.length; value++) channels[value] = 128 + (channels[value]! - 128) * contrast;
-        }
-        for (let offset = 0; offset < data.length; offset += 4) {
-          const red = channels[data[offset]!]!;
-          const green = channels[data[offset + 1]!]!;
-          const blue = channels[data[offset + 2]!]!;
-          if (saturation === 1) {
-            data[offset] = red;
-            data[offset + 1] = green;
-            data[offset + 2] = blue;
-          } else {
-            const gray = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-            data[offset] = gray + (red - gray) * saturation;
-            data[offset + 1] = gray + (green - gray) * saturation;
-            data[offset + 2] = gray + (blue - gray) * saturation;
-          }
-        }
+        applyAdjustments(pixels.data, brightness, contrast, saturation);
         context.putImageData(pixels, 0, 0);
       }
     } catch (error) {

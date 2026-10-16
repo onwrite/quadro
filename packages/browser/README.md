@@ -37,31 +37,45 @@ Native context allocation, decoding, or PNG encoding failures propagate to the c
 ## Pixel adjustments
 
 Brightness, contrast, and saturation apply to original source RGB before crop/geometry sampling.
-Brightness multiplies encoded sRGB channels and rounds/clamps to 8 bits. Contrast then
-maps each resulting channel to `128 + (channel - 128) * contrast`, with the same
-rounding/clamping. Contrast 0 yields mid-gray, 1 is unchanged, and 2 doubles the distance
-from mid-gray. Saturation follows contrast, mixing channels around weighted gray:
+Brightness decodes sRGB to linear RGB and uses a bounded tone curve. For brightness
+`v` in 0–2, its strength is `k = 0.75 * (v - 1)`. Darkening uses linear luminance
+`Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` as its anchor; brightening uses the largest
+linear RGB channel to allow for the pixel's available headroom. Each linear channel
+is multiplied by the same gain `1 + k * (1 - anchor)`, then encoded back to sRGB.
+This preserves linear RGB proportions, avoids brightness clipping, and keeps gray
+ramps monotonic. Black and white remain anchored. The strength limit leaves detail
+at either end of the slider; brightness 0 is the darkest curve, not zero light.
+
+Contrast then maps each encoded channel to `128 + (channel - 128) * contrast`.
+Contrast 0 yields mid-gray, 1 is unchanged, and 2 doubles the distance from mid-gray.
+Saturation follows contrast, mixing channels around weighted gray:
 `gray = 0.2126 * red + 0.7152 * green + 0.0722 * blue`, then
-`channel = gray + (channel - gray) * saturation`, rounded/clamped to 8 bits.
-It uses encoded sRGB without linearization. Saturation 0 yields grayscale, 1 preserves
-the prior stages, and 2 increases color distance from gray. All factors accept finite
-values from 0 to 2. Alpha is retained.
+`channel = gray + (channel - gray) * saturation`. These two formulas still operate
+on encoded sRGB. All intermediate values remain floating point; RGB is rounded and
+clamped to 8 bits only after all three stages. Saturation 0 yields grayscale, 1
+preserves the prior stages, and 2 increases color distance from gray. All adjustments
+accept finite values from 0 to 2, with 1 neutral. Alpha is retained.
 When all factors are neutral, the existing draw path is used. Non-neutral adjustments
 use an isolated source-region canvas and native `ImageData`; Canvas filter support is
 not required. The original bitmap is unchanged and annotations draw after adjustment,
 retaining their own colors and opacity.
 
-Brightness and contrast are composed into one 256-entry channel table, preserving
-rounding/clamping at each stage. Saturation mixes the table's RGB results in the same
-pixel loop, with no mixing work when saturation is neutral. All three stages traverse
-image pixels once. No extra full-image adjustment buffer
-is needed. The direct renderer processes new adjustment values synchronously; large
+A shared 256-entry decoding table and interpolated 4097-entry encoding table avoid
+per-pixel powers. The encoding approximation differs from the exact sRGB curve by
+less than 0.005 of an 8-bit channel value. Neutral brightness bypasses color conversion.
+All three stages traverse image pixels once, with no extra full-image adjustment buffer.
+The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller
 uses background processing as described below.
 
 One derived buffer is cached by integer source region and all three adjustment factors.
 Viewport, rotation, flip, and resize changes reuse it; changing any factor processes the original again,
 avoiding cumulative rounding. Preview and export share this source and drawing path.
+
+The document shape and neutral values are unchanged. Earlier development snapshots
+with non-neutral brightness now render with the tone curve; there is no legacy
+multiplier mode. Combined adjustments can also differ because intermediate clipping
+and rounding have been removed. Contrast and saturation formulas themselves are unchanged.
 
 ## Annotation drawing
 

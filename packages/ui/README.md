@@ -90,7 +90,9 @@ gesture. A canceled gesture stays canceled until its pointer or held key is rele
 Reset for the selected adjustment lives under More and is itself undoable.
 
 The visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
-factors remain 0 to 2. Accessible slider text states the corresponding percentage.
+settings remain 0 to 2. Brightness controls a bounded tone curve, so -100 retains
+image detail rather than multiplying pixels by zero. Its accessible text uses the
+signed adjustment value; contrast and saturation still state their factor percentage.
 Transactions stay inside the UI layer; core and browser public APIs are unchanged.
 
 Crop keeps the surrounding image visible while its frame is being edited, allowing

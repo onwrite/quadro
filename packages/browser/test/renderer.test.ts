@@ -80,14 +80,15 @@ describe('Canvas renderer pixels', () => {
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     const sourcePixels = pixels(original);
     for (const [brightness, contrast, saturation, expected] of [
-      [0.5, 1, 1, [30, 60, 90, 255]], [2, 1, 1, [120, 240, 255, 255]],
-      [0, 1, 1, [0, 0, 0, 255]], [0.5, 1, 1, [30, 60, 90, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 1, 1, [49, 101, 152, 255]], [2, 1, 1, [71, 141, 210, 255]],
+      [0, 1, 1, [36, 76, 116, 255]], [0.5, 1, 1, [49, 101, 152, 255]], [1, 1, 1, colors[0]!],
       [1, 0, 1, [128, 128, 128, 255]], [1, 0.5, 1, [94, 124, 154, 255]],
       [1, 2, 1, [0, 112, 232, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 1, [0, 0, 52, 255]],
+      [0.5, 2, 1, [0, 74, 177, 255]],
       [1, 1, 0, [112, 112, 112, 255]], [1, 1, 0.5, [86, 116, 146, 255]],
       [1, 1, 2, [8, 128, 248, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 0, [4, 4, 4, 255]],
+      [0.5, 2, 0, [59, 59, 59, 255]],
+      [1, 2, 0.5, [44, 104, 164, 255]], // Saturation can recover out-of-range contrast channels before final clipping.
     ] as const) {
       const edited = updateImageAdjustments(state, { brightness, contrast, saturation });
       const saved = JSON.stringify(edited);
@@ -103,18 +104,18 @@ describe('Canvas renderer pixels', () => {
       expect(JSON.stringify(edited)).toBe(saved);
     }
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5 }));
-    expect(pixels(target)[1]).toEqual([192, 164, 104, 255]); // Brightness clips before contrast reduces it.
+    expect(pixels(target)[1]).toEqual([177, 121, 87, 255]);
     renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
-    expect(pixels(target)[5]).toEqual([128, 176, 255, 255]); // Brightness rounds before contrast scales it.
+    expect(pixels(target)[5]).toEqual([59, 94, 246, 255]); // Contrast receives fractional brightness results.
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5, saturation: 2 }));
-    expect(pixels(target)[1]).toEqual([218, 162, 42, 255]); // Saturation uses rounded/clamped earlier stages.
+    expect(pixels(target)[1]).toEqual([224, 111, 44, 255]);
     const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
     Reflect.deleteProperty(legacy.adjustments, 'saturation');
     renderer.render(target, legacy);
-    expect(pixels(target)[0]).toEqual([30, 60, 90, 255]);
+    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
     Reflect.deleteProperty(legacy.adjustments, 'contrast');
     renderer.render(target, legacy);
-    expect(pixels(target)[0]).toEqual([30, 60, 90, 255]);
+    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
     const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0, saturation: 0 }), {
       type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
       opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
@@ -125,6 +126,55 @@ describe('Canvas renderer pixels', () => {
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     expect(pixels(original)).toEqual(sourcePixels);
     expect(state.adjustments.brightness).toBe(1);
+  });
+
+  it('keeps brightness ramps ordered, neutral, and detailed at both extremes and restores exact neutral pixels', async () => {
+    const ramp = Array.from({ length: 256 }, (_, value) => [value, value, value, 255]);
+    const { renderer, state } = await fixture(256, 1, ramp);
+    const target = canvas(256, 1);
+    for (const brightness of [0, 0.3, 1, 1.7, 2, 1]) {
+      renderer.render(target, updateImageAdjustments(state, { brightness }));
+      const output = pixels(target);
+      expect(output[0]).toEqual([0, 0, 0, 255]);
+      expect(output[255]).toEqual([255, 255, 255, 255]);
+      const values = output.map(pixel => pixel[0]!);
+      expect(new Set(values).size).toBeGreaterThan(200);
+      for (let value = 1; value < output.length; value++) {
+        const [r, g, b, a] = output[value]!;
+        expect([g, b, a]).toEqual([r, r, 255]);
+        expect(r).toBeGreaterThanOrEqual(values[value - 1]!);
+        if (brightness < 1) expect(r).toBeLessThanOrEqual(value);
+        if (brightness > 1) expect(r).toBeGreaterThanOrEqual(value);
+      }
+      if (brightness === 1) expect(output).toEqual(ramp);
+    }
+  });
+
+  it('preserves linear RGB proportions and distinct saturated tones through brightness changes', async () => {
+    const colors = [[220, 40, 20, 255], [230, 42, 21, 255], [240, 44, 22, 255]];
+    const { renderer, state } = await fixture(3, 1, colors);
+    const target = canvas(3, 1);
+    const proportions = (pixel: number[]) => {
+      const rgb = pixel.slice(0, 3).map(channel => {
+        const v = channel / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      const sum = rgb.reduce((a, b) => a + b);
+      return rgb.map(channel => channel / sum);
+    };
+    for (const brightness of [0, 0.3, 1.5, 2]) {
+      renderer.render(target, updateImageAdjustments(state, { brightness }));
+      const output = pixels(target);
+      for (let index = 0; index < output.length; index++) {
+        const actual = output[index]!;
+        expect(actual[0]).toBeLessThan(255);
+        if (index > 0) expect(actual[0]).toBeGreaterThan(output[index - 1]![0]!);
+        const expected = proportions(colors[index]!);
+        for (const [channel, value] of proportions(actual).entries()) {
+          expect(Math.abs(value - expected[channel]!)).toBeLessThan(0.005);
+        }
+      }
+    }
   });
 
   it('uses weighted RGB grayscale and preserves neutral gray at higher saturation', async () => {
@@ -143,7 +193,7 @@ describe('Canvas renderer pixels', () => {
       crop: { x: 1, y: 0, width: 2, height: 2 }, flipX: true, rotation: Math.PI / 2,
       outputSize: { width: 4, height: 4 },
     }), { brightness: 0.5 });
-    const expected = [[0, 128, 128, 255], [0, 0, 128, 255], [128, 0, 128, 255], [0, 128, 0, 255]];
+    const expected = [[0, 246, 246, 255], [0, 0, 211, 255], [222, 0, 222, 255], [0, 243, 0, 255]];
     const target = canvas(4, 4);
     renderer.render(target, edited, { imageSmoothingEnabled: false });
     const row = (a: number[], b: number[]) => [a, a, b, b];

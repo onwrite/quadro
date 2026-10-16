@@ -175,7 +175,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const relative = Number(control.slider.value) - 100;
       control.value.textContent = `${relative > 0 ? '+' : ''}${relative}`;
       control.slider.disabled = state === undefined || busy;
-      control.slider.setAttribute('aria-valuetext', `${control.slider.value}% ${control.key}`);
+      control.slider.setAttribute('aria-valuetext', control.key === 'brightness'
+        ? `${relative > 0 ? '+' : ''}${relative} brightness` : `${control.slider.value}% ${control.key}`);
     }
     resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
     resetAdjustment.disabled = state === undefined || busy;

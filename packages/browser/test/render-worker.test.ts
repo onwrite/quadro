@@ -132,7 +132,7 @@ describe('background image rendering', () => {
     const latest = gate.sent.filter(request => request.type === 'preview').at(-1);
     expect(latest?.type === 'preview' && latest.document.adjustments[key]).toBe(0.8);
     gate.release();
-    const expected = { brightness: 64, contrast: 90, saturation: 87 }[key];
+    const expected = { brightness: 75, contrast: 90, saturation: 87 }[key];
     await expect.poll(() => pixels(canvas)[0]).toBe(expected);
 
     editor.beginTransaction(); editor.updateAdjustments({ [key]: 0.3 });
@@ -175,7 +175,7 @@ describe('background image rendering', () => {
     expect(gate.terminations).toBe(0);
     const png = await decode(await exporting);
     expect(pixels(png).slice(0, 4)).toEqual({
-      brightness: [40, 60, 80, 255], contrast: [104, 124, 144, 255], saturation: [97, 117, 137, 255],
+      brightness: [67, 101, 135, 255], contrast: [104, 124, 144, 255], saturation: [97, 117, 137, 255],
     }[key]);
     expect(gate.terminations).toBe(1);
     expect(image.width).toBe(4);
@@ -212,7 +212,7 @@ describe('background image rendering', () => {
     await expect.poll(() => replaced.width).toBe(0);
     await expect.poll(() => gate.frames.length).toBe(1);
     gate.release();
-    await expect.poll(() => pixels(replacement).slice(0, 8)).toEqual([0, 0, 0, 0, 56, 84, 112, 255]);
+    await expect.poll(() => pixels(replacement).slice(0, 8)).toEqual([0, 0, 0, 0, 72, 109, 146, 255]);
     expect(pixels(canvas).every(channel => channel === 0)).toBe(true);
   });
 
@@ -224,7 +224,7 @@ describe('background image rendering', () => {
       cleanup.push(() => editor.dispose());
       editor.updateAdjustments({ brightness: 0.5 });
       const png = await decode(await editor.exportPng());
-      expect(pixels(png).slice(0, 4)).toEqual([40, 60, 80, 255]);
+      expect(pixels(png).slice(0, 4)).toEqual([67, 101, 135, 255]);
     }
   });
 
@@ -240,7 +240,7 @@ describe('background image rendering', () => {
     editor.updateAdjustments({ brightness: 0.5 });
     const exporting = editor.exportPng();
     editor.dispose();
-    expect(pixels(await decode(await exporting)).slice(0, 4)).toEqual([40, 60, 80, 255]);
+    expect(pixels(await decode(await exporting)).slice(0, 4)).toEqual([67, 101, 135, 255]);
     expect(image.width).toBe(4);
     expect(errors).toEqual([]);
   });

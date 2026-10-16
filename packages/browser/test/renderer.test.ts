@@ -70,6 +70,20 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
   }
 }
 
+// Exact reference conversion for perceptual invariants, independent of encoding tables.
+function oklab(pixel: readonly number[]): number[] {
+  const [r, g, b] = pixel.slice(0, 3).map(channel => {
+    const v = channel / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+}
+
 describe('Canvas renderer pixels', () => {
   it.each([false, true])('adjusts source RGB without changing alpha, annotations, or the original (HTML-only buffers: %s)', async htmlOnly => {
     const colors = [[60, 120, 180, 255], [200, 100, 40, 255], [100, 150, 200, 128], [0, 0, 0, 0], [240, 240, 240, 255], [85, 101, 171, 255]];
@@ -82,13 +96,13 @@ describe('Canvas renderer pixels', () => {
     for (const [brightness, contrast, saturation, expected] of [
       [0.5, 1, 1, [49, 101, 152, 255]], [2, 1, 1, [71, 141, 210, 255]],
       [0, 1, 1, [36, 76, 116, 255]], [0.5, 1, 1, [49, 101, 152, 255]], [1, 1, 1, colors[0]!],
-      [1, 0, 1, [128, 128, 128, 255]], [1, 0.5, 1, [94, 124, 154, 255]],
-      [1, 2, 1, [0, 112, 232, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 1, [0, 74, 177, 255]],
-      [1, 1, 0, [112, 112, 112, 255]], [1, 1, 0.5, [86, 116, 146, 255]],
-      [1, 1, 2, [8, 128, 248, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 0, [59, 59, 59, 255]],
-      [1, 2, 0.5, [44, 104, 164, 255]], // Saturation can recover out-of-range contrast channels before final clipping.
+      [1, 0, 1, [61, 122, 183, 255]], [1, 0.5, 1, [61, 121, 181, 255]],
+      [1, 2, 1, [58, 116, 175, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 1, [44, 92, 139, 255]],
+      [1, 1, 0, [116, 116, 116, 255]], [1, 1, 0.5, [92, 119, 149, 255]],
+      [1, 1, 2, [32, 119, 197, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 0, [89, 89, 89, 255]],
+      [1, 2, 0.5, [89, 116, 145, 255]],
     ] as const) {
       const edited = updateImageAdjustments(state, { brightness, contrast, saturation });
       const saved = JSON.stringify(edited);
@@ -104,11 +118,11 @@ describe('Canvas renderer pixels', () => {
       expect(JSON.stringify(edited)).toBe(saved);
     }
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5 }));
-    expect(pixels(target)[1]).toEqual([177, 121, 87, 255]);
+    expect(pixels(target)[1]).toEqual([222, 112, 46, 255]);
     renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
-    expect(pixels(target)[5]).toEqual([59, 94, 246, 255]); // Contrast receives fractional brightness results.
+    expect(pixels(target)[5]).toEqual([90, 107, 181, 255]); // Contrast receives fractional brightness results.
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5, saturation: 2 }));
-    expect(pixels(target)[1]).toEqual([224, 111, 44, 255]);
+    expect(pixels(target)[1]).toEqual([230, 106, 15, 255]);
     const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
     Reflect.deleteProperty(legacy.adjustments, 'saturation');
     renderer.render(target, legacy);
@@ -177,14 +191,163 @@ describe('Canvas renderer pixels', () => {
     }
   });
 
-  it('uses weighted RGB grayscale and preserves neutral gray at higher saturation', async () => {
-    const gray = [128, 128, 128, 255];
-    const { renderer, state } = await fixture(4, 1, [red, green, blue, gray]);
+  it('keeps contrast ramps ordered and detailed while anchoring black, middle gray, and white', async () => {
+    const ramp = Array.from({ length: 256 }, (_, value) => [value, value, value, 255]);
+    const { renderer, state } = await fixture(256, 1, ramp);
+    const target = canvas(256, 1);
+    for (const contrast of [0, 0.5, 1, 1.5, 2]) {
+      renderer.render(target, updateImageAdjustments(state, { contrast }));
+      const output = pixels(target);
+      expect(output[0]).toEqual(ramp[0]);
+      expect(output[128]).toEqual(ramp[128]);
+      expect(output[255]).toEqual(ramp[255]);
+      expect(new Set(output.map(pixel => pixel[0])).size).toBeGreaterThan(200);
+      for (let value = 1; value < output.length; value++) {
+        const [r, g, b, a] = output[value]!;
+        expect([g, b, a]).toEqual([r, r, 255]);
+        expect(r).toBeGreaterThanOrEqual(output[value - 1]![0]!);
+        if (contrast > 1 && value < 128 || contrast < 1 && value > 128) expect(r).toBeLessThanOrEqual(value);
+        if (contrast < 1 && value < 128 || contrast > 1 && value > 128) expect(r).toBeGreaterThanOrEqual(value);
+      }
+      if (contrast === 1) expect(output).toEqual(ramp);
+    }
+  });
+
+  it('preserves perceptual hue through contrast and lightness through saturation, including out-of-gamut colors', async () => {
+    const colors = [[200, 100, 40, 255], [60, 120, 180, 255], [80, 170, 90, 255],
+      [190, 80, 150, 255], [230, 200, 80, 255], [90, 80, 180, 255]];
+    const { renderer, state } = await fixture(6, 1, colors);
+    const target = canvas(6, 1);
+    const chroma = (lab: number[]) => Math.hypot(lab[1]!, lab[2]!);
+    for (const [contrast, saturation] of [[0, 1], [2, 1], [1, 0], [1, 0.5], [1, 2], [2, 2]] as const) {
+      renderer.render(target, updateImageAdjustments(state, { contrast, saturation }));
+      const output = pixels(target);
+      for (let index = 0; index < colors.length; index++) {
+        const original = oklab(colors[index]!);
+        const actual = oklab(output[index]!);
+        if (contrast === 1) expect(Math.abs(actual[0]! - original[0]!)).toBeLessThan(0.003);
+        if (saturation === 0) {
+          expect(output[index]![0]).toBe(output[index]![1]);
+          expect(output[index]![1]).toBe(output[index]![2]);
+        } else {
+          // Compare hue directions without an angle wrap at red.
+          const dot = (original[1]! * actual[1]! + original[2]! * actual[2]!) / (chroma(original) * chroma(actual));
+          expect(dot).toBeGreaterThan(Math.cos(0.03));
+          expect(chroma(actual)).toBeLessThanOrEqual(chroma(original) * saturation * actual[0]! / original[0]! + 0.003);
+          if (contrast === 1 && saturation < 1) expect(Math.abs(chroma(actual) - chroma(original) * saturation)).toBeLessThan(0.003);
+          if (contrast === 1 && saturation > 1) expect(chroma(actual)).toBeGreaterThanOrEqual(chroma(original) - 0.003);
+        }
+      }
+    }
+  });
+
+  it('keeps saturation boosts progressive near the gamut boundary instead of hitting an early plateau', async () => {
+    const colors = [[230, 42, 21, 255], [60, 120, 180, 255], [190, 80, 150, 255]];
+    const { renderer, state } = await fixture(3, 1, colors);
+    const target = canvas(3, 1);
+    const previous = colors.map(oklab).map(lab => Math.hypot(lab[1]!, lab[2]!));
+    const steps: number[][][] = [];
+    for (const saturation of [1.1, 1.25, 1.5, 1.75, 2]) {
+      renderer.render(target, updateImageAdjustments(state, { saturation }));
+      const result = pixels(target);
+      steps.push(result);
+      for (let index = 0; index < colors.length; index++) {
+        const lab = oklab(result[index]!);
+        const chroma = Math.hypot(lab[1]!, lab[2]!);
+        expect(chroma).toBeGreaterThan(previous[index]!);
+        previous[index] = chroma;
+        expect(Math.abs(lab[0]! - oklab(colors[index]!)[0]!)).toBeLessThan(0.003);
+      }
+    }
+    for (let index = 0; index < colors.length; index++) {
+      expect(new Set(steps.map(step => JSON.stringify(step[index]))).size).toBe(steps.length);
+    }
+  });
+
+  it('preserves lightness and hue across the sRGB cube when boosting saturated and near-boundary colors', async () => {
+    const levels = [0, 1, 16, 64, 128, 192, 254, 255];
+    const colors = levels.flatMap(r => levels.flatMap(g => levels.map(b => [r, g, b, 255])));
+    const { renderer, state } = await fixture(colors.length, 1, colors);
+    const target = canvas(colors.length, 1);
+    for (const saturation of [1.25, 2]) {
+      renderer.render(target, updateImageAdjustments(state, { saturation }));
+      const output = pixels(target);
+      for (let index = 0; index < colors.length; index++) {
+        const before = oklab(colors[index]!);
+        const after = oklab(output[index]!);
+        const chroma = Math.hypot(before[1]!, before[2]!);
+        const actualChroma = Math.hypot(after[1]!, after[2]!);
+        // Tolerances include the single final 8-bit quantization, especially near black.
+        expect(Math.abs(after[0]! - before[0]!)).toBeLessThan(0.004);
+        expect(actualChroma).toBeGreaterThanOrEqual(chroma - 0.004);
+        expect(actualChroma).toBeLessThanOrEqual(chroma * saturation + 0.004);
+        if (chroma > 0.05) {
+          const dot = (before[1]! * after[1]! + before[2]! * after[2]!) / (chroma * actualChroma);
+          expect(dot).toBeGreaterThan(Math.cos(0.05));
+        }
+      }
+    }
+  });
+
+  it('changes contrast without changing linear RGB proportions, including saturated highlights', async () => {
+    const colors = [[240, 44, 22, 255], [10, 100, 200, 255], [230, 220, 40, 255], [40, 120, 60, 255]];
+    const { renderer, state } = await fixture(4, 1, colors);
     const target = canvas(4, 1);
+    const proportions = (pixel: number[]) => {
+      const values = pixel.slice(0, 3).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const sum = values.reduce((a, b) => a + b);
+      return values.map(value => value / sum);
+    };
+    for (const contrast of [0, 0.5, 1.5, 2]) {
+      renderer.render(target, updateImageAdjustments(state, { contrast }));
+      const output = pixels(target);
+      for (let index = 0; index < colors.length; index++) {
+        const original = proportions(colors[index]!);
+        for (const [channel, value] of proportions(output[index]!).entries()) {
+          expect(Math.abs(value - original[channel]!)).toBeLessThan(0.004);
+        }
+      }
+    }
+  });
+
+  it('uses perceptual grayscale and preserves neutral gray and saturated primaries at higher saturation', async () => {
+    const gray = [128, 128, 128, 255];
+    const colors = [red, green, blue, gray, [1, 2, 3, 255], [4, 2, 1, 255], [0, 1, 0, 255], [254, 255, 254, 255]];
+    const { renderer, state } = await fixture(8, 1, colors);
+    const target = canvas(8, 1);
     renderer.render(target, updateImageAdjustments(state, { saturation: 0 }));
-    expect(pixels(target)).toEqual([[54, 54, 54, 255], [182, 182, 182, 255], [18, 18, 18, 255], gray]);
+    const output = pixels(target);
+    expect(output.slice(0, 4)).toEqual([[136, 136, 136, 255], [211, 211, 211, 255], [86, 86, 86, 255], gray]);
+    for (let index = 4; index < colors.length; index++) {
+      const value = oklab(colors[index]!)[0]! ** 3;
+      const encoded = 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
+      const [r, g, b, a] = output[index]!;
+      expect(Math.abs(r! - encoded)).toBeLessThanOrEqual(0.51);
+      expect([g, b, a]).toEqual([r, r, 255]);
+    }
     renderer.render(target, updateImageAdjustments(state, { saturation: 2 }));
-    expect(pixels(target)).toEqual([red, green, blue, gray]);
+    expect(pixels(target).slice(0, 4)).toEqual([red, green, blue, gray]);
+  });
+
+  it('reduces deep blue smoothly through the small sRGB gamut concavity', async () => {
+    const { renderer, state } = await fixture(1, 1, [blue]);
+    const target = canvas(1, 1);
+    let previous = Math.hypot(oklab(blue)[1]!, oklab(blue)[2]!);
+    for (const [saturation, expected] of [
+      [0.99, [0, 8, 253, 255]], [0.9, [0, 40, 237, 255]],
+      [0.5, [39, 78, 171, 255]], [0, [86, 86, 86, 255]],
+    ] as const) {
+      renderer.render(target, updateImageAdjustments(state, { saturation }));
+      const result = pixels(target)[0]!;
+      // A neutral linear-RGB blend fits the concavity without clipping a
+      // negative red channel or jumping to the other side of the Oklab boundary.
+      expect(result).toEqual(expected);
+      const lab = oklab(result);
+      expect(Math.abs(lab[0]! - oklab(blue)[0]!)).toBeLessThan(0.003);
+      const chroma = Math.hypot(lab[1]!, lab[2]!);
+      expect(chroma).toBeLessThan(previous);
+      previous = chroma;
+    }
   });
 
   it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {

@@ -41,20 +41,41 @@ Brightness decodes sRGB to linear RGB and uses a bounded tone curve. For brightn
 `v` in 0–2, its strength is `k = 0.75 * (v - 1)`. Darkening uses linear luminance
 `Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` as its anchor; brightening uses the largest
 linear RGB channel to allow for the pixel's available headroom. Each linear channel
-is multiplied by the same gain `1 + k * (1 - anchor)`, then encoded back to sRGB.
+is multiplied by the same gain `1 + k * (1 - anchor)`.
 This preserves linear RGB proportions, avoids brightness clipping, and keeps gray
 ramps monotonic. Black and white remain anchored. The strength limit leaves detail
 at either end of the slider; brightness 0 is the darkest curve, not zero light.
 
-Contrast then maps each encoded channel to `128 + (channel - 128) * contrast`.
-Contrast 0 yields mid-gray, 1 is unchanged, and 2 doubles the distance from mid-gray.
-Saturation follows contrast, mixing channels around weighted gray:
-`gray = 0.2126 * red + 0.7152 * green + 0.0722 * blue`, then
-`channel = gray + (channel - gray) * saturation`. These two formulas still operate
-on encoded sRGB. All intermediate values remain floating point; RGB is rounded and
-clamped to 8 bits only after all three stages. Saturation 0 yields grayscale, 1
-preserves the prior stages, and 2 increases color distance from gray. All adjustments
-accept finite values from 0 to 2, with 1 neutral. Alpha is retained.
+Contrast acts on cube-root linear luminance `L = cbrt(Y)`, with the pivot `P`
+at sRGB gray 128 (approximately 0.59987). Its tonal ratio is
+`q = 1 + 1.25 * (contrast - 1) * (1 - L) * (L - P)`. All linear RGB channels
+receive the same gain `G = q³`, preserving their proportions. When `G > 1`,
+`G / (1 + (G - 1) * max(r, g, b))` rolls the gain into available highlight
+headroom without clipping channels. Gray ramps remain monotonic and black,
+middle gray, and white stay anchored. Contrast 0 softens tones while retaining
+detail; 1 is unchanged and 2 is strongest.
+
+Saturation uses [Oklab](https://bottosson.github.io/posts/oklab/) to separate
+perceived lightness from color. Below 1 it scales chroma directly: 0 produces
+perceptual grayscale. The small gamut concavity near deep blue can make even
+reduced chroma fall outside sRGB. In that case a minimal linear-RGB blend toward
+the same-lightness neutral fits the color, accepting a slight perceptual shift
+instead of clipping a channel or making a large chroma jump. Above 1, the boost
+is compressed smoothly into the pixel's remaining sRGB headroom while retaining lightness and hue. A setting of 2 can
+approach twice the chroma in muted colors, with progressively smaller boosts in
+already vivid colors. Fully saturated boundary colors remain unchanged.
+
+The inverse Oklab conversion is cubic along a fixed lightness/hue. We bound each
+RGB channel's rise and fall using its polynomial coefficients, then divide the
+requested chroma increase by `1 + pressure`, where pressure is the largest ratio
+of these bounds to the available channel headroom. This conservative bound keeps
+colors in range without an iterative gamut search or an early hard plateau.
+Only matrix round-off (0.0000001 in linear RGB) is tolerated. Gray skips color
+conversion to avoid tint from round-off. This is not the CSS gamut-mapping algorithm.
+
+All intermediate values remain floating point. Conversion back to sRGB and 8-bit
+rounding happen once after all three stages. All settings accept finite values
+from 0 to 2, with 1 neutral. Alpha is retained.
 When all factors are neutral, the existing draw path is used. Non-neutral adjustments
 use an isolated source-region canvas and native `ImageData`; Canvas filter support is
 not required. The original bitmap is unchanged and annotations draw after adjustment,
@@ -62,20 +83,23 @@ retaining their own colors and opacity.
 
 A shared 256-entry decoding table and interpolated 4097-entry encoding table avoid
 per-pixel powers. The encoding approximation differs from the exact sRGB curve by
-less than 0.005 of an 8-bit channel value. Neutral brightness bypasses color conversion.
+less than 0.005 of an 8-bit channel value. Brightness-only and contrast-only edits
+bypass Oklab conversion.
 All three stages traverse image pixels once, with no extra full-image adjustment buffer.
+Perceptual saturation and headroom compression cost more than simple RGB arithmetic.
 The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller
 uses background processing as described below.
 
 One derived buffer is cached by integer source region and all three adjustment factors.
 Viewport, rotation, flip, and resize changes reuse it; changing any factor processes the original again,
-avoiding cumulative rounding. Preview and export share this source and drawing path.
+avoiding cumulative rounding. Settled previews and export share this source and drawing
+path. Adjustment gestures use the temporary preview sampling described below.
 
 The document shape and neutral values are unchanged. Earlier development snapshots
-with non-neutral brightness now render with the tone curve; there is no legacy
-multiplier mode. Combined adjustments can also differ because intermediate clipping
-and rounding have been removed. Contrast and saturation formulas themselves are unchanged.
+with non-neutral adjustments render differently under these curves, perceptual
+grayscale, and gamut reduction; there is no legacy RGB mode. Intermediate clipping
+and rounding between stages have also been removed.
 
 ## Annotation drawing
 
@@ -214,11 +238,26 @@ with all three adjustments neutral retain the synchronous draw path. No browser
 resource enters the document or history, and no dependency or public API is needed.
 
 Only one adjusted preview is in flight. Further edits replace the pending request;
-after completion the controller submits the latest document and viewport. Results
-from an older edit, cancellation, detached/replaced preview, or changed canvas size
-are discarded. Received preview bitmaps are closed after presentation or discard.
-Returning all adjustments to neutral can redraw immediately while an older worker job finishes.
+after completion the controller submits the newest waiting document without adding
+another animation-frame delay. During an adjustment transaction, completed frames
+from the same gesture may be presented while a newer value is processing. This
+prevents continuous input from discarding every frame. Cancellation, geometry or
+scene edits, another gesture, viewport replacement, and changed canvas dimensions
+invalidate that progress. Outside adjustment gestures, older edits remain discarded.
+Received preview bitmaps are closed after presentation or discard. Returning all
+adjustments to neutral can redraw immediately while an older worker job finishes.
 Call `setPreview` after resizing the canvas to request a frame at its new dimensions.
+
+Adjustment transactions use a cached, unadjusted source proxy at the display scale,
+limited to roughly 262,144 pixels plus padding. Each value processes a fresh copy
+of those proxy pixels; repeated input avoids source readback and large allocations.
+Geometry and annotations retain their original coordinate spaces and clipping.
+The proxy is an approximation: downsampling before a nonlinear color adjustment can
+change intermediate pixels. After commit the controller presents the final slider
+value promptly, then refines from the original at source quality. Cancellation
+restores the starting document at source quality. PNG exports and direct renderer
+calls always use the original, independently of any pending proxy or refinement.
+The synchronous fallback follows the same temporary-preview/refinement policy.
 
 Disposal terminates background processing after any already-started PNG exports settle.
 Those exports retain the document captured at invocation, including when cancellation
@@ -476,7 +515,7 @@ pnpm test:browser:install
 pnpm check
 ```
 
-The browser suite checks native pixel values for brightness/contrast/saturation, weighted grayscale,
+The browser suite checks native pixel values for brightness/contrast/saturation, perceptual grayscale,
 stage ordering and rounding,
 cropping, mirrors, rotation, resize,
 fractional coverage, crop-edge filtering, context isolation, undo/redo, and decoded
@@ -486,9 +525,12 @@ This checks those desktop test builds; it does not establish support for every b
 version or mobile device. Controller tests use
 native canvas pixels with controlled animation timing to check notification/history
 consistency, coalesced previews, export snapshots, failure recovery, and disposal.
-Real-worker tests compare preview/decoded PNG pixels with direct rendering and hold
-frame delivery to check latest-request coalescing, cancellation, target replacement,
-bitmap cleanup, exports surviving disposal, and synchronous fallback.
+Real-worker tests compare settled preview/decoded PNG pixels with direct rendering
+and hold frame delivery to check gesture progress, final-value feedback/refinement,
+latest-request coalescing, cancellation, target replacement,
+bitmap cleanup, exports surviving disposal, and synchronous fallback. Interactive
+renderer tests cover proxy placement, fractional/rotated crops, alpha, annotation
+coordinates, unadjusted source reuse, and exact source-quality PNG export.
 Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.
 Interaction tests cover runtime selection, transformed moves, copied inputs,

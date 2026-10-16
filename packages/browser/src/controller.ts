@@ -5,7 +5,7 @@ import {
 import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
 import { hitTestAnnotation } from './hit-test.js';
 import type { AnnotationHitTestOptions } from './hit-test.js';
-import { createCanvasRenderer, presentFrame } from './renderer.js';
+import { createCanvasRenderer, createInteractiveRenderer, presentFrame } from './renderer.js';
 import type { CanvasRenderOptions, CanvasTarget } from './renderer.js';
 import { createRenderWorker, WorkerUnavailableError } from './render-worker.js';
 
@@ -102,6 +102,10 @@ export function createEditorController(
   let previewRevision = 0;
   let previewDirty = false;
   let processingPreview = false;
+  let interactiveAdjustments = false;
+  let finalInteractiveDocument: ImageDocument | null = null;
+  let adjustmentEpoch = 0;
+  let interactiveRenderer: ReturnType<typeof createInteractiveRenderer> | null = null;
   let background: ReturnType<typeof createRenderWorker> | null = null;
   let workerDisabled = false;
   let exports = 0;
@@ -156,42 +160,82 @@ export function createEditorController(
     background?.dispose();
   }
 
+  function renderLocally(target: CanvasTarget, document: ImageDocument, options: CanvasRenderOptions, interactive: boolean): void {
+    const engine = interactive
+      ? interactiveRenderer ??= createInteractiveRenderer(document.source.id, image) : renderer;
+    engine.render(target, document, options);
+  }
+
+  function refineAfter(document: ImageDocument): void {
+    if (finalInteractiveDocument !== document) return;
+    finalInteractiveDocument = null;
+    previewDirty = true;
+  }
+
+  function drawPreview(): void {
+    if (disposed || preview === null) return;
+    const document = state.document;
+    const destination = preview;
+    const { target, options } = destination;
+    const worker = workerFor(document);
+    if (worker && processingPreview) return;
+    previewDirty = false;
+    const interactive = interactiveAdjustments || finalInteractiveDocument === document;
+    if (!worker) {
+      try {
+        renderLocally(target, document, options, interactive);
+        if (interactive) refineAfter(document);
+        if (previewDirty) schedulePreview();
+      }
+      catch (error) { report(error); }
+      return;
+    }
+    const revision = previewRevision;
+    const epoch = adjustmentEpoch;
+    const { width, height } = target;
+    const current = (): boolean => !disposed && preview === destination &&
+      target.width === width && target.height === height && (
+        previewRevision === revision || interactive && (
+          document === state.document || interactiveAdjustments && adjustmentEpoch === epoch
+        )
+      );
+    processingPreview = true;
+    void worker.preview(document, width, height, options, interactive).then(image => {
+      // Completed frames from this gesture provide progress even when another
+      // slider value is waiting. Cancel, geometry/history edits, and viewport
+      // changes invalidate the gesture; its old frames must never reappear.
+      try {
+        if (current()) {
+          presentFrame(target, image);
+          if (interactive) refineAfter(document);
+        }
+      }
+      finally { image.close(); }
+    }).catch(error => {
+      if (error instanceof WorkerUnavailableError) {
+        disableWorker();
+        if (current()) {
+          try {
+            renderLocally(target, document, options, interactive);
+            if (interactive) refineAfter(document);
+          }
+          catch (failure) { report(failure); }
+        }
+      } else if (current()) report(error);
+    }).finally(() => {
+      processingPreview = false;
+      // Start the newest waiting job immediately instead of adding another
+      // animation-frame delay after every worker response.
+      if (previewDirty && frame === null) drawPreview();
+    });
+  }
+
   function schedulePreview(): void {
     if (preview === null || frame !== null || disposed) return;
     try {
       frame = globalThis.requestAnimationFrame(() => {
         frame = null;
-        if (disposed || preview === null) return;
-        const document = state.document;
-        const { target, options } = preview;
-        const worker = workerFor(document);
-        if (worker && processingPreview) return;
-        previewDirty = false;
-        if (!worker) {
-          try { renderer.render(target, document, options); }
-          catch (error) { report(error); }
-          return;
-        }
-        const revision = previewRevision;
-        const { width, height } = target;
-        const current = (): boolean => !disposed && previewRevision === revision && preview?.target === target &&
-          target.width === width && target.height === height;
-        processingPreview = true;
-        void worker.preview(document, width, height, options).then(image => {
-          try { if (current()) presentFrame(target, image); }
-          finally { image.close(); }
-        }).catch(error => {
-          if (error instanceof WorkerUnavailableError) {
-            disableWorker();
-            if (current()) {
-              try { renderer.render(target, document, options); }
-              catch (failure) { report(failure); }
-            }
-          } else if (current()) report(error);
-        }).finally(() => {
-          processingPreview = false;
-          if (previewDirty) schedulePreview();
-        });
+        drawPreview();
       });
     } catch (error) {
       report(error);
@@ -204,16 +248,28 @@ export function createEditorController(
     schedulePreview();
   }
 
-  function publish(document: ImageDocument): EditorState {
+  function publish(document: ImageDocument, adjustmentOnly = false): EditorState {
     reconcileSelection(document);
     if (document === state.document && state.canUndo === history.canUndo && state.canRedo === history.canRedo &&
       state.isTransactionActive === history.isTransactionActive && state.selectedAnnotationId === selectedAnnotationId &&
       state.isDraggingAnnotation === (drag !== null)) return state;
     const documentChanged = document !== state.document;
+    const transactionChanged = state.isTransactionActive !== history.isTransactionActive;
+    const refine = interactiveAdjustments && transactionChanged && !history.isTransactionActive;
+    if (documentChanged) finalInteractiveDocument = null;
+    // If release overtakes the worker, show the final slider value at interactive
+    // resolution before spending time on the source-quality refinement.
+    if (refine && !documentChanged) finalInteractiveDocument = document;
+    const { brightness, contrast, saturation } = document.adjustments;
+    if (transactionChanged || documentChanged && (!adjustmentOnly || !history.isTransactionActive ||
+      brightness === 1 && contrast === 1 && saturation === 1)) {
+      adjustmentEpoch++;
+      interactiveAdjustments = false;
+    } else if (documentChanged && adjustmentOnly) interactiveAdjustments = true;
     const next = snapshot();
     state = next;
     notifications.push(next);
-    if (documentChanged) invalidatePreview();
+    if (documentChanged || refine) invalidatePreview();
     if (!notifying) {
       notifying = true;
       try {
@@ -233,9 +289,9 @@ export function createEditorController(
     return next;
   }
 
-  function commit(document: ImageDocument): EditorState {
+  function commit(document: ImageDocument, adjustmentOnly = false): EditorState {
     planImageTransform(document);
-    return publish(history.commit(document));
+    return publish(history.commit(document), adjustmentOnly);
   }
 
   return Object.freeze({
@@ -248,7 +304,7 @@ export function createEditorController(
     updateAdjustments(changes: Partial<ImageAdjustments>): EditorState {
       assertActive();
       assertNoDrag();
-      return commit(updateImageAdjustments(history.document, changes));
+      return commit(updateImageAdjustments(history.document, changes), true);
     },
     addAnnotation(annotation: Annotation): EditorState {
       assertActive();
@@ -421,6 +477,7 @@ export function createEditorController(
         state = snapshot();
       }
       background?.dispose();
+      interactiveRenderer?.dispose();
       if (exports === 0) renderer.dispose();
     },
   });

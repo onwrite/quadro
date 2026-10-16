@@ -79,11 +79,11 @@ export function createRenderWorker(sourceId: string, original: ImageBitmap) {
   }
 
   return {
-    async preview(document: ImageDocument, width: number, height: number, options: CanvasRenderOptions): Promise<ImageBitmap> {
+    async preview(document: ImageDocument, width: number, height: number, options: CanvasRenderOptions, interactive = false): Promise<ImageBitmap> {
       if (disposed) throw aborted();
       await initialize();
       if (disposed) throw aborted();
-      return send<ImageBitmap>({ type: 'preview', id: ++nextId, document, width, height, options });
+      return send<ImageBitmap>({ type: 'preview', id: ++nextId, document, width, height, options, interactive });
     },
     async exportPng(document: ImageDocument): Promise<Blob> {
       if (disposed) throw aborted();

@@ -116,27 +116,28 @@ and malformed scenes are rejected. Every returned snapshot includes all three ad
 
 Brightness describes a bounded linear-light tone curve before image geometry and
 resampling. It darkens using luminance and brightens using channel headroom, applying
-one gain to all three linear RGB channels before encoding back to sRGB. Its range is
+one gain to all three linear RGB channels. Its range is
 0–2, with 1 unchanged; 0 is the darkest adjustment, and 2 is the brightest. Black and
 white stay anchored. See the [browser pipeline](../browser/README.md#pixel-adjustments)
 for the exact curve and sRGB conversion behavior.
 
-Contrast follows brightness: each encoded channel becomes
-`128 + (channel - 128) * contrast`. A contrast factor
-of 0 produces mid-gray (128), 1 preserves brightness-adjusted channels, and 2 doubles their
-distance from mid-gray.
+Contrast follows brightness using a bounded curve on cube-root linear luminance.
+It preserves linear RGB proportions and rolls highlights into available headroom.
+Black, sRGB middle gray 128, and white remain anchored. Contrast 0 is the softest
+curve, 1 is unchanged, and 2 is strongest; 0 retains detail instead of producing a
+flat gray image.
 
-Saturation follows contrast using the encoded RGB channels: gray is
-`0.2126 * red + 0.7152 * green + 0.0722 * blue`, then each channel becomes
-`gray + (channel - gray) * saturation`. Contrast and saturation operate on encoded
-sRGB; all three stages keep floating-point intermediates and round/clamp to 8 bits
-only at final output. A saturation factor of 0 yields weighted grayscale, 1
-preserves the prior stages, and 2 doubles the distance from gray. Neutral gray stays gray.
+Saturation adjusts Oklab chroma while retaining lightness and hue. A small
+neutral blend fits the sRGB concavity near deep blue when necessary. A setting of 0 yields
+perceptual grayscale and 1 is unchanged. Above 1, boosts use smooth headroom
+compression: muted colors can approach twice their chroma at 2, while already
+vivid colors receive smaller increases. Neutral gray stays gray. All stages keep
+floating-point intermediates and encode/round to 8-bit sRGB only at final output.
 Alpha and annotation paints are unchanged. The pipeline always starts from the original
 source, without cumulative edits or resampling between stages.
 
-Existing non-neutral brightness snapshots from the earlier multiplier implementation
-render differently under this tone curve; the document structure and neutral values
+Existing non-neutral adjustment snapshots from the earlier RGB implementation
+render differently under these curves and color processing; the document structure and neutral values
 are unchanged. `updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
 retaining brightness and saturation. Any field can be patched independently or several together.
 These edits are included in serialization, history, and transactions alongside geometry

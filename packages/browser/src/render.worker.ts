@@ -1,10 +1,11 @@
-import { createCanvasRenderer } from './renderer.js';
+import { createCanvasRenderer, createInteractiveRenderer } from './renderer.js';
 import type { CanvasRenderer } from './renderer.js';
 import type { RenderWorkerRequest, RenderWorkerResponse } from './render-worker-protocol.js';
 
 // Only this entry point runs in a dedicated worker; the package remains safe to import elsewhere.
 const scope = globalThis as unknown as Pick<Worker, 'addEventListener' | 'postMessage'>;
 let renderer: CanvasRenderer | null = null;
+let interactiveRenderer: CanvasRenderer | null = null;
 let preview: OffscreenCanvas | null = null;
 
 function reply(message: RenderWorkerResponse, transfer: Transferable[] = []): void {
@@ -21,6 +22,7 @@ scope.addEventListener('message', async (event: MessageEvent<RenderWorkerRequest
       }
       probe.width = 0;
       renderer = createCanvasRenderer(request.sourceId, request.image);
+      interactiveRenderer = createInteractiveRenderer(request.sourceId, request.image);
       reply({ type: 'ready', id: request.id });
     } else if (renderer === null) {
       throw new Error('Render worker has not been initialized.');
@@ -28,7 +30,7 @@ scope.addEventListener('message', async (event: MessageEvent<RenderWorkerRequest
       if (preview === null) preview = new OffscreenCanvas(request.width, request.height);
       if (preview.width !== request.width) preview.width = request.width;
       if (preview.height !== request.height) preview.height = request.height;
-      renderer.render(preview, request.document, request.options);
+      (request.interactive ? interactiveRenderer! : renderer).render(preview, request.document, request.options);
       const image = preview.transferToImageBitmap();
       try { reply({ type: 'preview', id: request.id, image }, [image]); }
       catch (error) { image.close(); throw error; }

@@ -90,10 +90,16 @@ gesture. A canceled gesture stays canceled until its pointer or held key is rele
 Reset for the selected adjustment lives under More and is itself undoable.
 
 The visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
-settings remain 0 to 2. Brightness controls a bounded tone curve, so -100 retains
-image detail rather than multiplying pixels by zero. Its accessible text uses the
-signed adjustment value; contrast and saturation still state their factor percentage.
+settings remain 0 to 2. Brightness and contrast control bounded tone curves, so -100
+retains image detail rather than producing black or flat gray. Contrast preserves
+linear RGB proportions while shaping luminance; saturation adjusts color intensity
+while retaining perceived lightness and hue with smooth compression near sRGB
+limits. Saturation -100 gives perceptual grayscale.
+All three sliders use their signed adjustment value in accessible text.
 Transactions stay inside the UI layer; core and browser public APIs are unchanged.
+While a slider gesture is active, a temporary smaller preview keeps feedback moving.
+Finishing the gesture shows the final value promptly and refines the image from
+the original. Saved output always uses source quality.
 
 Crop keeps the surrounding image visible while its frame is being edited, allowing
 it to be expanded again within the current image bounds. Leaving Crop, changing

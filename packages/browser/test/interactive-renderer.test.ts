@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments } from '@image-editor/core';
+import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer.js';
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const dispose of cleanup.splice(0).reverse()) dispose();
+  vi.unstubAllGlobals();
+});
+
+function canvas(width: number, height: number): HTMLCanvasElement {
+  const result = document.createElement('canvas'); result.width = width; result.height = height; return result;
+}
+
+function data(target: HTMLCanvasElement): Uint8ClampedArray {
+  return target.getContext('2d')!.getImageData(0, 0, target.width, target.height).data;
+}
+
+async function decode(blob: Blob): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const result = canvas(bitmap.width, bitmap.height); result.getContext('2d')!.drawImage(bitmap, 0, 0); return result;
+  } finally { bitmap.close(); }
+}
+
+describe('interactive adjustment rendering', () => {
+  it.each([false, true])('keeps source geometry, annotation coordinates, alpha, and exact PNG export while reducing preview work (HTML fallback: %s)', async htmlOnly => {
+    const source = canvas(1024, 512);
+    const context = source.getContext('2d')!;
+    context.fillStyle = 'rgb(180, 90, 40)'; context.fillRect(0, 0, 512, 512);
+    context.fillStyle = 'rgb(40, 100, 180)'; context.fillRect(512, 0, 512, 512);
+    context.clearRect(600, 0, 424, 120);
+    // Fine texture distinguishes source-quality export from an averaged proxy.
+    for (let x = 0; x < 1024; x++) {
+      context.fillStyle = x % 2 ? 'white' : 'black'; context.fillRect(x, 480, 1, 32);
+    }
+    const image = await createImageBitmap(source);
+    cleanup.push(() => image.close());
+    if (htmlOnly) vi.stubGlobal('OffscreenCanvas', undefined);
+    const direct = createCanvasRenderer('proxy', image);
+    const interactive = createInteractiveRenderer('proxy', image);
+    cleanup.push(() => direct.dispose(), () => interactive.dispose());
+    const document = updateImageAdjustments(createImageDocument({ id: 'proxy', width: 1024, height: 512 }, {
+      crop: { x: 0.5, y: 0.5, width: 1023, height: 511 }, rotation: Math.PI / 2, flipX: true,
+      outputSize: { width: 96, height: 160 },
+    }, [{
+      type: 'rectangle', id: 'paint', rect: { x: 12, y: 90, width: 15, height: 15 },
+      transform: identityMatrix(), opacity: 1, fill: { r: 25, g: 220, b: 75, a: 1 }, stroke: null,
+    }]), { brightness: 0.3, contrast: 1.5, saturation: 1.4 });
+    const actual = canvas(192, 320); const expected = canvas(192, 320);
+    const viewport = { a: 1.8, b: 0, c: 0, d: 1.8, e: 10, f: 12 };
+    direct.render(expected, document, { outputToCanvas: viewport });
+    expect(interactive.render(actual, document, { outputToCanvas: viewport })).toEqual(planImageTransform(document));
+    const mapping = multiplyMatrices(viewport, planImageTransform(document).sourceToOutput);
+    const at = (target: HTMLCanvasElement, x: number, y: number) => {
+      const point = transformPoint({ x, y }, mapping);
+      return Array.from(target.getContext('2d')!.getImageData(Math.floor(point.x), Math.floor(point.y), 1, 1).data);
+    };
+    for (const [x, y] of [[200, 200], [800, 250], [800, 50]]) expect(at(actual, x!, y!)).toEqual(at(expected, x!, y!));
+    // Annotations stay in output coordinates, independent of proxy texel size.
+    const paint = transformPoint({ x: 20, y: 98 }, viewport);
+    expect(Array.from(actual.getContext('2d')!.getImageData(Math.floor(paint.x), Math.floor(paint.y), 1, 1).data)).toEqual([25, 220, 75, 255]);
+    expect(data(actual)).not.toEqual(data(expected)); // Intermediate sampling is allowed to be approximate.
+    expect(data(await decode(await interactive.exportPng(document)))).toEqual(data(await decode(await direct.exportPng(document))));
+    // Each new value starts from the unadjusted proxy, without accumulated edits.
+    interactive.render(actual, updateImageAdjustments(document, { brightness: 1.8 }), { outputToCanvas: viewport });
+    interactive.render(actual, document, { outputToCanvas: viewport });
+    expect(at(actual, 200, 200)).toEqual(at(expected, 200, 200));
+    interactive.dispose();
+    expect(() => interactive.render(actual, document)).toThrow('disposed');
+  });
+});

@@ -3,7 +3,6 @@ import {
   multiplyMatrices,
   planImageTransform,
   transformPoint,
-  translationMatrix,
 } from '@image-editor/core';
 import type {
   AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect,
@@ -95,6 +94,15 @@ export function presentFrame(target: CanvasTarget, image: ImageBitmap): void {
  * reused across viewport/geometry changes with the same source region and adjustments.
  */
 export function createCanvasRenderer(sourceId: string, image: ImageBitmap): CanvasRenderer {
+  return createRenderer(sourceId, image, null);
+}
+
+/** @internal Lower-resolution feedback during adjustment gestures; exports remain full quality. */
+export function createInteractiveRenderer(sourceId: string, image: ImageBitmap): CanvasRenderer {
+  return createRenderer(sourceId, image, 256 * 1024);
+}
+
+function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: number | null): CanvasRenderer {
   if (typeof sourceId !== 'string' || sourceId.trim().length === 0) {
     throw new TypeError('Source id must be a non-empty string.');
   }
@@ -103,6 +111,11 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
   }
   let disposed = false;
   let cached: { rect: Rect; brightness: number; contrast: number; saturation: number; canvas: CanvasTarget } | null = null;
+  let interactive: {
+    rect: Rect; width: number; height: number; canvas: CanvasTarget;
+    original: ImageData; working: ImageData; brightness: number; contrast: number; saturation: number;
+    smoothing: boolean; quality: ImageSmoothingQuality;
+  } | null = null;
 
   function validate(document: ImageDocument): ImageTransformPlan {
     if (disposed) {
@@ -120,7 +133,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
 
   function croppedImage(
     rect: Rect, brightness: number, contrast: number, saturation: number,
-  ): { image: ImageBitmap | CanvasTarget; x: number; y: number } {
+  ): { image: ImageBitmap | CanvasTarget; x: number; y: number; scaleX?: number; scaleY?: number } {
     if (
       brightness === 1 && contrast === 1 && saturation === 1 &&
       rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height
@@ -174,10 +187,72 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     return { image: canvas, x: region.x - 1, y: region.y - 1 };
   }
 
+  function interactiveImage(
+    rect: Rect, brightness: number, contrast: number, saturation: number,
+    sourceToCanvas: AffineMatrix, budget: number, smoothing: boolean, quality: ImageSmoothingQuality,
+  ): ReturnType<typeof croppedImage> {
+    const region = {
+      x: Math.floor(rect.x), y: Math.floor(rect.y),
+      width: Math.max(1, Math.ceil(rect.x + rect.width) - Math.floor(rect.x)),
+      height: Math.max(1, Math.ceil(rect.y + rect.height) - Math.floor(rect.y)),
+    };
+    const scale = Math.min(1, Math.sqrt(budget / (region.width * region.height)),
+      Math.max(Math.hypot(sourceToCanvas.a, sourceToCanvas.b), Math.hypot(sourceToCanvas.c, sourceToCanvas.d)));
+    const height = Math.min(budget, Math.max(1, Math.ceil(region.height * scale)));
+    const width = Math.min(Math.max(1, Math.ceil(region.width * scale)), Math.floor(budget / height));
+    if (width === region.width && height === region.height) return croppedImage(rect, brightness, contrast, saturation);
+    if (!interactive || interactive.rect.x !== region.x || interactive.rect.y !== region.y ||
+      interactive.rect.width !== region.width || interactive.rect.height !== region.height ||
+      interactive.width !== width || interactive.height !== height ||
+      interactive.smoothing !== smoothing || interactive.quality !== quality) {
+      const source = croppedImage(rect, 1, 1, 1);
+      const canvas = createCanvas(width + 2, height + 2);
+      try {
+        const context = context2d(canvas);
+        context.imageSmoothingEnabled = smoothing;
+        context.imageSmoothingQuality = quality;
+        context.drawImage(source.image, region.x - source.x, region.y - source.y, region.width, region.height, 1, 1, width, height);
+        // Isolate the crop before downsampling, then duplicate the proxy's edge
+        // texels. Its padded pixels map back to source units at final placement.
+        context.drawImage(canvas, 1, 1, width, 1, 1, 0, width, 1);
+        context.drawImage(canvas, 1, height, width, 1, 1, height + 1, width, 1);
+        context.drawImage(canvas, 1, 1, 1, height, 0, 1, 1, height);
+        context.drawImage(canvas, width, 1, 1, height, width + 1, 1, 1, height);
+        context.drawImage(canvas, 1, 1, 1, 1, 0, 0, 1, 1);
+        context.drawImage(canvas, width, 1, 1, 1, width + 1, 0, 1, 1);
+        context.drawImage(canvas, 1, height, 1, 1, 0, height + 1, 1, 1);
+        context.drawImage(canvas, width, height, 1, 1, width + 1, height + 1, 1, 1);
+        const original = context.getImageData(0, 0, canvas.width, canvas.height);
+        const working = context.createImageData(canvas.width, canvas.height);
+        if (interactive) release(interactive.canvas);
+        interactive = { rect: region, width, height, canvas, original, working, smoothing, quality,
+          brightness: NaN, contrast: NaN, saturation: NaN };
+      } catch (error) {
+        release(canvas);
+        throw error;
+      } finally {
+        // A natural-sized isolation canvas is only needed while making the proxy.
+        if (cached) { release(cached.canvas); cached = null; }
+      }
+    }
+    if (interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation) {
+      interactive.working.data.set(interactive.original.data);
+      applyAdjustments(interactive.working.data, brightness, contrast, saturation);
+      context2d(interactive.canvas).putImageData(interactive.working, 0, 0);
+      interactive.brightness = brightness;
+      interactive.contrast = contrast;
+      interactive.saturation = saturation;
+    }
+    const scaleX = region.width / width;
+    const scaleY = region.height / height;
+    return { image: interactive.canvas, x: region.x - scaleX, y: region.y - scaleY, scaleX, scaleY };
+  }
+
   function render(
     target: CanvasTarget,
     document: ImageDocument,
     options: CanvasRenderOptions = {},
+    budget = previewPixels,
   ): ImageTransformPlan {
     const plan = validate(document);
     const viewport = options.outputToCanvas ?? identityMatrix();
@@ -205,11 +280,12 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
     if (target.width <= 0 || target.height <= 0) {
       throw new RangeError('Destination canvas must have positive dimensions.');
     }
-    const sampled = croppedImage(
-      plan.sourceRect, document.adjustments?.brightness ?? 1,
-      document.adjustments?.contrast ?? 1, document.adjustments?.saturation ?? 1,
-    );
-    const placement = multiplyMatrices(sourceToCanvas, translationMatrix(sampled.x, sampled.y));
+    const { brightness = 1, contrast = 1, saturation = 1 } = document.adjustments ?? {};
+    const sampled = budget === null ? croppedImage(plan.sourceRect, brightness, contrast, saturation)
+      : interactiveImage(plan.sourceRect, brightness, contrast, saturation, sourceToCanvas, budget, smoothing, quality);
+    const scaleX = sampled.scaleX ?? 1;
+    const scaleY = sampled.scaleY ?? 1;
+    const placement = multiplyMatrices(sourceToCanvas, { a: scaleX, b: 0, c: 0, d: scaleY, e: sampled.x, f: sampled.y });
     finiteMatrix(placement);
     const context = context2d(target);
     if (typeof context.reset === 'function') {
@@ -222,9 +298,10 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       context.imageSmoothingEnabled = smoothing;
       context.imageSmoothingQuality = quality;
       context.setTransform(placement.a, placement.b, placement.c, placement.d, placement.e, placement.f);
-      const x = plan.sourceRect.x - sampled.x;
-      const y = plan.sourceRect.y - sampled.y;
-      const { width, height } = plan.sourceRect;
+      const x = (plan.sourceRect.x - sampled.x) / scaleX;
+      const y = (plan.sourceRect.y - sampled.y) / scaleY;
+      const width = plan.sourceRect.width / scaleX;
+      const height = plan.sourceRect.height / scaleY;
       if ([x, y, width, height].some(value => !Number.isInteger(value))) {
         // Paint fractional bounds once as a path. WebKit expands fractional drawImage
         // source rectangles; a pattern with duplicated boundary texels retains coverage.
@@ -260,7 +337,7 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       const plan = validate(document);
       const canvas = createCanvas(plan.outputSize.width, plan.outputSize.height);
       try {
-        render(canvas, document);
+        render(canvas, document, {}, null);
         if ('convertToBlob' in canvas) {
           return await canvas.convertToBlob({ type: 'image/png' });
         }
@@ -279,6 +356,10 @@ export function createCanvasRenderer(sourceId: string, image: ImageBitmap): Canv
       if (cached !== null) {
         release(cached.canvas);
         cached = null;
+      }
+      if (interactive) {
+        release(interactive.canvas);
+        interactive = null;
       }
     },
   });

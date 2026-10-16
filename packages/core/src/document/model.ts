@@ -25,9 +25,9 @@ export interface ImageGeometry {
 export interface ImageAdjustments {
   /** Bounded linear-light tone adjustment. 0–2; 1 is unchanged, 0 is darkest. Preserves alpha. */
   readonly brightness: number;
-  /** Scales encoded sRGB channels around 128 after brightness. 0–2; 1 is unchanged. */
+  /** Bounded luminance contrast after brightness. 0–2; 1 is unchanged, 0 is softest. */
   readonly contrast: number;
-  /** Mixes channels around weighted gray after contrast. 0–2; 0 is grayscale, 1 is unchanged. */
+  /** Adjusts Oklab chroma at fixed lightness/hue, with smooth sRGB headroom compression. 0–2; 0 is grayscale, 1 is unchanged. */
   readonly saturation: number;
 }
 

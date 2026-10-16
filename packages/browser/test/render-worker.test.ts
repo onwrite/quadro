@@ -89,6 +89,73 @@ function gateWorker() {
 }
 
 describe('background image rendering', () => {
+  it('presents progress during an adjustment gesture, coalesces new values, and refines its final document', async () => {
+    const gate = gateWorker();
+    const { image, document } = await fixture();
+    const editor = createEditorController(document, image);
+    cleanup.push(() => editor.dispose());
+    const canvas = target();
+    editor.setPreview(canvas);
+    await expect.poll(() => pixels(canvas)[0]).toBe(80);
+    editor.beginTransaction();
+    editor.updateAdjustments({ saturation: 0.5 });
+    await expect.poll(() => gate.frames.length, { timeout: 5000 }).toBe(1);
+    for (const saturation of [0.6, 0.7, 0.8]) editor.updateAdjustments({ saturation });
+    const first = gate.release();
+    await expect.poll(() => first.width).toBe(0);
+    expect(pixels(canvas)[0]).toBe(99); // Show progress instead of dropping every frame during input.
+    await expect.poll(() => gate.frames.length).toBe(1);
+    const previews = gate.sent.filter(request => request.type === 'preview');
+    expect(previews).toHaveLength(2);
+    expect(previews.at(-1)).toMatchObject({ interactive: true, document: { adjustments: { saturation: 0.8 } } });
+    editor.updateAdjustments({ saturation: 0.9 });
+    editor.commitTransaction();
+    gate.release();
+    await expect.poll(() => gate.frames.length).toBe(1);
+    expect(gate.sent.filter(request => request.type === 'preview').at(-1)).toMatchObject({
+      interactive: true, document: { adjustments: { saturation: 0.9 } },
+    });
+    gate.release();
+    await expect.poll(() => pixels(canvas)[0]).toBe(84);
+    await expect.poll(() => gate.frames.length).toBe(1);
+    expect(gate.sent.filter(request => request.type === 'preview').at(-1)).toMatchObject({ interactive: false });
+    gate.release();
+    await expect.poll(() => gate.frames.length).toBe(0);
+    expect(editor.state.canUndo).toBe(true);
+    editor.undo();
+    await expect.poll(() => pixels(canvas)[0]).toBe(80);
+  });
+
+  it('rejects progress from a previous gesture or changed geometry while another gesture is active', async () => {
+    const gate = gateWorker();
+    const { image, document } = await fixture();
+    const editor = createEditorController(document, image);
+    cleanup.push(() => editor.dispose());
+    const canvas = target();
+    editor.setPreview(canvas);
+    await expect.poll(() => pixels(canvas)[0]).toBe(80);
+    editor.beginTransaction(); editor.updateAdjustments({ brightness: 0.5 });
+    // Worker module startup has no sub-second timing contract.
+    await expect.poll(() => gate.frames.length, { timeout: 5000 }).toBe(1);
+    editor.commitTransaction();
+    editor.beginTransaction(); editor.updateAdjustments({ brightness: 0.8 });
+    const previous = gate.release();
+    await expect.poll(() => previous.width).toBe(0);
+    expect(pixels(canvas)[0]).toBe(80);
+    await expect.poll(() => gate.frames.length).toBe(1);
+    editor.updateGeometry({ flipX: true });
+    const oldGeometry = gate.release();
+    await expect.poll(() => oldGeometry.width).toBe(0);
+    expect(pixels(canvas)[0]).toBe(80);
+    await expect.poll(() => gate.frames.length).toBe(1);
+    gate.release();
+    const direct = createCanvasRenderer('worker', image);
+    cleanup.push(() => direct.dispose());
+    const expected = target(); direct.render(expected, editor.state.document);
+    await expect.poll(() => pixels(canvas)).toEqual(pixels(expected));
+    editor.cancelTransaction();
+  });
+
   it('matches direct rendering and PNG pixels for adjusted geometry, alpha, and annotations without transferring the original', async () => {
     const { image, document } = await fixture();
     const worker = createRenderWorker('worker', image);
@@ -132,7 +199,7 @@ describe('background image rendering', () => {
     const latest = gate.sent.filter(request => request.type === 'preview').at(-1);
     expect(latest?.type === 'preview' && latest.document.adjustments[key]).toBe(0.8);
     gate.release();
-    const expected = { brightness: 75, contrast: 90, saturation: 87 }[key];
+    const expected = { brightness: 75, contrast: 80, saturation: 88 }[key];
     await expect.poll(() => pixels(canvas)[0]).toBe(expected);
 
     editor.beginTransaction(); editor.updateAdjustments({ [key]: 0.3 });
@@ -175,7 +242,7 @@ describe('background image rendering', () => {
     expect(gate.terminations).toBe(0);
     const png = await decode(await exporting);
     expect(pixels(png).slice(0, 4)).toEqual({
-      brightness: [67, 101, 135, 255], contrast: [104, 124, 144, 255], saturation: [97, 117, 137, 255],
+      brightness: [67, 101, 135, 255], contrast: [81, 121, 161, 255], saturation: [99, 119, 139, 255],
     }[key]);
     expect(gate.terminations).toBe(1);
     expect(image.width).toBe(4);

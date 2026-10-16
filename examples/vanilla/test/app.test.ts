@@ -169,8 +169,8 @@ describe('vanilla SDK demo', () => {
       releaseAdjustment(root, 'contrast');
     }
     const prior = await exportPixels();
-    const expected = key === 'contrast' ? [110, 116, 121, 255] : [112, 115, 118, 255];
-    const resetPixel = key === 'contrast' ? [92, 103, 114, 255] : [110, 116, 121, 255];
+    const expected = key === 'contrast' ? [95, 106, 118, 255] : [100, 106, 111, 255];
+    const resetPixel = key === 'contrast' ? [92, 103, 114, 255] : [95, 106, 118, 255];
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -185,7 +185,7 @@ describe('vanilla SDK demo', () => {
     expect([combined.width, combined.height]).toEqual([120, 80]);
     expect(combined.pixel(5, 5)).toEqual(expected);
     const center = combined.pixel(60, 40);
-    const painted = key === 'contrast' ? [95, 135, 133] : [97, 135, 131];
+    const painted = key === 'contrast' ? [83, 127, 131] : [87, 127, 125];
     for (const [index, channel] of painted.entries()) expect(Math.abs(center[index]! - channel)).toBeLessThanOrEqual(1);
     expect(center[3]).toBe(255);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();

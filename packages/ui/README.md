@@ -69,7 +69,7 @@ remains owned by the caller. Original image pixels, document state, viewport map
 and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop, quarter-turn rotation, flips, output size,
-brightness/contrast/saturation, rectangle/line annotations, selection, dragging,
+exposure/brightness/contrast/saturation, rectangle/line annotations, selection, dragging,
 rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
@@ -77,7 +77,7 @@ are outside this first UI package.
 ## Tool layout
 
 Crop opens its handles immediately; Finetune contains brightness, contrast,
-and saturation; Annotate contains shape and selection controls; Resize contains
+saturation, and exposure; Annotate contains shape and selection controls; Resize contains
 output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
@@ -89,14 +89,18 @@ lost capture, window blur, or a layout/density change during a drag cancel the u
 gesture. A canceled gesture stays canceled until its pointer or held key is released.
 Reset for the selected adjustment lives under More and is itself undoable.
 
-The visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
+Exposure uses a −2.00 to +2.00 EV (stops) scale, with 0.00 unchanged and 0.01-stop
+steps. Positive values use smooth highlight roll-off; negative values reduce light
+by the requested stops. Reset exposure restores 0 without changing other controls.
+
+For brightness, contrast, and saturation, the visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
 settings remain 0 to 2. Brightness and contrast control bounded tone curves, so -100
 retains image detail rather than producing black or flat gray. Contrast preserves
 linear RGB proportions while shaping luminance; saturation adjusts color intensity
 while retaining perceived lightness and hue with smooth compression near sRGB
 limits. Saturation -100 gives perceptual grayscale.
-All three sliders use their signed adjustment value in accessible text.
-Transactions stay inside the UI layer; core and browser public APIs are unchanged.
+All sliders announce signed values; exposure includes its EV unit.
+Transactions stay inside the UI layer; exposure uses the existing document adjustment API.
 While a slider gesture is active, a temporary smaller preview keeps feedback moving.
 Finishing the gesture shows the final value promptly and refines the image from
 the original. Saved output always uses source quality.

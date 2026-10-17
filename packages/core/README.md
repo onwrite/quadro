@@ -85,7 +85,7 @@ positive area and lie completely within the original source.
 | --- | --- |
 | `ImageSource` | Original image `{ id, width, height }` metadata. |
 | `ImageGeometry` | Source-space crop, clockwise rotation in radians, `flipX`/`flipY`, and optional exact `outputSize` (`null` for natural scale). |
-| `ImageAdjustments` | Source-image brightness, contrast, and saturation settings from 0 to 2, with 1 unchanged. |
+| `ImageAdjustments` | Source-image exposure in stops (−2 to +2, 0 unchanged), plus brightness, contrast, and saturation factors (0 to 2, 1 unchanged). |
 | `ImageDocument` | `{ source, geometry, adjustments, annotations }`; serializable state without image handles or viewport state. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
 | `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, and an empty scene. Copies caller-owned objects. |
@@ -109,10 +109,17 @@ resource/rendering boundary.
 Defaults apply only during document creation. Planning and updates require complete
 document geometry and reject omitted fields in restored snapshots. Legacy documents
 without an `annotations` field restore an empty scene, and those without `adjustments`
-restore neutral adjustments. Older snapshots restore neutral contrast and saturation
+restore neutral adjustments. Older snapshots restore neutral contrast, saturation, and exposure
 when those fields are absent.
 Missing brightness in a supplied adjustment object, explicitly invalid adjustment values,
-and malformed scenes are rejected. Every returned snapshot includes all three adjustments.
+and malformed scenes are rejected. Every returned snapshot includes all four adjustments.
+
+Exposure applies first in linear RGB. Its −2 to +2 range is measured in stops,
+with 0 unchanged. Negative stops multiply light by `2^exposure`; positive stops
+apply that gain with a smooth highlight shoulder that preserves color proportions.
+A stop doubles/halves light below the shoulder; highlights brighten less as they
+approach white. Black stays black, and darkening cannot recover already clipped
+source detail. Older documents without exposure restore 0.
 
 Brightness describes a bounded linear-light tone curve before image geometry and
 resampling. It darkens using luminance and brightens using channel headroom, applying
@@ -137,9 +144,9 @@ Alpha and annotation paints are unchanged. The pipeline always starts from the o
 source, without cumulative edits or resampling between stages.
 
 Existing non-neutral adjustment snapshots from the earlier RGB implementation
-render differently under these curves and color processing; the document structure and neutral values
-are unchanged. `updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
-retaining brightness and saturation. Any field can be patched independently or several together.
+render differently under these curves and color processing.
+`updateImageAdjustments(document, { contrast: 1 })` resets only contrast,
+retaining exposure, brightness, and saturation. Any field can be patched independently or several together.
 These edits are included in serialization, history, and transactions alongside geometry
 and scenes.
 

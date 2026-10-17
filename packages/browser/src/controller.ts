@@ -145,8 +145,8 @@ export function createEditorController(
   }
 
   function workerFor(document: ImageDocument): ReturnType<typeof createRenderWorker> | null {
-    const { brightness, contrast, saturation } = document.adjustments;
-    if (workerDisabled || brightness === 1 && contrast === 1 && saturation === 1) return null;
+    const { brightness, contrast, saturation, exposure } = document.adjustments;
+    if (workerDisabled || brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return null;
     if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
     if (!background) {
       try { background = createRenderWorker(document.source.id, image); }
@@ -260,9 +260,9 @@ export function createEditorController(
     // If release overtakes the worker, show the final slider value at interactive
     // resolution before spending time on the source-quality refinement.
     if (refine && !documentChanged) finalInteractiveDocument = document;
-    const { brightness, contrast, saturation } = document.adjustments;
+    const { brightness, contrast, saturation, exposure } = document.adjustments;
     if (transactionChanged || documentChanged && (!adjustmentOnly || !history.isTransactionActive ||
-      brightness === 1 && contrast === 1 && saturation === 1)) {
+      brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0)) {
       adjustmentEpoch++;
       interactiveAdjustments = false;
     } else if (documentChanged && adjustmentOnly) interactiveAdjustments = true;

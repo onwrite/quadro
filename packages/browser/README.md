@@ -36,7 +36,21 @@ Native context allocation, decoding, or PNG encoding failures propagate to the c
 
 ## Pixel adjustments
 
-Brightness, contrast, and saturation apply to original source RGB before crop/geometry sampling.
+Exposure, brightness, contrast, and saturation apply in that order to original
+source RGB before crop/geometry sampling. All stages share one linear-light pass.
+
+Exposure is measured in stops from −2 to +2, with 0 neutral. Its linear gain is
+`G = 2^exposure`. Negative stops apply that gain directly, including to white.
+For positive stops, let `p = G * max(r, g, b)` and `k = 0.75`. Below `k`,
+the gain is exact. Above it the exposed peak becomes
+`k + (p - k) / (1 + A * (p - k))`, where
+`A = (G - 1) / ((1 - k) * (G - k))`. The shoulder joins with matching value and
+slope, preserves source white at 1, and tends continuously to identity at zero
+exposure. Scaling every channel by the same peak ratio preserves linear RGB
+proportions, avoiding hue shifts from clipping individual channels. Highlights
+therefore receive less than the nominal gain. Already clipped source detail cannot
+be recovered. Missing exposure in older snapshots defaults to 0.
+
 Brightness decodes sRGB to linear RGB and uses a bounded tone curve. For brightness
 `v` in 0–2, its strength is `k = 0.75 * (v - 1)`. Darkening uses linear luminance
 `Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` as its anchor; brightening uses the largest
@@ -74,8 +88,8 @@ Only matrix round-off (0.0000001 in linear RGB) is tolerated. Gray skips color
 conversion to avoid tint from round-off. This is not the CSS gamut-mapping algorithm.
 
 All intermediate values remain floating point. Conversion back to sRGB and 8-bit
-rounding happen once after all three stages. All settings accept finite values
-from 0 to 2, with 1 neutral. Alpha is retained.
+rounding happen once after all four stages. Brightness, contrast, and saturation accept finite values
+from 0 to 2, with 1 neutral; exposure accepts −2 to +2 stops, with 0 neutral. Alpha is retained.
 When all factors are neutral, the existing draw path is used. Non-neutral adjustments
 use an isolated source-region canvas and native `ImageData`; Canvas filter support is
 not required. The original bitmap is unchanged and annotations draw after adjustment,
@@ -85,18 +99,19 @@ A shared 256-entry decoding table and interpolated 4097-entry encoding table avo
 per-pixel powers. The encoding approximation differs from the exact sRGB curve by
 less than 0.005 of an 8-bit channel value. Brightness-only and contrast-only edits
 bypass Oklab conversion.
-All three stages traverse image pixels once, with no extra full-image adjustment buffer.
+All four stages traverse image pixels once, with no extra full-image adjustment buffer.
 Perceptual saturation and headroom compression cost more than simple RGB arithmetic.
 The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller
 uses background processing as described below.
 
-One derived buffer is cached by integer source region and all three adjustment factors.
+One derived buffer is cached by integer source region and all four adjustment values.
 Viewport, rotation, flip, and resize changes reuse it; changing any factor processes the original again,
 avoiding cumulative rounding. Settled previews and export share this source and drawing
 path. Adjustment gestures use the temporary preview sampling described below.
 
-The document shape and neutral values are unchanged. Earlier development snapshots
+Exposure extends the document with a neutral default of 0; older snapshots retain
+their appearance. The other neutral values are unchanged. Earlier development snapshots
 with non-neutral adjustments render differently under these curves, perceptual
 grayscale, and gamut reduction; there is no legacy RGB mode. Intermediate clipping
 and rounding between stages have also been removed.
@@ -234,7 +249,7 @@ removal, and reordering; added ids must be unique and indices must be in range.
 The controller lazily creates a module Web Worker for non-neutral adjustment previews
 and exports. The worker owns a private bitmap clone and uses the same Canvas renderer
 for source adjustment, geometry, annotation paint, and PNG encoding. Previews and exports
-with all three adjustments neutral retain the synchronous draw path. No browser
+with all four adjustments neutral retain the synchronous draw path. No browser
 resource enters the document or history, and no dependency or public API is needed.
 
 Only one adjusted preview is in flight. Further edits replace the pending request;
@@ -515,7 +530,7 @@ pnpm test:browser:install
 pnpm check
 ```
 
-The browser suite checks native pixel values for brightness/contrast/saturation, perceptual grayscale,
+The browser suite checks native pixel values for exposure/brightness/contrast/saturation, highlight roll-off, perceptual grayscale,
 stage ordering and rounding,
 cropping, mirrors, rotation, resize,
 fractional coverage, crop-edge filtering, context isolation, undo/redo, and decoded

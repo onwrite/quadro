@@ -23,6 +23,8 @@ export interface ImageGeometry {
 
 /** Source pixel edits before geometry and annotations. Preserve alpha; round/clamp RGB only after all stages. */
 export interface ImageAdjustments {
+  /** Linear-light exposure in stops, before other adjustments. −2–2; 0 is unchanged. Positive values roll off highlights. */
+  readonly exposure: number;
   /** Bounded linear-light tone adjustment. 0–2; 1 is unchanged, 0 is darkest. Preserves alpha. */
   readonly brightness: number;
   /** Bounded luminance contrast after brightness. 0–2; 1 is unchanged, 0 is softest. */
@@ -91,6 +93,11 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
   if (!Number.isFinite(saturation) || saturation < 0 || saturation > 2) {
     throw new RangeError('Saturation must be a finite factor between 0 and 2.');
   }
+  const exposure = document.adjustments === undefined || !('exposure' in document.adjustments)
+    ? 0 : document.adjustments.exposure;
+  if (!Number.isFinite(exposure) || exposure < -2 || exposure > 2) {
+    throw new RangeError('Exposure must be finite stops between -2 and 2.');
+  }
 
   return Object.freeze({
     source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
@@ -103,7 +110,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
         ? null
         : Object.freeze({ width: outputSize.width, height: outputSize.height }),
     }),
-    adjustments: Object.freeze({ brightness, contrast, saturation }),
+    adjustments: Object.freeze({ brightness, contrast, saturation, exposure }),
     annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
@@ -129,7 +136,7 @@ export function createImageDocument(
       ...geometry,
     },
     annotations,
-    adjustments: { brightness: 1, contrast: 1, saturation: 1 },
+    adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 },
   });
 }
 

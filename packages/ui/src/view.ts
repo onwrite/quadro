@@ -2,7 +2,7 @@ import { icon } from './icons.js';
 
 function adjustment(key: string, label: string): string {
   return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" role="group" aria-label="${label} adjustment" hidden>
-    <label class="adjustment-slider"><span class="sr-only">${label}</span><input data-${key}-slider aria-label="${label}" type="range" min="0" max="200" step="1" value="100" /><span data-${key}-value class="adjustment-value">0</span></label>
+    <label class="adjustment-slider"><span class="sr-only">${label}</span><input data-${key}-slider aria-label="${label}" type="range" min="${key === 'exposure' ? '-200' : '0'}" max="200" step="1" value="${key === 'exposure' ? '0' : '100'}" /><span data-${key}-value class="adjustment-value">0</span></label>
   </div>`;
 }
 
@@ -28,8 +28,8 @@ export const view = `<section class="workbench" aria-label="Image editor">
   </div>
   <div class="tool-dock">
     <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls">
-      <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}</div>
-      <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button></div>
+      <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
+      <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>Exposure</button></div>
       <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation" hidden>

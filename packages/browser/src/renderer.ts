@@ -110,10 +110,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
     throw new RangeError('Source bitmap must contain decoded pixels.');
   }
   let disposed = false;
-  let cached: { rect: Rect; brightness: number; contrast: number; saturation: number; canvas: CanvasTarget } | null = null;
+  let cached: { rect: Rect; brightness: number; contrast: number; saturation: number; exposure: number; canvas: CanvasTarget } | null = null;
   let interactive: {
     rect: Rect; width: number; height: number; canvas: CanvasTarget;
-    original: ImageData; working: ImageData; brightness: number; contrast: number; saturation: number;
+    original: ImageData; working: ImageData; brightness: number; contrast: number; saturation: number; exposure: number;
     smoothing: boolean; quality: ImageSmoothingQuality;
   } | null = null;
 
@@ -132,10 +132,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
   }
 
   function croppedImage(
-    rect: Rect, brightness: number, contrast: number, saturation: number,
+    rect: Rect, brightness: number, contrast: number, saturation: number, exposure: number,
   ): { image: ImageBitmap | CanvasTarget; x: number; y: number; scaleX?: number; scaleY?: number } {
     if (
-      brightness === 1 && contrast === 1 && saturation === 1 &&
+      brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0 &&
       rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height
     ) {
       return { image, x: 0, y: 0 };
@@ -149,7 +149,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
     if (
       cached !== null && cached.rect.x === region.x && cached.rect.y === region.y &&
       cached.rect.width === region.width && cached.rect.height === region.height &&
-      cached.brightness === brightness && cached.contrast === contrast && cached.saturation === saturation
+      cached.brightness === brightness && cached.contrast === contrast && cached.saturation === saturation && cached.exposure === exposure
     ) {
       return { image: cached.canvas, x: region.x - 1, y: region.y - 1 };
     }
@@ -171,9 +171,9 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
       context.drawImage(image, right, region.y, 1, 1, w + 1, 0, 1, 1);
       context.drawImage(image, region.x, bottom, 1, 1, 0, h + 1, 1, 1);
       context.drawImage(image, right, bottom, 1, 1, w + 1, h + 1, 1, 1);
-      if (brightness !== 1 || contrast !== 1 || saturation !== 1) {
+      if (brightness !== 1 || contrast !== 1 || saturation !== 1 || exposure !== 0) {
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        applyAdjustments(pixels.data, brightness, contrast, saturation);
+        applyAdjustments(pixels.data, brightness, contrast, saturation, exposure);
         context.putImageData(pixels, 0, 0);
       }
     } catch (error) {
@@ -183,12 +183,12 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
     if (cached !== null) {
       release(cached.canvas);
     }
-    cached = { rect: region, brightness, contrast, saturation, canvas };
+    cached = { rect: region, brightness, contrast, saturation, exposure, canvas };
     return { image: canvas, x: region.x - 1, y: region.y - 1 };
   }
 
   function interactiveImage(
-    rect: Rect, brightness: number, contrast: number, saturation: number,
+    rect: Rect, brightness: number, contrast: number, saturation: number, exposure: number,
     sourceToCanvas: AffineMatrix, budget: number, smoothing: boolean, quality: ImageSmoothingQuality,
   ): ReturnType<typeof croppedImage> {
     const region = {
@@ -200,12 +200,12 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
       Math.max(Math.hypot(sourceToCanvas.a, sourceToCanvas.b), Math.hypot(sourceToCanvas.c, sourceToCanvas.d)));
     const height = Math.min(budget, Math.max(1, Math.ceil(region.height * scale)));
     const width = Math.min(Math.max(1, Math.ceil(region.width * scale)), Math.floor(budget / height));
-    if (width === region.width && height === region.height) return croppedImage(rect, brightness, contrast, saturation);
+    if (width === region.width && height === region.height) return croppedImage(rect, brightness, contrast, saturation, exposure);
     if (!interactive || interactive.rect.x !== region.x || interactive.rect.y !== region.y ||
       interactive.rect.width !== region.width || interactive.rect.height !== region.height ||
       interactive.width !== width || interactive.height !== height ||
       interactive.smoothing !== smoothing || interactive.quality !== quality) {
-      const source = croppedImage(rect, 1, 1, 1);
+      const source = croppedImage(rect, 1, 1, 1, 0);
       const canvas = createCanvas(width + 2, height + 2);
       try {
         const context = context2d(canvas);
@@ -226,7 +226,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
         const working = context.createImageData(canvas.width, canvas.height);
         if (interactive) release(interactive.canvas);
         interactive = { rect: region, width, height, canvas, original, working, smoothing, quality,
-          brightness: NaN, contrast: NaN, saturation: NaN };
+          brightness: NaN, contrast: NaN, saturation: NaN, exposure: NaN };
       } catch (error) {
         release(canvas);
         throw error;
@@ -235,13 +235,14 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
         if (cached) { release(cached.canvas); cached = null; }
       }
     }
-    if (interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation) {
+    if (interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation || interactive.exposure !== exposure) {
       interactive.working.data.set(interactive.original.data);
-      applyAdjustments(interactive.working.data, brightness, contrast, saturation);
+      applyAdjustments(interactive.working.data, brightness, contrast, saturation, exposure);
       context2d(interactive.canvas).putImageData(interactive.working, 0, 0);
       interactive.brightness = brightness;
       interactive.contrast = contrast;
       interactive.saturation = saturation;
+      interactive.exposure = exposure;
     }
     const scaleX = region.width / width;
     const scaleY = region.height / height;
@@ -280,9 +281,9 @@ function createRenderer(sourceId: string, image: ImageBitmap, previewPixels: num
     if (target.width <= 0 || target.height <= 0) {
       throw new RangeError('Destination canvas must have positive dimensions.');
     }
-    const { brightness = 1, contrast = 1, saturation = 1 } = document.adjustments ?? {};
-    const sampled = budget === null ? croppedImage(plan.sourceRect, brightness, contrast, saturation)
-      : interactiveImage(plan.sourceRect, brightness, contrast, saturation, sourceToCanvas, budget, smoothing, quality);
+    const { brightness = 1, contrast = 1, saturation = 1, exposure = 0 } = document.adjustments ?? {};
+    const sampled = budget === null ? croppedImage(plan.sourceRect, brightness, contrast, saturation, exposure)
+      : interactiveImage(plan.sourceRect, brightness, contrast, saturation, exposure, sourceToCanvas, budget, smoothing, quality);
     const scaleX = sampled.scaleX ?? 1;
     const scaleY = sampled.scaleY ?? 1;
     const placement = multiplyMatrices(sourceToCanvas, { a: scaleX, b: 0, c: 0, d: scaleY, e: sampled.x, f: sampled.y });

@@ -66,6 +66,11 @@ describe('interactive adjustment rendering', () => {
     interactive.render(actual, updateImageAdjustments(document, { brightness: 1.8 }), { outputToCanvas: viewport });
     interactive.render(actual, document, { outputToCanvas: viewport });
     expect(at(actual, 200, 200)).toEqual(at(expected, 200, 200));
+    const exposed = updateImageAdjustments(document, { exposure: -1 });
+    direct.render(expected, exposed, { outputToCanvas: viewport });
+    interactive.render(actual, exposed, { outputToCanvas: viewport });
+    expect(at(actual, 200, 200)).toEqual(at(expected, 200, 200));
+    expect(data(await decode(await interactive.exportPng(exposed)))).toEqual(data(await decode(await direct.exportPng(exposed))));
     interactive.dispose();
     expect(() => interactive.render(actual, document)).toThrow('disposed');
   });

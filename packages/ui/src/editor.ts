@@ -78,9 +78,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const resetAdjustment = element<HTMLButtonElement>('[data-adjustment-reset]');
   const adjustmentControls = ([
     ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
+    ['exposure', 'Exposure'],
   ] as const).map(([key, label]) => ({
     key,
     label,
+    neutral: key === 'exposure' ? 0 : 1,
     button: element<HTMLButtonElement>(`[data-${key}]`),
     panel: element(`[data-${key}-controls]`),
     slider: element<HTMLInputElement>(`[data-${key}-slider]`),
@@ -171,11 +173,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       control.button.disabled = state === undefined || busy;
       control.button.setAttribute('aria-pressed', String(selectedAdjustment === control));
       control.panel.hidden = selectedAdjustment !== control;
-      control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? 1) * 100));
-      const relative = Number(control.slider.value) - 100;
-      control.value.textContent = `${relative > 0 ? '+' : ''}${relative}`;
+      control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
+      const relative = Number(control.slider.value) - control.neutral * 100;
+      const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} EV` : String(relative);
+      control.value.textContent = `${relative > 0 ? '+' : ''}${displayed}`;
       control.slider.disabled = state === undefined || busy;
-      control.slider.setAttribute('aria-valuetext', `${relative > 0 ? '+' : ''}${relative} ${control.key}`);
+      control.slider.setAttribute('aria-valuetext', `${control.value.textContent} ${control.key}`);
     }
     resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
     resetAdjustment.disabled = state === undefined || busy;
@@ -497,7 +500,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }, listen);
   }
   resetAdjustment.addEventListener('click', () => {
-    command(({ editor }) => editor.updateAdjustments({ [selectedAdjustment.key]: 1 }));
+    command(({ editor }) => editor.updateAdjustments({ [selectedAdjustment.key]: selectedAdjustment.neutral }));
     const menu = resetAdjustment.closest('details')!;
     menu.open = false;
     menu.querySelector('summary')!.focus({ preventScroll: true });

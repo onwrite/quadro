@@ -51,6 +51,44 @@ function escape(target: HTMLElement): void {
 }
 
 describe('embeddable editor', () => {
+  it('edits exposure in signed stops, groups input, cancels, resets to zero, and exports the active value', async () => {
+    const results: ImageEditorExport[] = [];
+    const { editor, element } = fixture({ onExport(result) { results.push(result); } }, 360);
+    await editor.loadImage(imageCanvas());
+    element('[data-exposure]').click();
+    const slider = element<HTMLInputElement>('[data-exposure-slider]');
+    expect([slider.min, slider.max, slider.value]).toEqual(['-200', '200', '0']);
+    const input = (value: string) => { slider.value = value; slider.dispatchEvent(new Event('input')); };
+    input('-50'); input('-100');
+    expect(element('[data-exposure-value]').textContent).toBe('-1.00 EV');
+    expect(slider.getAttribute('aria-valuetext')).toBe('-1.00 EV exposure');
+    slider.dispatchEvent(new Event('change'));
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(0);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    element('[data-redo]').click();
+    input('100'); escape(slider);
+    expect(slider.valueAsNumber).toBe(-100);
+    element('summary[aria-label="More adjustment options"]').click();
+    element('[data-adjustment-reset]').click();
+    expect(slider.valueAsNumber).toBe(0);
+    element('[data-undo]').click();
+    expect(slider.valueAsNumber).toBe(-100);
+    // Done commits a draft and renders it from the source, without an Apply step.
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    input('50');
+    expect(element('[data-exposure-value]').textContent).toBe('+0.50 EV');
+    element('[data-export]').click();
+    await expect.poll(() => results.length).toBe(1);
+    const bitmap = await createImageBitmap(results[0]!.blob);
+    try {
+      const target = imageCanvas(); target.getContext('2d')!.drawImage(bitmap, 0, 0);
+      expect(Array.from(target.getContext('2d')!.getImageData(0, 0, 1, 1).data)).toEqual([95, 141, 187, 255]);
+    } finally { bitmap.close(); }
+    expect(slider.valueAsNumber).toBe(50);
+    expect(element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(100);
+  });
+
   it('keeps zoom steps in the requested direction when Fit is below the preset range', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas(100, 2000));

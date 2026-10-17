@@ -90,8 +90,14 @@ function boostChroma(lightness: number, a: number, b: number, amount: number, rg
 }
 
 /** @internal Adjusts source pixels in place; alpha is untouched and RGB is quantized only on write. */
-export function applyAdjustments(data: Uint8ClampedArray, brightness: number, contrast: number, saturation: number): void {
-  if (brightness === 1 && contrast === 1 && saturation === 1) return;
+export function applyAdjustments(data: Uint8ClampedArray, brightness: number, contrast: number, saturation: number, exposure: number): void {
+  if (brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return;
+  const exposureGain = 2 ** exposure;
+  // A rational shoulder joins the linear response with matching slope at 0.75.
+  // Its strength tends to zero at neutral, and maps exposed source white to 1.
+  // Negative stops remain an exact light multiplier, including source white.
+  const knee = 0.75;
+  const shoulder = exposure > 0 ? (exposureGain - 1) / ((1 - knee) * (exposureGain - knee)) : 0;
   // Limit the curve's strength: gray ramps remain monotonic even at either end.
   // The document's neutral value is still 1; 0 no longer means zero light.
   const strength = 0.75 * (brightness - 1);
@@ -102,6 +108,18 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
     let red = linear[data[offset]!]!;
     let green = linear[data[offset + 1]!]!;
     let blue = linear[data[offset + 2]!]!;
+    if (exposure !== 0) {
+      let gain = exposureGain;
+      const peak = Math.max(red, green, blue) * gain;
+      if (shoulder > 0 && peak > knee) {
+        const excess = peak - knee;
+        gain *= (knee + excess / (1 + shoulder * excess)) / peak;
+      }
+      // One gain retains channel proportions; individual channels never clip.
+      red *= gain;
+      green *= gain;
+      blue *= gain;
+    }
     if (strength !== 0) {
       const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
       // Darken by luminance; brighten by available channel headroom. One shared

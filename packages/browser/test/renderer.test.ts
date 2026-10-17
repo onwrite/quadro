@@ -85,6 +85,60 @@ function oklab(pixel: readonly number[]): number[] {
 }
 
 describe('Canvas renderer pixels', () => {
+  it('applies exposure in linear-light stops with ordered highlights, unchanged alpha, and source-quality PNG parity', async () => {
+    const ramp = Array.from({ length: 256 }, (_, value) => [value, value, value, 255]);
+    const colors = [...ramp, [200, 100, 40, 255], [100, 150, 200, 128]];
+    const { renderer, state, bitmap } = await fixture(colors.length, 1, colors);
+    const target = canvas(colors.length, 1);
+    const linear = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    const encode = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    let previous: number[][] | null = null;
+    for (const exposure of [-2, -1, 0, 0.01, 1, 2]) {
+      const edited = updateImageAdjustments(state, { exposure });
+      renderer.render(target, edited);
+      const output = pixels(target);
+      if (previous) for (let index = 0; index < 257; index++) expect(output[index]![0]).toBeGreaterThanOrEqual(previous[index]![0]!);
+      previous = output;
+      expect(output[0]).toEqual([0, 0, 0, 255]);
+      expect(output[257]![3]).toBe(128);
+      for (let index = 1; index < 256; index++) {
+        expect(output[index]![0]).toBeGreaterThanOrEqual(output[index - 1]![0]!);
+        if (exposure <= 0 || linear(index / 255) * 2 ** exposure <= 0.75) {
+          expect(Math.abs(output[index]![0]! - encode(linear(index / 255) * 2 ** exposure))).toBeLessThan(0.51);
+        }
+      }
+      if (exposure >= 0) {
+        expect(output[255]).toEqual([255, 255, 255, 255]);
+        expect(new Set(output.slice(192, 255).map(pixel => pixel[0])).size).toBeGreaterThan(3);
+      }
+      if (exposure === 0) expect(output.slice(0, 257)).toEqual(colors.slice(0, 257));
+      // The shoulder uses a shared gain, preserving linear RGB proportions.
+      const actual = output[256]!.slice(0, 3).map(v => linear(v / 255));
+      const source = colors[256]!.slice(0, 3).map(v => linear(v / 255));
+      for (let channel = 1; channel < 3; channel++) {
+        expect(Math.abs(actual[channel]! / actual[0]! - source[channel]! / source[0]!)).toBeLessThan(0.005);
+      }
+      // Use equivalent PNG round trips for Firefox's native translucent RGB quantization.
+      const nativePng = await new Promise<Blob>((resolve, reject) => target.toBlob(
+        blob => blob ? resolve(blob) : reject(new Error('Native PNG encoding failed.')), 'image/png',
+      ));
+      expect(pixels(await decode(await renderer.exportPng(edited)))).toEqual(pixels(await decode(nativePng)));
+    }
+    // Exposure precedes brightness, using floating-point light without byte rounding between them.
+    const originalColor = colors[256]!.slice(0, 3).map(v => linear(v / 255));
+    const luminance = originalColor[0]! * 0.5 * 0.2126 + originalColor[1]! * 0.5 * 0.7152 + originalColor[2]! * 0.5 * 0.0722;
+    renderer.render(target, updateImageAdjustments(state, { exposure: -1, brightness: 0 }));
+    for (let channel = 0; channel < 3; channel++) {
+      expect(Math.abs(pixels(target)[256]![channel]! - encode(originalColor[channel]! * 0.5 * (0.25 + 0.75 * luminance)))).toBeLessThan(0.51);
+    }
+    // Changing only exposure must invalidate the adjusted-source cache.
+    renderer.render(target, updateImageAdjustments(state, { exposure: -1 }));
+    renderer.render(target, state);
+    expect(pixels(target).slice(0, 257)).toEqual(colors.slice(0, 257));
+    const original = canvas(colors.length, 1); original.getContext('2d')!.drawImage(bitmap, 0, 0);
+    expect(pixels(original).slice(0, 257)).toEqual(colors.slice(0, 257));
+  });
+
   it.each([false, true])('adjusts source RGB without changing alpha, annotations, or the original (HTML-only buffers: %s)', async htmlOnly => {
     const colors = [[60, 120, 180, 255], [200, 100, 40, 255], [100, 150, 200, 128], [0, 0, 0, 0], [240, 240, 240, 255], [85, 101, 171, 255]];
     const { bitmap, renderer, state } = await fixture(3, 2, colors);
@@ -130,7 +184,10 @@ describe('Canvas renderer pixels', () => {
     Reflect.deleteProperty(legacy.adjustments, 'contrast');
     renderer.render(target, legacy);
     expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
-    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0, saturation: 0 }), {
+    Reflect.deleteProperty(legacy.adjustments, 'exposure');
+    renderer.render(target, legacy);
+    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
+    const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0, saturation: 0, exposure: -1 }), {
       type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
       opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
     });

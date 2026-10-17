@@ -26,7 +26,8 @@ export interface ImageHistory {
 }
 
 function sameEdits(left: ImageDocument, right: ImageDocument): boolean {
-  return left.adjustments.brightness === right.adjustments.brightness &&
+  return left.adjustments.exposure === right.adjustments.exposure &&
+    left.adjustments.brightness === right.adjustments.brightness &&
     left.adjustments.contrast === right.adjustments.contrast &&
     left.adjustments.saturation === right.adjustments.saturation &&
     sameGeometry(left.geometry, right.geometry) && sameAnnotations(left.annotations, right.annotations);

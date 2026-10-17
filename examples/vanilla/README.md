@@ -54,7 +54,10 @@ middle gray, and white anchored. Its -100 setting softens contrast while retaini
 detail. Saturation -100 produces perceptual grayscale; positive values increase
 color intensity in Oklab while preserving lightness and hue. Boosts use available
 sRGB headroom gradually, so vivid colors do not hit an early hard plateau. All three sliders display and announce signed adjustment values.
-Source adjustments apply in brightness/contrast/saturation order, retaining
+Exposure uses a −2.00 to +2.00 EV scale, with 0.00 unchanged. Each stop doubles
+or halves linear light below the highlight shoulder; positive values roll bright
+tones smoothly toward white. Reset exposure returns to 0.
+Source adjustments apply in exposure/brightness/contrast/saturation order, retaining
 floating-point intermediates and encoding/rounding to 8 bits once at the end.
 Annotation paint and alpha are unchanged.
 Slider gestures use a temporary smaller preview for responsive feedback, followed
@@ -198,7 +201,8 @@ size reset, and repeated crops at fractional source coordinates.
 Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
 annotation paint, whole-edit undo/redo, release/keyboard commit boundaries, Escape, secondary resets, no-op redo
 preservation, and replacement/teardown.
-Core, browser SDK, and UI tests run separately. The browser SDK and UI suites run
+Core, browser SDK, and UI tests run separately, including exposure composition,
+preview/export consistency, and gesture history. The browser SDK and UI suites run
 in Chromium, Firefox, and WebKit. Selection geometry and rectangle-gesture tests
 live with their implementation in the UI package; its embedding tests also check
 style/keyboard isolation, callback exports, and mount/load/destroy ownership. The demo integration suite remains on Chromium because its

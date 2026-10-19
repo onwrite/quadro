@@ -89,7 +89,6 @@ describe('vanilla SDK demo', () => {
   }
 
   async function resetAdjustment(key: 'brightness' | 'contrast' | 'saturation'): Promise<void> {
-    await page.getByLabelText('More adjustment options', { exact: true }).click();
     await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
   }
 
@@ -102,7 +101,7 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Restore natural size', exact: true }).click();
   }
 
-  it('previews brightness beneath annotations, commits on release, and resets through secondary options', async () => {
+  it('previews brightness beneath annotations, commits on release, and resets directly in the desktop panel', async () => {
     const { root } = await fixture();
     await open(await imageFile('brightness.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('brightness.png');
@@ -114,7 +113,6 @@ describe('vanilla SDK demo', () => {
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
     await showTool('Finetune');
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     setAdjustment(root, 'brightness', 125);
     setAdjustment(root, 'brightness', 150);
     await expect.poll(previewPixel).toEqual([92, 103, 114, 255]);
@@ -135,12 +133,10 @@ describe('vanilla SDK demo', () => {
     expect((await exportPixels()).pixels).toEqual(original.pixels);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     await resetAdjustment('brightness');
     await expect.poll(previewPixel).toEqual([80, 90, 100, 255]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     await resetAdjustment('brightness');
     releaseAdjustment(root, 'brightness');
     expect((await exportPixels()).pixels).toEqual(original.pixels);
@@ -154,17 +150,14 @@ describe('vanilla SDK demo', () => {
 
   it.each(['contrast', 'saturation'] as const)('combines %s with earlier adjustments, applies one undo step, and resets only that adjustment', async key => {
     const { root } = await fixture();
-    const label = key === 'contrast' ? 'Contrast' : 'Saturation';
     await open(await imageFile(`${key}.png`));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`${key}.png`);
     await showTool('Annotate');
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     await showTool('Finetune');
-    await page.getByRole('button', { name: 'Brightness', exact: true }).click();
     setAdjustment(root, 'brightness', 150);
     releaseAdjustment(root, 'brightness');
     if (key === 'saturation') {
-      await page.getByRole('button', { name: 'Contrast', exact: true }).click();
       setAdjustment(root, 'contrast', 50);
       releaseAdjustment(root, 'contrast');
     }
@@ -173,7 +166,6 @@ describe('vanilla SDK demo', () => {
     const resetPixel = key === 'contrast' ? [92, 103, 114, 255] : [95, 106, 118, 255];
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
-    await page.getByRole('button', { name: label, exact: true }).click();
     setAdjustment(root, key, 150);
     setAdjustment(root, key, 50);
     await expect.poll(previewPixel).toEqual(expected);
@@ -192,12 +184,10 @@ describe('vanilla SDK demo', () => {
     expect((await exportPixels()).pixels).toEqual(prior.pixels);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(combined.pixels);
-    await page.getByRole('button', { name: label, exact: true }).click();
     await resetAdjustment(key);
     await expect.poll(previewPixel).toEqual(resetPixel);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(combined.pixels);
-    await page.getByRole('button', { name: label, exact: true }).click();
     await resetAdjustment(key);
     releaseAdjustment(root, key);
     expect(root.querySelector<HTMLInputElement>('[data-brightness-slider]')!.valueAsNumber).toBe(150);
@@ -209,14 +199,12 @@ describe('vanilla SDK demo', () => {
 
   it.each(['brightness', 'contrast', 'saturation'] as const)('preserves redo on canceled/unchanged %s and cancels drafts on image replacement or teardown', async key => {
     const { root, dispose } = await fixture();
-    const label = key.charAt(0).toUpperCase() + key.slice(1);
     await open(await imageFile(`cancel-${key}.png`));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`cancel-${key}.png`);
     await showTool('Annotate');
     await page.getByRole('button', { name: 'Line', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await showTool('Finetune');
-    await page.getByRole('button', { name: label, exact: true }).click();
     for (const finish of ['Escape', 'unchanged'] as const) {
       setAdjustment(root, key, 50);
       expect(root.querySelector(`[data-${key}-value]`)!.textContent).toBe('-50');
@@ -232,13 +220,11 @@ describe('vanilla SDK demo', () => {
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     }
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    await page.getByRole('button', { name: label, exact: true }).click();
     setAdjustment(root, key, 50);
     await open(await imageFile('replacement.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('replacement.png · 90 × 60');
     expect(root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!.valueAsNumber).toBe(100);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    await page.getByRole('button', { name: label, exact: true }).click();
     setAdjustment(root, key, 150);
     dispose();
     expect(root.childElementCount).toBe(0);
@@ -277,9 +263,9 @@ describe('vanilla SDK demo', () => {
     const left = (canvas.width - 240) / 2;
     const top = (canvas.height - 160) / 2;
     await expect.poll(() => Array.from(canvas.getContext('2d')!.getImageData(left + 80, top + 80, 1, 1).data)).toEqual(resized.pixel(80, 80));
-    await commands.demoPointer('down', canvas.clientWidth / 2, canvas.clientHeight / 2);
+    await commands.demoPointer('down', canvas.getBoundingClientRect().width / 2, canvas.getBoundingClientRect().height / 2);
     expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(true);
-    await commands.demoPointer('up', canvas.clientWidth / 2, canvas.clientHeight / 2);
+    await commands.demoPointer('up', canvas.getBoundingClientRect().width / 2, canvas.getBoundingClientRect().height / 2);
     expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(false);
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
     expect((await exportPixels()).pixels).toEqual(resized.pixels);
@@ -465,7 +451,9 @@ describe('vanilla SDK demo', () => {
     const top = (canvas.height - 80) / 2;
     await expect.poll(() => Array.from(canvas.getContext('2d')!.getImageData(left + 130, top + 40, 1, 1).data)).toEqual(cropped.pixel(130, 40));
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
-    await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(left + 124);
+    // The sidebar can leave a fractional CSS width; backing pixels are rounded.
+    const cssLeft = (canvas.getBoundingClientRect().width - 240) / 2;
+    await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(cssLeft + 124);
     // A second crop must map through the previous source offset and orientation too.
     await showTool('Crop');
     await setCrop(10, 20, 100, 40);
@@ -529,7 +517,7 @@ describe('vanilla SDK demo', () => {
     };
     try {
       await commands.demoDensity(2);
-      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 2);
+      await expect.poll(() => canvas.width).toBe(Math.round(canvas.getBoundingClientRect().width * 2));
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
       await showTool('Crop');
       await showTool('Crop');
@@ -565,7 +553,7 @@ describe('vanilla SDK demo', () => {
       await commands.demoPointer('down', start.x, start.y);
       await commands.demoPointer('move', start.x - 10, start.y - 10);
       await commands.demoDensity(3);
-      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 3);
+      await expect.poll(() => canvas.width).toBe(Math.round(canvas.getBoundingClientRect().width * 3));
       expect(values()).toEqual([0, 0, 120, 80]);
       await commands.demoPointer('up', start.x - 30, start.y - 30);
       expect(values()).toEqual([0, 0, 120, 80]);
@@ -585,7 +573,7 @@ describe('vanilla SDK demo', () => {
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     async function check(width: number, height: number, colors: number[][]) {
       expect(root.querySelector('[data-image-info]')?.textContent).toContain(`${width} × ${height}`);
-      const scale = Math.min((canvas.clientWidth - 48) / width, (canvas.clientHeight - 48) / height, 1);
+      const scale = Math.min((canvas.getBoundingClientRect().width - 48) / width, (canvas.getBoundingClientRect().height - 48) / height, 1);
       const points = [[10, 10], [width - 11, 10], [10, height - 11], [width - 11, height - 11]];
       await expect.poll(() => points.map(([x, y]) => Array.from(canvas.getContext('2d')!.getImageData(
         Math.round((canvas.width - width * scale) / 2 + x! * scale),
@@ -628,16 +616,16 @@ describe('vanilla SDK demo', () => {
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
-    const left = (canvas.clientWidth - 120) / 2;
-    const top = (canvas.clientHeight - 80) / 2;
+    const left = (canvas.getBoundingClientRect().width - 120) / 2;
+    const top = (canvas.getBoundingClientRect().height - 80) / 2;
     await commands.demoPointer('down', left + 60, top + 40);
     expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]'), button => button.disabled)).toEqual([true, true, true, true]);
     await commands.demoPointer('up', left + 72, top + 48);
     await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
     await showTool('Annotate');
-    const outputLeft = (canvas.clientWidth - 80) / 2;
-    const outputTop = (canvas.clientHeight - 120) / 2;
+    const outputLeft = (canvas.getBoundingClientRect().width - 80) / 2;
+    const outputTop = (canvas.getBoundingClientRect().height - 120) / 2;
     const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
     await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 16);
     expect(path.getBoundingClientRect().width).toBeCloseTo(32);
@@ -673,8 +661,8 @@ describe('vanilla SDK demo', () => {
     expect(list.selectedIndex).toBe(0);
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('1');
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
-    const left = (canvas.clientWidth - 120) / 2;
-    const top = (canvas.clientHeight - 80) / 2;
+    const left = (canvas.getBoundingClientRect().width - 120) / 2;
+    const top = (canvas.getBoundingClientRect().height - 80) / 2;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
     const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
     await expect.poll(outlineLeft).toBeCloseTo(left + 36);
@@ -692,7 +680,7 @@ describe('vanilla SDK demo', () => {
     expect(beforeMove.pixel(90, 48)).toEqual([80, 90, 100, 255]);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
-    await expect.poll(outlineLeft).toBeCloseTo(canvas.clientWidth / 2 - 24);
+    await expect.poll(outlineLeft).toBeCloseTo(canvas.getBoundingClientRect().width / 2 - 24);
     const moved = await exportPixels();
     expect([moved.name, moved.width, moved.height]).toEqual(['small-edited.png', 120, 80]);
     expect(moved.pixel(40, 40)).toEqual([80, 90, 100, 255]);
@@ -724,7 +712,7 @@ describe('vanilla SDK demo', () => {
     (root.host as HTMLElement).style.width = '1000px';
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
-    await expect.poll(() => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(canvas.clientWidth / 2 - 24);
+    await expect.poll(() => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(canvas.getBoundingClientRect().width / 2 - 24);
     await page.getByRole('button', { name: 'Remove selected', exact: true }).click();
     await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -775,9 +763,9 @@ describe('vanilla SDK demo', () => {
     };
     try {
       await commands.demoDensity(2);
-      await expect.poll(() => canvas.width).toBe(canvas.clientWidth * 2);
+      await expect.poll(() => canvas.width).toBe(Math.round(canvas.getBoundingClientRect().width * 2));
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
-      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 48);
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.getBoundingClientRect().width / 2 + 48);
       const start = corner();
       expect(handle.getBoundingClientRect().width).toBeCloseTo(10);
       await commands.demoPointer('down', start.x, start.y);
@@ -788,14 +776,14 @@ describe('vanilla SDK demo', () => {
       zoom.value = '1';
       zoom.dispatchEvent(new Event('change'));
       await commands.demoPointer('up', start.x + 12, start.y + 8);
-      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 24);
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.getBoundingClientRect().width / 2 + 24);
       const original = corner();
       await commands.demoPointer('down', original.x, original.y);
       await commands.demoPointer('up', original.x + 12, original.y + 8);
       const resized = await exportPixels();
       expect(resized.pixel(90, 60)[1]).toBeGreaterThan(110);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
-      await expect.poll(() => corner().x).toBeCloseTo(canvas.clientWidth / 2 + 24);
+      await expect.poll(() => corner().x).toBeCloseTo(canvas.getBoundingClientRect().width / 2 + 24);
       await page.getByRole('button', { name: 'Line', exact: true }).click();
       await expect.poll(() => handles.getAttribute('visibility')).toBe('hidden');
       const nw = root.querySelector<SVGEllipseElement>('[data-resize-corner="nw"] ellipse:last-child')!.getBoundingClientRect();
@@ -870,8 +858,9 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('1');
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    // Use exact display dimensions; fractional widths are rounded only for backing pixels.
+    const width = canvas.getBoundingClientRect().width;
+    const height = canvas.getBoundingClientRect().height;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
     const outlineLeft = () => path.getBoundingClientRect().left - canvas.getBoundingClientRect().left;
     await expect.poll(outlineLeft).toBeCloseTo(width / 2 - 24);
@@ -880,16 +869,16 @@ describe('vanilla SDK demo', () => {
     try {
       await commands.demoDensity(2);
       await expect.poll(() => window.devicePixelRatio).toBe(2);
-      await expect.poll(() => canvas.width).toBe(width * 2);
-      expect(canvas.clientWidth).toBe(width);
-      expect(canvas.height).toBe(height * 2);
+      await expect.poll(() => canvas.width).toBe(Math.round(width * 2));
+      expect(canvas.getBoundingClientRect().width).toBe(width);
+      expect(canvas.height).toBe(Math.round(height * 2));
       await expect.poll(outlineLeft).toBeCloseTo(width / 2 - 24);
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
       await commands.demoPointer('up', width / 2 + 12, height / 2 + 8);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
       await commands.demoDensity(3);
-      await expect.poll(() => canvas.width).toBe(width * 3);
+      await expect.poll(() => canvas.width).toBe(Math.round(width * 3));
     } finally {
       dispose();
       await commands.demoDensity(1);

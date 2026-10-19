@@ -17,8 +17,15 @@ the command after changing SDK source to rebuild its package exports.
 
 The original sample photograph is bundled locally, with no external image requests.
 Its [provenance and generation prompt](src/assets/README.md) are included in the repo.
-The charcoal editor uses a left tool rail on desktop and a bottom rail on narrow
-containers. Choose Crop, Finetune, Annotate, or Resize to reveal that tool's controls.
+The charcoal editor uses horizontal tool buttons above the image on desktop,
+a left rail on medium containers, and a bottom rail on narrow containers.
+Choose Crop, Finetune, Annotate, or Resize to reveal that tool's controls.
+On desktop, every tool uses the same transparent right-hand panel. Its header aligns
+with the tool buttons; horizontal and vertical dividers separate the image and options.
+Finetune shows all four sliders with colored tracks, value readouts, and individual
+resets. Crop, annotation, and resize controls stay in that panel too, keeping the
+image area steady when switching tools. Smaller containers keep compact bottom
+controls and adjustment tabs.
 The centered toolbar holds history and preview zoom; the yellow Done button downloads
 the edited PNG. Open image is the folder button at the top left.
 

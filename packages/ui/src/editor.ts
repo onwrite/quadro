@@ -87,6 +87,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     panel: element(`[data-${key}-controls]`),
     slider: element<HTMLInputElement>(`[data-${key}-slider]`),
     value: element(`[data-${key}-value]`),
+    reset: element<HTMLButtonElement>(`[data-reset-${key}]`),
   }));
   const events = new AbortController();
   let active: Session | null = null;
@@ -172,13 +173,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     for (const control of adjustmentControls) {
       control.button.disabled = state === undefined || busy;
       control.button.setAttribute('aria-pressed', String(selectedAdjustment === control));
-      control.panel.hidden = selectedAdjustment !== control;
+      control.panel.dataset.selected = String(selectedAdjustment === control);
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
       const relative = Number(control.slider.value) - control.neutral * 100;
       const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} EV` : String(relative);
       control.value.textContent = `${relative > 0 ? '+' : ''}${displayed}`;
       control.slider.disabled = state === undefined || busy;
+      const position = (Number(control.slider.value) - Number(control.slider.min)) / (Number(control.slider.max) - Number(control.slider.min));
+      control.slider.style.setProperty('--range-fill', `${position * 100}%`);
       control.slider.setAttribute('aria-valuetext', `${control.value.textContent} ${control.key}`);
+      control.reset.disabled = state === undefined || busy || state.document.adjustments[control.key] === control.neutral;
     }
     resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
     resetAdjustment.disabled = state === undefined || busy;
@@ -469,6 +473,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   redo.addEventListener('click', () => history('redo'), listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
   for (const control of adjustmentControls) {
+    control.reset.addEventListener('click', () => {
+      command(({ editor }) => editor.updateAdjustments({ [control.key]: control.neutral }));
+      control.slider.focus({ preventScroll: true });
+    }, listen);
+    control.slider.addEventListener('focus', () => {
+      selectedAdjustment = control;
+      syncControls();
+    }, listen);
     control.button.addEventListener('click', () => command(() => {
       activeTool = 'finetune';
       selectedAdjustment = control;

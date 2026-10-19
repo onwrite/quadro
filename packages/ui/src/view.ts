@@ -1,9 +1,16 @@
 import { icon } from './icons.js';
 
 function adjustment(key: string, label: string): string {
-  return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" role="group" aria-label="${label} adjustment" hidden>
-    <label class="adjustment-slider"><span class="sr-only">${label}</span><input data-${key}-slider aria-label="${label}" type="range" min="${key === 'exposure' ? '-200' : '0'}" max="200" step="1" value="${key === 'exposure' ? '0' : '100'}" /><span data-${key}-value class="adjustment-value">0</span></label>
+  return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" data-selected="false" role="group" aria-label="${label} adjustment">
+    <div class="adjustment-slider">
+      <div class="adjustment-heading"><label class="adjustment-label" for="${key}-slider">${label}</label><div class="adjustment-readout"><span data-${key}-value class="adjustment-value">0</span><button data-reset-${key} class="adjustment-reset" type="button" aria-label="Reset ${key}" title="Reset ${key}" disabled>${icon('rotate-2')}</button></div></div>
+      <input data-${key}-slider id="${key}-slider" aria-label="${label}" type="range" min="${key === 'exposure' ? '-200' : '0'}" max="200" step="1" value="${key === 'exposure' ? '0' : '100'}" />
+    </div>
   </div>`;
+}
+
+function toolHeading(label: string, title: string, symbol: string): string {
+  return `<header class="tool-heading"><span class="tool-symbol">${symbol}</span><div><p>${label}</p><h2>${title}</h2></div></header>`;
 }
 
 export const view = `<section class="workbench" aria-label="Image editor">
@@ -28,23 +35,27 @@ export const view = `<section class="workbench" aria-label="Image editor">
   </div>
   <div class="tool-dock">
     <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls">
+      ${toolHeading('Finetune', 'Light &amp; color', icon('adjustments-horizontal'))}
       <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
       <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>Exposure</button></div>
       <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation" hidden>
-      <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}</button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}</button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}</button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}</button></div>
+      ${toolHeading('Crop', 'Crop &amp; orient', icon('crop'))}
+      <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}<span class="orientation-label">Rotate left</span></button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}<span class="orientation-label">Rotate right</span></button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}<span class="orientation-label">Flip horizontal</span></button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}<span class="orientation-label">Flip vertical</span></button></div>
       <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
         <div class="crop-fields"><label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label><label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label><label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label><label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label></div>
 
       </div>
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
+      ${toolHeading('Annotate', 'Shapes &amp; lines', icon('pencil'))}
       <div class="add-tools"><button data-rectangle class="pill-button" type="button" disabled>${icon('rectangle')} Rectangle</button><button data-line class="pill-button" type="button" disabled>${icon('line')} Line</button></div>
       <div class="scene-tools"><label for="annotation-list">On this image <span data-count class="count">0</span></label><select data-annotations id="annotation-list" aria-label="Annotations" disabled></select><button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button></div>
       <p data-scene-empty class="tool-hint">Add a shape, then drag it into place.</p><p class="annotation-hint">Drag to move. Drag rectangle corners to resize.</p>
     </aside>
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
+      ${toolHeading('Resize', 'Image size', icon('resize'))}
       <form data-output-size class="output-size" aria-label="Output size"><fieldset data-size-controls disabled><legend class="sr-only">Output size in pixels</legend><div class="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div><details class="tool-options"><summary aria-label="More resize options">More</summary><div class="tool-menu"><button data-output-reset type="button">Restore natural size</button></div></details></fieldset></form>
     </section>
   </div>

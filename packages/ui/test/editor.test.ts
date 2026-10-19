@@ -51,6 +51,91 @@ function escape(target: HTMLElement): void {
 }
 
 describe('embeddable editor', () => {
+  it('keeps every desktop tool in the same right panel with stable image bounds and working edits', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas());
+    const stage = element('[data-stage]');
+    const bounds = stage.getBoundingClientRect().toJSON();
+    const tools = element('.tool-rail').getBoundingClientRect();
+    expect(tools.bottom).toBeLessThan(stage.getBoundingClientRect().top);
+    expect(element('[data-tool="crop"]').getBoundingClientRect().left).toBe(stage.getBoundingClientRect().left);
+    let previousRight = tools.left;
+    for (const button of element('.tool-rail').querySelectorAll('button')) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.width).toBeGreaterThan(40);
+      expect(rect.height).toBeGreaterThan(40);
+      expect(rect.top).toBeGreaterThanOrEqual(tools.top);
+      expect(rect.bottom).toBeLessThanOrEqual(tools.bottom);
+      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      expect(rect.right).toBeLessThanOrEqual(tools.right);
+      expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+      previousRight = rect.right;
+    }
+    for (const tool of ['crop', 'annotate', 'resize', 'finetune']) {
+      element(`[data-tool="${tool}"]`).click();
+      const panel = element(`[data-panel="${tool}"]`);
+      expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
+      expect(stage.getBoundingClientRect().toJSON()).toEqual(bounds);
+      const panelBounds = panel.getBoundingClientRect();
+      const heading = panel.querySelector<HTMLElement>('.tool-heading')!.getBoundingClientRect();
+      expect(heading.top).toBe(tools.top);
+      expect(heading.bottom).toBe(tools.bottom);
+      expect(element('.tool-dock').getBoundingClientRect().left).toBe(tools.right);
+      for (const control of panel.querySelectorAll<HTMLElement>('input, select, .geometry-tools button, .add-tools button')) {
+        const rect = control.getBoundingClientRect();
+        expect(rect.width).toBeGreaterThan(0);
+        expect(rect.left).toBeGreaterThanOrEqual(panelBounds.left);
+        expect(rect.right).toBeLessThanOrEqual(panelBounds.right);
+      }
+    }
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    expect(element('[data-count]').textContent).toBe('1');
+    element('[data-tool="resize"]').click();
+    const width = element<HTMLInputElement>('[data-output-width]');
+    width.value = '30'; width.dispatchEvent(new Event('input')); width.dispatchEvent(new Event('change'));
+    expect(element<HTMLInputElement>('[data-output-height]').valueAsNumber).toBe(20);
+    element('[data-undo]').click();
+    expect(width.valueAsNumber).toBe(24);
+    expect(element('[data-count]').textContent).toBe('1');
+  });
+
+  it('exposes every desktop adjustment in the right panel and keeps resets and compact switching undoable', async () => {
+    const { editor, element, container } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas());
+    const panel = element('[data-panel="finetune"]');
+    const stage = element('[data-stage]');
+    expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    expect(getComputedStyle(element('.tune-tabs')).display).toBe('none');
+    for (const key of ['brightness', 'contrast', 'saturation', 'exposure']) {
+      expect(element(`[data-${key}-slider]`).getBoundingClientRect().height).toBeGreaterThan(0);
+    }
+    const brightness = element<HTMLInputElement>('[data-brightness-slider]');
+    brightness.value = '130'; brightness.dispatchEvent(new Event('input')); brightness.dispatchEvent(new Event('change'));
+    const exposure = element<HTMLInputElement>('[data-exposure-slider]');
+    exposure.focus(); exposure.value = '75'; exposure.dispatchEvent(new Event('input')); exposure.dispatchEvent(new Event('change'));
+    expect(element('[data-exposure-value]').textContent).toBe('+0.75 EV');
+    element('[data-reset-exposure]').click();
+    expect(exposure.valueAsNumber).toBe(0);
+    expect(brightness.valueAsNumber).toBe(130);
+    expect(element<HTMLButtonElement>('[data-reset-exposure]').disabled).toBe(true);
+    element('[data-undo]').click();
+    expect(exposure.valueAsNumber).toBe(75);
+    element('[data-reset-brightness]').click();
+    expect(brightness.valueAsNumber).toBe(100);
+    expect(exposure.valueAsNumber).toBe(75);
+    // The same input elements survive an embedded container's breakpoint change.
+    container.style.width = '480px';
+    await expect.poll(() => getComputedStyle(element('.tune-tabs')).display).toBe('flex');
+    element('[data-exposure]').click();
+    expect(exposure.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(brightness.getBoundingClientRect().height).toBe(0);
+    expect(exposure.valueAsNumber).toBe(75);
+    container.style.width = '1100px';
+    await expect.poll(() => brightness.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(element<HTMLInputElement>('[data-exposure-slider]')).toBe(exposure);
+  });
+
   it('edits exposure in signed stops, groups input, cancels, resets to zero, and exports the active value', async () => {
     const results: ImageEditorExport[] = [];
     const { editor, element } = fixture({ onExport(result) { results.push(result); } }, 360);
@@ -152,8 +237,8 @@ describe('embeddable editor', () => {
     expect(first.element<HTMLButtonElement>('[data-export]').disabled).toBe(true);
     expect(getComputedStyle(first.sibling).fontSize).toBe('37px');
     expect(getComputedStyle(first.element('[data-export]')).fontSize).not.toBe('37px');
-    expect(getComputedStyle(first.element('.tool-rail')).flexDirection).toBe('row');
-    expect(getComputedStyle(second.element('.tool-rail')).flexDirection).toBe('column');
+    expect(first.element('.tool-rail').getBoundingClientRect().top).toBeGreaterThanOrEqual(first.element('.tool-dock').getBoundingClientRect().bottom);
+    expect(second.element('.tool-rail').getBoundingClientRect().bottom).toBeLessThan(second.element('[data-stage]').getBoundingClientRect().top);
     await first.editor.loadImage(await imageFile('first.png'));
     await second.editor.loadImage(imageCanvas(16, 32), 'second.png');
     first.element('[data-rectangle]').click();

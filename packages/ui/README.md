@@ -81,13 +81,26 @@ saturation, and exposure; Annotate contains shape and selection controls; Resize
 output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
-Selecting an adjustment only changes the visible slider. Moving it previews immediately.
+At container widths of 900px and above, every tool occupies the same transparent,
+right-hand panel. Horizontal tool buttons sit above the image, aligned with the
+options header. A continuous horizontal divider separates the headers from their
+content, meeting the vertical divider between the image area and options.
+The stage keeps its dimensions when switching tools.
+Crop groups orientation buttons and crop fields; Annotate groups shape creation,
+selection, and removal; Resize groups dimensions and aspect locking. Finetune keeps
+all four labeled sliders visible, with distinct color accents, signed value readouts,
+and individual undoable reset buttons. Neutral values disable their reset.
+Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
+to reveal a slider, with More containing its reset.
+The same inputs and document state persist when the container crosses the breakpoint.
+
+Moving a slider previews immediately.
 Pointer release commits the entire drag as one undo step; a held keyboard key and its
 repeats commit on key release. Native change events support assistive input. Switching
 tools, leaving a slider, or pressing Done also finishes a pending adjustment. Escape,
 lost capture, window blur, or a layout/density change during a drag cancel the unfinished
 gesture. A canceled gesture stays canceled until its pointer or held key is released.
-Reset for the selected adjustment lives under More and is itself undoable.
+Resets change only their own adjustment and are undoable.
 
 Exposure uses a −2.00 to +2.00 EV (stops) scale, with 0.00 unchanged and 0.01-stop
 steps. Positive values use smooth highlight roll-off; negative values reduce light

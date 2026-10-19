@@ -4,8 +4,9 @@ Date: 2026-10-15
 
 **final result: passed**
 
-Latest pass: the direct-editing workflow follow-up supersedes earlier adjustment
-action rows and their screenshots in this report.
+Latest pass: the aligned desktop headers and dividers follow-up at the end of this report
+supersedes the earlier desktop control layouts. Earlier passes remain as
+comparison history; the direct-editing workflow is retained.
 
 ## Reference and intent
 
@@ -272,3 +273,337 @@ The final `pnpm check` passed production builds, all workspace TypeScript checks
 and 507 test executions: core 116, browser SDK 297, UI 72, and demo 22. The browser
 SDK and UI suites ran in Chromium, Firefox, and WebKit. The demo-only large-chunk
 advisory described above remains; no runtime dependencies were added.
+
+
+## Desktop Finetune panel — 2026-10-16
+
+final result: passed
+
+### Target and evidence
+
+The supplied reference is inspiration for the right-hand controls and use of color.
+The user explicitly requested an original treatment and retention of dark mode.
+This is an adaptation of the existing editor, not a pixel-for-pixel recreation.
+
+- Source visual truth: `artifacts/right-panel/reference.png` (1836 × 1288 pixels).
+- Implementation: `http://127.0.0.1:5173/`, `artifacts/right-panel/desktop.png`.
+- Desktop viewport: 1280 × 720 CSS pixels; browser DPR 2. The browser screenshot API
+  returned a 1280 × 720 PNG normalized to CSS resolution.
+- Compact evidence: `artifacts/right-panel/compact.png`, 487 × 853 pixels.
+- Full-view comparison: `artifacts/right-panel/comparison.png`, 1848 × 711 pixels.
+  Both images are normalized to 900 pixels wide, keeping their own aspect ratios.
+- Focused controls comparison: `artifacts/right-panel/controls-comparison.png`.
+  The source crop is (1350, 820)–(1790, 1180); the implementation crop is
+  (977, 192)–(1265, 567), enlarged proportionally to 440 pixels wide for inspection.
+- State: Finetune selected, bundled coastal photo, brightness 0, contrast 0,
+  saturation +15, exposure +0.25 EV. Compact evidence shows Exposure at 0.00 EV.
+
+The source's CSS viewport and capture density are unknown. Equal-width comparison
+supports layout and control inspection; it does not establish exact typographic or
+pixel fidelity. Its light theme, product image, circular dial, collaborative UI,
+and Save/Cancel flow are intentional exclusions from this task.
+
+### Findings
+
+No actionable P0, P1, or P2 issues remain.
+
+- **Fonts and typography:** existing system sans-serif retained. The panel has a
+  clear title, 13px adjustment labels, and aligned numeric readouts. Exposure retains
+  its EV unit. No unexpected truncation or wrapping in the inspected viewports.
+- **Spacing and layout:** desktop Finetune uses a dedicated, scrollable right panel
+  at editor container widths of at least 900px. The image keeps its aspect ratio.
+  Four sliders fit at 1280 × 720 without hiding persistent controls. Crop, Annotate,
+  and Resize retain their bottom controls. Compact widths keep the existing tabs.
+- **Colors and tokens:** charcoal surfaces, subtle separators, and the existing
+  yellow Done button remain. Warm amber, violet, mint, and blue distinguish the four
+  tracks. Labels and values provide meaning independently of color. Keyboard focus
+  remains visible, and neutral reset buttons are visibly disabled.
+- **Image and assets:** existing locally bundled photograph and licensed Tabler
+  icons are reused. No reference imagery, branding, fonts, or decorative dial was
+  copied. No generated assets or dependencies were necessary. The photo is sharp
+  and undistorted in the captured viewport.
+- **Copy and content:** actual supported adjustments are labeled Brightness,
+  Contrast, Saturation, and Exposure. Reset buttons name their own adjustment.
+  No new Apply/Cancel step, speculative controls, or reference-specific copy appears.
+
+### Interaction verification
+
+- Used all four exposed sliders directly in the in-app desktop browser.
+- Changed brightness and contrast independently; Undo restored only contrast.
+- Reset brightness inline; saturation and exposure remained independently editable.
+- Checked the compact Exposure tab in the existing narrow browser view.
+- No browser console errors were reported in the desktop preview.
+- UI suite: 78 executions passed across Chromium, Firefox, and WebKit. The new
+  regression checks all four visible desktop sliders, independent resets with
+  zero-neutral exposure, undo, and the same inputs surviving container breakpoints.
+- Demo suite: 22 executions passed, including crop/annotation alignment and PNG
+  downloads. Tests now operate exposed sliders and inline resets directly.
+- Workspace builds and TypeScript checks passed. The existing demo bundle-size
+  warning remains; no rendering-engine or dependency changes were introduced.
+
+### Comparison history
+
+The first full-view and focused visual comparisons found no actionable P0/P1/P2
+issues. No visual repair loop was needed. Integration validation exposed an old
+test assumption equating rounded canvas bitmap pixels with fractional CSS pixels;
+the selection assertion now compares CSS coordinates to CSS coordinates, without
+widening its tolerance. The corresponding demo suite passed afterward.
+
+### Implementation checklist
+
+- [x] Desktop controls visible without selecting adjustment tabs.
+- [x] Original dark styling with restrained color accents.
+- [x] One undoable reset per desktop adjustment.
+- [x] Compact controls and existing tools preserved.
+- [x] Cross-browser behavior, exports, console, and visual evidence checked.
+
+### Follow-up polish
+
+None required for this scope. Physical touch-device testing remains outside this
+desktop layout change; compact behavior was checked in the browser and UI suite.
+
+## Transparent, borderless panel — 2026-10-18
+
+final result: passed
+
+Removed the desktop Finetune dock's opaque fill and vertical divider at the user's
+request. Its computed background is `rgba(0, 0, 0, 0)` and left border width is `0px`,
+revealing the existing charcoal workbench.
+Verified the full 1280 × 720 desktop view in the in-app browser; labels, colored
+tracks, value readouts, and spacing remain readable. Evidence:
+`artifacts/right-panel/desktop-borderless.png`. UI build and TypeScript checks passed.
+
+## Shared desktop tool panel — 2026-10-18
+
+final result: passed
+
+### Target and visual evidence
+
+The user requested that Crop, Annotate, and Resize join Finetune on the right.
+The approved transparent, borderless Finetune view is the source visual truth:
+`artifacts/right-panel/desktop-borderless.png`. All four desktop views are captured
+at 1280 × 720 CSS pixels, browser DPR 2, normalized to 1280 × 720 PNGs by the browser.
+The common grid keeps the stage bounds fixed when switching tools.
+
+- Crop: `artifacts/right-panel/crop.png`, full-image crop and neutral orientation.
+- Annotate: `artifacts/right-panel/annotate.png`, one selected rectangle.
+- Resize: `artifacts/right-panel/resize.png`, 800 × 467 output with More expanded.
+- Full-view comparison: `artifacts/right-panel/all-tools-comparison.png`, 1328 × 820.
+  Four captures are shown at 640px wide without changing their aspect ratios.
+- Focused comparison: `artifacts/right-panel/all-tools-controls.png`, 1232 × 652.
+  Each panel is cropped at (977, 90)–(1265, 694), retaining native capture scale.
+- Compact captures: `compact-crop.png`, `compact-annotate.png`, and
+  `compact-resize.png` in the same directory, each 487 × 853 pixels.
+
+### Findings and fidelity surfaces
+
+No actionable P0/P1/P2 findings remain after the first full-view and focused visual
+comparison. This extends the approved layout; it introduces no new reference assets.
+
+- **Typography:** shared title hierarchy, system font, readable field labels, and
+  desktop text on orientation buttons. Compact layouts hide these extra headings
+  and labels to retain their existing density.
+- **Spacing/layout:** one scrollable right column for every tool. Crop uses two
+  columns for orientation and coordinates; Annotate separates creation from scene
+  selection; Resize groups dimensions and aspect lock. The natural-size menu opens
+  in normal flow so the panel does not clip it. No desktop controls overflow.
+- **Colors/tokens:** transparent background, no vertical divider, charcoal editor,
+  and yellow Done remain. Existing amber, violet, mint, and blue accents extend to
+  the small tool header icons without introducing color-only meaning.
+- **Image/assets:** the same bundled photograph and licensed icons are reused.
+  The image remains undistorted. Crop guides and annotation feedback retain their
+  existing source/output/viewport behavior.
+- **Copy/content:** existing tool names and actions remain. Titles describe their
+  supported controls; no confirmation step or speculative feature was introduced.
+
+### Validation and comparison history
+
+- UI suite: 81 passing executions across Chromium, Firefox, and WebKit. New coverage
+  checks each panel's position and field bounds, unchanged stage dimensions on tool
+  switches, working shape creation, resize, and undo.
+- Demo suite: all 22 editing/download tests pass. The shared fractional-width grid
+  exposed further integer-width assumptions in test expectations. CSS geometry now
+  uses exact bounding rectangles, while backing-pixel expectations round after
+  applying display density. Assertions retain their original tolerances.
+- Workspace builds and TypeScript checks passed, including the final demo build.
+  The existing demo-only chunk-size warning remains.
+- Live browser: checked all three desktop panels, created a rectangle, resized to
+  800 × 467, and restored natural dimensions. No console errors were reported.
+- Verified all three compact panels visually. Temporary desktop verification tabs
+  are closed; the user's local demo remains open.
+
+All requested layout changes are complete. No rendering-engine changes, new
+dependencies, or additional editing features were needed. Physical touch-device
+testing remains outside this desktop layout change.
+
+## Compact desktop tool navigation — 2026-10-18
+
+final result: passed
+
+### Target and evidence
+
+The user requested moving the large left tool buttons to the top of the right
+panel, with smaller icons and more room for the image. The supplied rail screenshot
+is `/var/folders/zg/1sfdfbqd30vg2315q_zj5rf40000gn/T/codex-clipboard-d1901268-8be6-431e-94c9-b5a17be50052.png`.
+The previous approved desktop view remains `artifacts/right-panel/desktop-borderless.png`.
+
+All desktop captures use the same 1280 × 720 CSS viewport, DPR 2, with screenshot
+output normalized to CSS resolution. Neutral Finetune: `top-tools-finetune.png`;
+Crop: `top-tools-crop.png`; Annotate: `top-tools-annotate.png`; Resize:
+`top-tools-resize.png`, all under `artifacts/right-panel/`. The compact view is
+`top-tools-compact.png`, 487 × 853 pixels.
+
+Opened the supplied reference and `top-tools-comparison.png` together for visual
+comparison. The 1304 × 1000 board includes the previous and current full views at
+half scale, native-scale right-panel crops, and the compact view. No P0/P1/P2
+visual findings remain.
+
+- **Typography:** all four tool labels remain visible. Desktop icons are 20px;
+  compact labels fit without clipping, with buttons over 40px in both dimensions.
+- **Spacing/layout:** the left rail column is removed at container widths ≥900px.
+  Tool buttons form one row above the existing right panel, aligned with its
+  content edges. The source photograph fits at 55% instead of the previous 49% in
+  this viewport. Panels scroll independently when needed; switching tools keeps
+  the stage bounds identical, including editors without an explicit host height.
+- **Colors/tokens:** charcoal, yellow Done, colored adjustment tracks, transparent
+  panel background, and the absence of a vertical divider are preserved.
+- **Image/assets:** reused the same image and licensed outline icons. The image
+  retains its aspect ratio; crop handles and guides remain aligned.
+- **Copy/content:** existing tool names and controls are unchanged. The compact
+  bottom rail remains on narrow containers; medium containers retain a left rail.
+
+### Regression check and validation
+
+The first test run caught a roughly 20px stage-height change between Finetune and
+shorter panels in auto-height hosts. Size containment on the scrollable desktop
+dock prevents its content from changing the grid's intrinsic height. The existing
+stage-stability regression now passes with the new layout, alongside navigation
+placement, non-overlapping buttons, label bounds, edits, resize, and undo checks.
+
+- UI suite: 81 passing executions across Chromium, Firefox, and WebKit.
+- Demo suite: 22 passing editing and export executions.
+- Workspace build and TypeScript checks passed; UI TypeScript checks and the demo
+  production build were repeated after the final sizing fix. The pre-existing
+  bundled sample-image chunk warning remains.
+- Live browser checked all four desktop panels and the narrow layout. No browser
+  console errors were reported. No new dependencies or controller APIs were needed.
+
+## Top-left desktop tool navigation — 2026-10-19
+
+final result: passed
+
+Moved the existing four tool buttons into a horizontal row above the image area,
+aligned with the stage's left edge. The right panel starts alongside that row and
+retains its transparent background. This supersedes the prior top-right placement.
+
+Visual evidence: `artifacts/right-panel/top-left-tools.png` (neutral Finetune) and
+`artifacts/right-panel/top-left-tools-crop.png` (full-image crop), both 1280 × 720
+CSS pixels, DPR 2, normalized to CSS resolution. Opened the supplied reference
+`/var/folders/zg/1sfdfbqd30vg2315q_zj5rf40000gn/T/codex-clipboard-e8d8a759-5b91-4621-862c-3e53a3d84601.png`
+and the latest capture for comparison; inspected both the full view and tool row.
+
+Typography and icons remain readable; buttons are 64 × 56px with 20px icons and
+visible labels. Spacing keeps the navigation above the stage without overlap.
+Colors retain the existing charcoal, yellow, and adjustment accents. The image
+keeps its aspect ratio and crop guides; existing photo and icon assets are reused.
+Tool names, actions, and compact layouts remain unchanged. No P0/P1/P2 findings.
+
+UI tests passed all 81 executions across Chromium, Firefox, and WebKit; all 22
+demo checks passed. Updated the existing layout regression to verify the row's
+position, left alignment, and unchanged stage bounds across tool switches. UI build,
+TypeScript checks, and whitespace checks passed. No browser console errors observed.
+
+## Far-right desktop tool rail — 2026-10-19
+
+final result: passed
+
+The latest request supersedes the horizontal placement. Desktop now has three
+columns: image, transparent options panel, and a compact vertical tool rail at
+the far right. The rail uses 64 × 64px buttons with visible labels and 20px icons.
+Removing the dedicated navigation row restores the full stage height.
+
+Visual evidence: `artifacts/right-panel/right-rail-finetune.png` and
+`artifacts/right-panel/right-rail-crop.png`, 1280 × 720 CSS pixels at DPR 2,
+normalized to CSS resolution. Opened the supplied options reference
+`/var/folders/zg/1sfdfbqd30vg2315q_zj5rf40000gn/T/codex-clipboard-c535f5e0-59b0-489a-86e5-d23750f6a625.png`
+and the latest Crop capture together. Inspected the full view and options/rail
+region. The reference uses a different source image; source-specific dimensions
+are intentionally retained rather than copied.
+
+Typography, icon style, and tool labels remain consistent. The vertical buttons
+fit beside the options without overlap or clipped text. The existing charcoal,
+yellow action button, colored accents, transparent panel, and borderless panel
+edge remain. Image proportions and crop guides are correct; no new assets or
+controls were introduced. No P0/P1/P2 visual findings remain.
+
+All 81 UI executions across Chromium, Firefox, and WebKit and all 22 demo checks
+passed. The existing regression verifies vertical button order, rail placement
+beyond the options, control bounds, stable stage size, editing, and undo. UI build,
+TypeScript checks, and whitespace checks passed. No browser console errors were
+reported. Compact container rules remain unchanged.
+
+## Restored left desktop tool rail — 2026-10-19
+
+final result: passed
+
+Restored the original vertical rail to the left of the image, including its
+centered alignment, 76 × 80px buttons, 26px icons, and 13px labels. The transparent,
+borderless options panel stays on the right. This supersedes the placement
+experiments above; compact container behavior remains unchanged.
+
+Compared the approved `artifacts/right-panel/desktop-borderless.png` with the live
+capture `artifacts/right-panel/restored-left-rail.png`, both neutral Finetune at
+1280 × 720 CSS pixels, DPR 2, normalized to CSS resolution. Inspected the full view
+and rail/options regions. Typography, spacing, colors, existing assets, and copy
+match the approved layout. No P0/P1/P2 findings remain.
+
+All 81 UI executions across Chromium, Firefox, and WebKit pass, including rail
+position, vertical button bounds, stable stage dimensions, edits, and undo. UI build
+and TypeScript checks pass, alongside all 22 demo checks. No browser console errors
+were reported.
+
+## Aligned desktop headers and dividers — 2026-10-19
+
+final result: passed
+
+The current request supersedes the rail experiments. Desktop tool buttons run
+horizontally at the top left, beside a right options header of equal height.
+A continuous horizontal divider sits below both headers and intersects the
+vertical divider between the image area and options. The background stays
+transparent. These desktop changes do not alter the compact layout.
+
+Opened `artifacts/right-panel/top-left-tools.png` as the previous horizontal
+reference and compared it with `artifacts/right-panel/aligned-headers-finetune.png`,
+both neutral Finetune at 1280 × 720 CSS pixels, DPR 2, normalized to CSS resolution.
+Also inspected `artifacts/right-panel/aligned-headers-crop.png`, including the
+divider intersection and options controls. No P0/P1/P2 findings remain.
+
+- Typography keeps readable tool labels and the existing options title hierarchy.
+- Layout uses a shared 76px header height. The full-width horizontal border meets
+  the sidebar's vertical border without a gap; the old inset separators are removed.
+- Colors retain charcoal, yellow Done, and adjustment accents; divider colors match.
+- Existing image and icon assets are reused; image proportions and crop guides hold.
+- Existing tool names and actions remain; no controller or editing behavior changed.
+
+All 81 UI executions across Chromium, Firefox, and WebKit and all 22 demo checks
+passed. The layout regression checks equal header bounds for all four tools,
+horizontal button order, the shared column edge, and stable stage dimensions.
+UI build, TypeScript, and whitespace checks pass. No browser console errors observed.
+
+### Divider opacity follow-up — 2026-10-19
+
+final result: passed
+
+Reduced both divider colors to 50% opacity. Compared the previous neutral
+`aligned-headers-finetune.png` capture with `artifacts/right-panel/softer-dividers.png`
+at the same viewport and state. The lines remain continuous at their intersection
+and are visibly softer. Typography, geometry, assets, and copy are unchanged.
+No P0/P1/P2 findings. UI build and TypeScript checks pass; browser tests were not
+repeated for this color-only adjustment.
+
+### Commit review — 2026-10-19
+
+Reviewed responsive layout, per-adjustment resets and undo, focus handling, and
+fractional canvas coordinates. No blocking findings. Full `pnpm check` passed:
+workspace builds, TypeScript checks, and 565 test executions (117 core, 345 browser,
+81 UI, 22 demo). The existing sample-image bundle-size warning remains.

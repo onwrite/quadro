@@ -136,6 +136,40 @@ describe('embeddable editor', () => {
     expect(element<HTMLInputElement>('[data-exposure-slider]')).toBe(exposure);
   });
 
+  it('keeps one-pixel image detail sharp while a native brightness drag is still held', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    const source = imageCanvas(1024, 512);
+    const sourceContext = source.getContext('2d')!;
+    sourceContext.fillStyle = 'black'; sourceContext.fillRect(0, 0, 1024, 512);
+    sourceContext.fillStyle = 'white';
+    for (let x = 1; x < 1024; x += 2) sourceContext.fillRect(x, 0, 1, 512);
+    sourceContext.fillStyle = '#808080'; sourceContext.fillRect(0, 240, 1024, 32);
+    await editor.loadImage(source);
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    zoom.value = '1'; zoom.dispatchEvent(new Event('change'));
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const pixels = canvas.getContext('2d')!;
+    const gray = () => pixels.getImageData(10, Math.floor(canvas.height / 2), 1, 1).data[0]!;
+    const detail = () => {
+      const pair = pixels.getImageData(100, Math.floor(canvas.height / 2) - 40, 2, 1).data;
+      return Math.abs(pair[0]! - pair[4]!);
+    };
+    await expect.poll(gray).toBe(128);
+    const slider = element<HTMLInputElement>('[data-brightness-slider]');
+    const bounds = slider.getBoundingClientRect(); const preview = canvas.getBoundingClientRect();
+    const y = bounds.top - preview.top + bounds.height / 2;
+    await commands.uiPointer('down', bounds.left - preview.left + bounds.width / 2, y);
+    await commands.uiPointer('move', bounds.left - preview.left + bounds.width * 0.75, y);
+    await expect.poll(gray).toBeGreaterThan(128); // Wait for the adjusted frame, not the old sharp frame.
+    expect(canvas.style.pointerEvents).toBe('none');
+    expect(detail()).toBeGreaterThan(240);
+    await commands.uiPointer('up', bounds.left - preview.left + bounds.width * 0.75, y);
+    await expect.poll(() => canvas.style.pointerEvents).toBe('');
+    expect(detail()).toBeGreaterThan(240);
+    element('[data-undo]').click();
+    await expect.poll(gray).toBe(128);
+  });
+
   it('edits exposure in signed stops, groups input, cancels, resets to zero, and exports the active value', async () => {
     const results: ImageEditorExport[] = [];
     const { editor, element } = fixture({ onExport(result) { results.push(result); } }, 360);

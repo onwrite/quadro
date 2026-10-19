@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments } from '@image-editor/core';
+import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments, updateImageGeometry } from '@image-editor/core';
 import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer.js';
 
 const cleanup: (() => void)[] = [];
@@ -24,13 +24,44 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
 }
 
 describe('interactive adjustment rendering', () => {
+  it.each(['brightness', 'contrast', 'saturation', 'exposure'] as const)('retains fine detail during %s changes at native resolution and zoom', async key => {
+    const source = canvas(1024, 512);
+    const context = source.getContext('2d')!;
+    for (let x = 0; x < source.width; x++) {
+      context.fillStyle = x % 2 ? 'rgb(230, 170, 90)' : 'rgb(30, 60, 130)';
+      context.fillRect(x, 0, 1, source.height);
+    }
+    const image = await createImageBitmap(source);
+    const direct = createCanvasRenderer('detail', image);
+    const interactive = createInteractiveRenderer('detail', image);
+    cleanup.push(() => image.close(), () => direct.dispose(), () => interactive.dispose());
+    const document = updateImageAdjustments(createImageDocument({ id: 'detail', width: 1024, height: 512 }), { [key]: 0.5 });
+    const actual = canvas(1024, 512); const expected = canvas(1024, 512);
+    const zoom = { a: 2, b: 0, c: 0, d: 2, e: -100, f: -80 };
+    for (const { width, viewport } of [
+      { width: 1024, viewport: identityMatrix() }, { width: 1024, viewport: zoom },
+      { width: 1280, viewport: zoom },
+    ]) {
+      actual.width = expected.width = width;
+      const options = { outputToCanvas: viewport, imageSmoothingEnabled: false };
+      for (const edited of [document, updateImageGeometry(document, { flipX: true })]) {
+        direct.render(expected, edited, options);
+        interactive.render(actual, edited, options);
+        const before = data(expected); const during = data(actual);
+        let differences = 0;
+        for (let i = 0; i < before.length; i++) if (before[i] !== during[i]) differences++;
+        expect(differences).toBe(0);
+      }
+    }
+  });
+
   it.each([false, true])('keeps source geometry, annotation coordinates, alpha, and exact PNG export while reducing preview work (HTML fallback: %s)', async htmlOnly => {
     const source = canvas(1024, 512);
     const context = source.getContext('2d')!;
     context.fillStyle = 'rgb(180, 90, 40)'; context.fillRect(0, 0, 512, 512);
     context.fillStyle = 'rgb(40, 100, 180)'; context.fillRect(512, 0, 512, 512);
     context.clearRect(600, 0, 424, 120);
-    // Fine texture distinguishes source-quality export from an averaged proxy.
+    // Minification before nonlinear adjustments can differ from source-quality export.
     for (let x = 0; x < 1024; x++) {
       context.fillStyle = x % 2 ? 'white' : 'black'; context.fillRect(x, 480, 1, 32);
     }
@@ -57,7 +88,7 @@ describe('interactive adjustment rendering', () => {
       return Array.from(target.getContext('2d')!.getImageData(Math.floor(point.x), Math.floor(point.y), 1, 1).data);
     };
     for (const [x, y] of [[200, 200], [800, 250], [800, 50]]) expect(at(actual, x!, y!)).toEqual(at(expected, x!, y!));
-    // Annotations stay in output coordinates, independent of proxy texel size.
+    // Annotations stay in output coordinates, outside the adjusted image cache.
     const paint = transformPoint({ x: 20, y: 98 }, viewport);
     expect(Array.from(actual.getContext('2d')!.getImageData(Math.floor(paint.x), Math.floor(paint.y), 1, 1).data)).toEqual([25, 220, 75, 255]);
     expect(data(actual)).not.toEqual(data(expected)); // Intermediate sampling is allowed to be approximate.

@@ -114,9 +114,11 @@ while retaining perceived lightness and hue with smooth compression near sRGB
 limits. Saturation -100 gives perceptual grayscale.
 All sliders announce signed values; exposure includes its EV unit.
 Transactions stay inside the UI layer; exposure uses the existing document adjustment API.
-While a slider gesture is active, a temporary smaller preview keeps feedback moving.
-Finishing the gesture shows the final value promptly and refines the image from
-the original. Saved output always uses source quality.
+During slider gestures, cached pixels retain the preview's display resolution,
+including display density, rather than stretching a smaller image. Finishing the
+gesture refines colors from the original; saved output always uses source quality.
+High-density previews require more processing, particularly for saturation; worker
+rendering coalesces rapid input to the newest value.
 
 Crop keeps the surrounding image visible while its frame is being edited, allowing
 it to be expanded again within the current image bounds. Leaving Crop, changing

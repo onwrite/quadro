@@ -263,12 +263,17 @@ Received preview bitmaps are closed after presentation or discard. Returning all
 adjustments to neutral can redraw immediately while an older worker job finishes.
 Call `setPreview` after resizing the canvas to request a frame at its new dimensions.
 
-Adjustment transactions use a cached, unadjusted source proxy at the display scale,
-limited to roughly 262,144 pixels plus padding. Each value processes a fresh copy
-of those proxy pixels; repeated input avoids source readback and large allocations.
-Geometry and annotations retain their original coordinate spaces and clipping.
-The proxy is an approximation: downsampling before a nonlinear color adjustment can
-change intermediate pixels. After commit the controller presents the final slider
+Adjustment transactions cache the visible, unadjusted image at the destination
+canvas's exact pixel dimensions, including display density. Each value processes
+a fresh copy of those pixels; repeated input avoids source readback and large
+allocations. The cache is rebuilt when geometry, viewport, target dimensions, or
+smoothing change. Zoom processes only the visible canvas rather than a larger
+source proxy. Annotations are composited afterward in output coordinates.
+There is no reduced-resolution image stretched over the preview during a drag.
+Larger high-density canvases cost more per update, particularly for saturation;
+the worker and latest-value coalescing keep that work off the UI thread.
+Intermediate colors remain approximate: resampling before a nonlinear color
+adjustment can change pixels. After commit the controller presents the final slider
 value promptly, then refines from the original at source quality. Cancellation
 restores the starting document at source quality. PNG exports and direct renderer
 calls always use the original, independently of any pending proxy or refinement.
@@ -544,7 +549,7 @@ Real-worker tests compare settled preview/decoded PNG pixels with direct renderi
 and hold frame delivery to check gesture progress, final-value feedback/refinement,
 latest-request coalescing, cancellation, target replacement,
 bitmap cleanup, exports surviving disposal, and synchronous fallback. Interactive
-renderer tests cover proxy placement, fractional/rotated crops, alpha, annotation
+renderer tests cover fine-detail retention, zoom/resizing, fractional/rotated crops, alpha, annotation
 coordinates, unadjusted source reuse, and exact source-quality PNG export.
 Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.

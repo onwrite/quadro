@@ -257,7 +257,7 @@ export function createEditorController(
     const transactionChanged = state.isTransactionActive !== history.isTransactionActive;
     const refine = interactiveAdjustments && transactionChanged && !history.isTransactionActive;
     if (documentChanged) finalInteractiveDocument = null;
-    // If release overtakes the worker, show the final slider value at interactive
+    // If release overtakes the worker, show the final slider value at display
     // resolution before spending time on the source-quality refinement.
     if (refine && !documentChanged) finalInteractiveDocument = document;
     const { brightness, contrast, saturation, exposure } = document.adjustments;

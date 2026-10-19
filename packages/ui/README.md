@@ -117,8 +117,9 @@ Transactions stay inside the UI layer; exposure uses the existing document adjus
 During slider gestures, cached pixels retain the preview's display resolution,
 including display density, rather than stretching a smaller image. Finishing the
 gesture refines colors from the original; saved output always uses source quality.
-High-density previews require more processing, particularly for saturation; worker
-rendering coalesces rapid input to the newest value.
+High-density previews can use the browser adapter's optional native GPU color pass,
+with full-resolution CPU fallback. Worker rendering coalesces rapid input to the
+newest value. Saved output retains the Canvas 2D source-quality path.
 
 Crop keeps the surrounding image visible while its frame is being edited, allowing
 it to be expanded again within the current image bounds. Leaving Crop, changing

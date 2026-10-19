@@ -5,6 +5,7 @@ import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer
 const cleanup: (() => void)[] = [];
 afterEach(() => {
   for (const dispose of cleanup.splice(0).reverse()) dispose();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -24,6 +25,42 @@ async function decode(blob: Blob): Promise<HTMLCanvasElement> {
 }
 
 describe('interactive adjustment rendering', () => {
+  it.each(['unavailable', 'lost'] as const)('uses the CPU reference when GPU access is %s', async mode => {
+    const source = canvas(512, 512);
+    const context = source.getContext('2d')!;
+    context.fillStyle = 'rgb(60, 140, 200)'; context.fillRect(0, 0, 512, 512);
+    context.fillStyle = 'rgba(200, 70, 30, 0.5)'; context.clearRect(0, 0, 256, 512); context.fillRect(0, 0, 256, 512);
+    const image = await createImageBitmap(source);
+    const direct = createCanvasRenderer('fallback', image);
+    const interactive = createInteractiveRenderer('fallback', image);
+    cleanup.push(() => image.close(), () => direct.dispose(), () => interactive.dispose());
+    let gl: WebGL2RenderingContext | null = null;
+    const getContext = OffscreenCanvas.prototype.getContext;
+    vi.spyOn(OffscreenCanvas.prototype, 'getContext').mockImplementation(function (this: OffscreenCanvas, ...args: Parameters<typeof getContext>) {
+      if (args[0] === 'webgl2' && mode === 'unavailable') return null;
+      const context = Reflect.apply(getContext, this, args) as ReturnType<typeof getContext>;
+      if (args[0] === 'webgl2') gl = context as WebGL2RenderingContext | null;
+      return context;
+    });
+    const document = updateImageAdjustments(createImageDocument({ id: 'fallback', width: 512, height: 512 }), { saturation: 1.6 });
+    const actual = canvas(512, 512); const expected = canvas(512, 512);
+    interactive.render(actual, document);
+    if (mode === 'lost' && gl) {
+      const context: WebGL2RenderingContext = gl;
+      // The factory may already have declined and released a software context.
+      if (!context.isContextLost()) context.getExtension('WEBGL_lose_context')!.loseContext();
+      await expect.poll(() => context.isContextLost()).toBe(true);
+    }
+    // Recompute from the original on the same call that detects context loss.
+    const edited = updateImageAdjustments(document, { brightness: 0.6, contrast: 1.4, exposure: 0.5 });
+    interactive.render(actual, edited);
+    direct.render(expected, edited);
+    const before = data(expected); const after = data(actual);
+    let differences = 0;
+    for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) differences++;
+    expect(differences).toBe(0);
+  });
+
   it.each(['brightness', 'contrast', 'saturation', 'exposure'] as const)('retains fine detail during %s changes at native resolution and zoom', async key => {
     const source = canvas(1024, 512);
     const context = source.getContext('2d')!;

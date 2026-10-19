@@ -12,6 +12,7 @@
     "typecheck": "pnpm build && pnpm -r typecheck",
     "test": "pnpm build && pnpm -r test",
     "check": "pnpm typecheck && pnpm -r test",
+    "benchmark:preview": "pnpm --filter @image-editor/browser... build && pnpm --filter @image-editor/browser benchmark:preview",
     "test:watch": "pnpm --filter @image-editor/core test:watch",
     "test:browser:install": "playwright install chromium firefox webkit --only-shell"
   },

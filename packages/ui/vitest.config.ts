@@ -19,7 +19,9 @@ export default defineConfig({
       provider: playwright(),
       viewport: { width: 1280, height: 900 },
       instances: [
-        { browser: 'chromium' },
+        { browser: 'chromium', provider: playwright({ launchOptions: {
+          args: process.env.WEBGL_ANGLE ? [`--use-angle=${process.env.WEBGL_ANGLE}`] : [],
+        } }) },
         { browser: 'firefox', provider: playwright({ launchOptions: firefoxLaunchOptions }) },
         { browser: 'webkit' },
       ],

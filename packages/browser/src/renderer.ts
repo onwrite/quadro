@@ -9,6 +9,7 @@ import type {
 } from '@image-editor/core';
 import { prepareAnnotationPaints } from './annotations.js';
 import { applyAdjustments } from './adjustments.js';
+import { createGpuAdjustments } from './gpu-adjustments.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
 
@@ -110,10 +111,12 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     throw new RangeError('Source bitmap must contain decoded pixels.');
   }
   let disposed = false;
+  let gpuDisabled = false;
   let cached: { rect: Rect; brightness: number; contrast: number; saturation: number; exposure: number; canvas: CanvasTarget } | null = null;
   let interactive: {
     rect: Rect; matrix: AffineMatrix; canvas: CanvasTarget;
-    original: ImageData; working: ImageData; brightness: number; contrast: number; saturation: number; exposure: number;
+    original: ImageData; working: ImageData | null; gpu: ReturnType<typeof createGpuAdjustments>;
+    brightness: number; contrast: number; saturation: number; exposure: number;
     smoothing: boolean; quality: ImageSmoothingQuality;
   } | null = null;
 
@@ -207,9 +210,15 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         }, false);
         const context = context2d(canvas);
         const original = context.getImageData(0, 0, canvas.width, canvas.height);
-        const working = context.createImageData(canvas.width, canvas.height);
-        if (interactive) release(interactive.canvas);
-        interactive = { rect, matrix: { ...matrix }, canvas, original, working, smoothing, quality,
+        let gpu: ReturnType<typeof createGpuAdjustments> = null;
+        // Small buffers are already cheap on CPU. Full-density canvases are where
+        // profiling shows the color loop exceeds an interactive frame budget.
+        if (!gpuDisabled && canvas.width * canvas.height >= 256 * 1024) {
+          try { gpu = createGpuAdjustments(original); } catch { /* Keep the CPU path available. */ }
+          if (!gpu) gpuDisabled = true;
+        }
+        if (interactive) { interactive.gpu?.dispose(); release(interactive.canvas); }
+        interactive = { rect, matrix: { ...matrix }, canvas, original, working: null, gpu, smoothing, quality,
           brightness: NaN, contrast: NaN, saturation: NaN, exposure: NaN };
       } catch (error) {
         release(canvas);
@@ -220,7 +229,11 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       }
     }
     const { brightness = 1, contrast = 1, saturation = 1, exposure = 0 } = document.adjustments ?? {};
-    if (interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation || interactive.exposure !== exposure) {
+    if (interactive.gpu && !interactive.gpu.render({ brightness, contrast, saturation, exposure })) {
+      interactive.gpu.dispose(); interactive.gpu = null; gpuDisabled = true;
+    }
+    if (!interactive.gpu && (!interactive.working || interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation || interactive.exposure !== exposure)) {
+      interactive.working ??= context2d(interactive.canvas).createImageData(interactive.canvas.width, interactive.canvas.height);
       interactive.working.data.set(interactive.original.data);
       applyAdjustments(interactive.working.data, brightness, contrast, saturation, exposure);
       context2d(interactive.canvas).putImageData(interactive.working, 0, 0);
@@ -229,7 +242,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       interactive.saturation = saturation;
       interactive.exposure = exposure;
     }
-    return interactive.canvas;
+    return interactive.gpu?.canvas ?? interactive.canvas;
   }
 
   function render(
@@ -342,6 +355,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         cached = null;
       }
       if (interactive) {
+        interactive.gpu?.dispose();
         release(interactive.canvas);
         interactive = null;
       }

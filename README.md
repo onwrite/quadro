@@ -8,6 +8,8 @@ rectangle/line annotation drawing and hit-testing, Canvas 2D preview/PNG export,
 and a framework-agnostic editor controller with annotation commands, selection,
 transactional dragging, native pointer bindings, and source-image exposure, brightness, contrast, and saturation adjustments are implemented.
 The controller processes adjusted previews and PNG exports in a Web Worker when supported.
+Adjustment gestures can use a native WebGL2 color pass after Canvas 2D geometry,
+with a CPU fallback. Source-quality rendering and PNG export remain Canvas 2D.
 A ready-to-use interface is available in `@image-editor/ui`, with isolated styles,
 per-instance lifecycle, and a PNG export callback.
 
@@ -23,6 +25,7 @@ pnpm check
 pnpm build
 pnpm test:watch
 pnpm demo
+pnpm benchmark:preview
 ```
 
 ## Workspace
@@ -53,6 +56,10 @@ the [Playwright 1.64 macOS profile issue](https://github.com/microsoft/playwrigh
 Vitest transpiles TypeScript without checking its types. The workspace
 pins TypeScript 7.0.2; an editor using another compiler version can report different
 diagnostics, so keep its TypeScript language service aligned with the workspace.
+
+The opt-in preview benchmark records timings separately from correctness tests.
+See [the benchmark guide](packages/browser/bench/README.md) for workloads, graphics
+backend selection, CPU comparisons, and measurement limits.
 
 The public entry points are `@image-editor/core`, `@image-editor/browser`, and `@image-editor/ui`;
 internal modules are not package exports. See [the core API](packages/core/README.md)

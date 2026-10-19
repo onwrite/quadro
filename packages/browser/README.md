@@ -265,13 +265,30 @@ Call `setPreview` after resizing the canvas to request a frame at its new dimens
 
 Adjustment transactions cache the visible, unadjusted image at the destination
 canvas's exact pixel dimensions, including display density. Each value processes
-a fresh copy of those pixels; repeated input avoids source readback and large
+a fresh view of those original pixels; repeated input avoids source readback and large
 allocations. The cache is rebuilt when geometry, viewport, target dimensions, or
 smoothing change. Zoom processes only the visible canvas rather than a larger
 source proxy. Annotations are composited afterward in output coordinates.
 There is no reduced-resolution image stretched over the preview during a drag.
-Larger high-density canvases cost more per update, particularly for saturation;
-the worker and latest-value coalescing keep that work off the UI thread.
+For canvases of at least 262,144 pixels, an optional native WebGL2 pass applies the
+same color equations at exact destination resolution. Only the adjustment kernel
+uses WebGL; Canvas 2D still samples geometry and composites annotations. The shader
+shares the CPU sRGB transfer tables and uses full-precision fragment arithmetic.
+Native tests bound opaque RGB differences to one byte; alpha is exact, with at most
+one byte of premultiplied RGB difference after browser canvas conversion. This is
+preview precision, not a different adjustment algorithm.
+
+GPU creation requests `failIfMajorPerformanceCaveat` so browsers can decline slow
+software contexts; identified SwiftShader contexts are also declined after measured
+regressions on simpler controls. Unavailable WebGL2, insufficient limits, initialization failure,
+or context loss falls back to the existing CPU pass without changing resolution.
+Context loss is checked on every update, and that update recomputes from the
+unadjusted pixels. GPU resources are released on cache replacement or disposal;
+failed contexts are not repeatedly recreated by the same renderer. Small canvases
+use CPU directly. No runtime dependency, document field, or public API is added.
+See [the measured rationale and benchmark](bench/README.md).
+
+The worker and latest-value coalescing keep adjustment work off the UI thread.
 Intermediate colors remain approximate: resampling before a nonlinear color
 adjustment can change pixels. After commit the controller presents the final slider
 value promptly, then refines from the original at source quality. Cancellation
@@ -551,6 +568,9 @@ latest-request coalescing, cancellation, target replacement,
 bitmap cleanup, exports surviving disposal, and synchronous fallback. Interactive
 renderer tests cover fine-detail retention, zoom/resizing, fractional/rotated crops, alpha, annotation
 coordinates, unadjusted source reuse, and exact source-quality PNG export.
+GPU tests compare color ramps, random colors, gamut boundaries, combined controls,
+all alpha levels, and context loss against the CPU reference. Renderer tests check
+same-frame CPU recovery when GPU access is unavailable or lost.
 Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.
 Interaction tests cover runtime selection, transformed moves, copied inputs,

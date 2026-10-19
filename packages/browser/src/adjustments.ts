@@ -12,6 +12,11 @@ const encoded = Float64Array.from({ length: 4097 }, (_, index) => {
   return 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
 });
 
+/** @internal The preview shader uses the same transfer tables as the CPU reference. */
+export function adjustmentTables(): { linear: Float32Array; encoded: Float32Array; contrastPivot: number } {
+  return { linear: Float32Array.from(linear), encoded: Float32Array.from(encoded), contrastPivot };
+}
+
 function encode(value: number): number {
   // The curves already keep RGB in range; protect table bounds from round-off.
   if (value <= 0) return 0;

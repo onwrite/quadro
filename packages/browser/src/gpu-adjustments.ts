@@ -1,0 +1,204 @@
+import { adjustmentTables } from './adjustments.js';
+import type { ImageAdjustments } from '@image-editor/core';
+
+const vertex = `#version 300 es
+void main() {
+  vec2 position = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+// The CPU implementation in adjustments.ts remains the source/export reference.
+// Keep these equations in sync; gpu-adjustments.test.ts checks their byte accuracy.
+const fragment = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D sourcePixels;
+uniform sampler2D decodeTable;
+uniform sampler2D encodeTable;
+uniform vec4 settings;
+uniform float contrastPivot;
+out vec4 color;
+
+float decode(float value) {
+  return texelFetch(decodeTable, ivec2(int(round(value * 255.0)), 0), 0).r;
+}
+float encode(float value) {
+  if (value <= 0.0) return 0.0;
+  if (value >= 1.0) return 255.0;
+  float position = value * 4096.0;
+  int index = int(floor(position));
+  float first = texelFetch(encodeTable, ivec2(index & 255, index >> 8), 0).r;
+  int next = index + 1;
+  float second = texelFetch(encodeTable, ivec2(next & 255, next >> 8), 0).r;
+  return first + (second - first) * fract(position);
+}
+vec3 lmsToRgb(vec3 value) {
+  return vec3(dot(vec3(4.0767416621, -3.3077115913, 0.2309699292), value),
+    dot(vec3(-1.2684380046, 2.6097574011, -0.3413193965), value),
+    dot(vec3(-0.0041960863, -0.7034186147, 1.7076147010), value));
+}
+vec3 roots(float lightness, vec2 chroma) {
+  return lightness + vec3(dot(vec2(0.3963377774, 0.2158037573), chroma),
+    dot(vec2(-0.1055613458, -0.0638541728), chroma),
+    dot(vec2(-0.0894841775, -1.2914855480), chroma));
+}
+vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
+  vec3 k = roots(0.0, chroma);
+  vec3 lms = lightness + k;
+  vec3 first = lmsToRgb(3.0 * lms * lms * k);
+  vec3 second = lmsToRgb(3.0 * lms * k * k);
+  vec3 third = lmsToRgb(k * k * k);
+  vec3 sum = first + second + third;
+  vec3 magnitude = abs(first) + abs(second) + abs(third);
+  vec3 pressure = max((magnitude + sum) / (2.0 * (1.0 - rgb + 1e-7)),
+    (magnitude - sum) / (2.0 * (rgb + 1e-7)));
+  float t = amount / (1.0 + max(pressure.r, max(pressure.g, pressure.b)));
+  return rgb + t * (first + t * (second + t * third));
+}
+void main() {
+  ivec2 coordinate = ivec2(gl_FragCoord.xy);
+  coordinate.y = textureSize(sourcePixels, 0).y - 1 - coordinate.y;
+  vec4 source = texelFetch(sourcePixels, coordinate, 0);
+  vec3 rgb = vec3(decode(source.r), decode(source.g), decode(source.b));
+  if (settings.w != 0.0) {
+    float gain = exp2(settings.w);
+    float peak = max(rgb.r, max(rgb.g, rgb.b)) * gain;
+    if (settings.w > 0.0 && peak > 0.75) {
+      float shoulder = (gain - 1.0) / (0.25 * (gain - 0.75));
+      float excess = peak - 0.75;
+      gain *= (0.75 + excess / (1.0 + shoulder * excess)) / peak;
+    }
+    rgb *= gain;
+  }
+  float strength = 0.75 * (settings.x - 1.0);
+  if (strength != 0.0) {
+    float anchor = strength < 0.0 ? dot(rgb, vec3(0.2126, 0.7152, 0.0722)) : max(rgb.r, max(rgb.g, rgb.b));
+    rgb *= 1.0 + strength * (1.0 - anchor);
+  }
+  if (settings.y != 1.0) {
+    float lightness = pow(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 3.0);
+    float ratio = 1.0 + 1.25 * (settings.y - 1.0) * (1.0 - lightness) * (lightness - contrastPivot);
+    float gain = ratio * ratio * ratio;
+    if (gain > 1.0) gain /= 1.0 + (gain - 1.0) * max(rgb.r, max(rgb.g, rgb.b));
+    rgb *= gain;
+  }
+  if (settings.z != 1.0 && !(rgb.r == rgb.g && rgb.g == rgb.b)) {
+    vec3 lms = pow(vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+      dot(rgb, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+      dot(rgb, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
+    float lightness = dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468));
+    vec2 chroma = vec2(dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+      dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+    if (settings.z == 0.0) rgb = vec3(lightness * lightness * lightness);
+    else if (settings.z > 1.0) rgb = boost(rgb, lightness, chroma, settings.z - 1.0);
+    else {
+      vec3 lmsRoot = roots(lightness, chroma * settings.z);
+      rgb = lmsToRgb(lmsRoot * lmsRoot * lmsRoot);
+      float minimum = min(rgb.r, min(rgb.g, rgb.b));
+      float maximum = max(rgb.r, max(rgb.g, rgb.b));
+      if (minimum < 0.0 || maximum > 1.0) {
+        float gray = lightness * lightness * lightness;
+        float scale = min(1.0, min(minimum < 0.0 ? gray / (gray - minimum) : 1.0,
+          maximum > 1.0 ? (1.0 - gray) / (maximum - gray) : 1.0));
+        rgb = gray + (rgb - gray) * scale;
+      }
+    }
+  }
+  // Match Uint8ClampedArray quantization; let Canvas handle premultiplication.
+  rgb = roundEven(vec3(encode(rgb.r), encode(rgb.g), encode(rgb.b))) / 255.0;
+  color = vec4(rgb, source.a);
+}`;
+
+/** @internal Optional color pass. Canvas 2D still owns geometry and annotations. */
+export function createGpuAdjustments(pixels: ImageData) {
+  const canvas = typeof OffscreenCanvas !== 'undefined'
+    ? new OffscreenCanvas(pixels.width, pixels.height) : document.createElement('canvas');
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  const attributes = { alpha: true, premultipliedAlpha: false, antialias: false, failIfMajorPerformanceCaveat: true,
+    depth: false, stencil: false, preserveDrawingBuffer: true };
+  const gl = (() => {
+    try {
+      const context = canvas.getContext('webgl2', attributes);
+      return context && 'texStorage2D' in context ? context : null;
+    } catch { return null; }
+  })();
+  if (!gl) { canvas.width = canvas.height = 0; return null; }
+  const shaders: WebGLShader[] = [];
+  const textures: WebGLTexture[] = [];
+  let program: WebGLProgram | null = null;
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const shader of shaders) gl.deleteShader(shader);
+    for (const texture of textures) gl.deleteTexture(texture);
+    if (program) gl.deleteProgram(program);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    canvas.width = canvas.height = 0;
+  };
+  try {
+    // Some explicitly enabled software contexts ignore the performance caveat.
+    // The benchmark showed SwiftShader slowing brightness/exposure versus CPU.
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    if (debug && /SwiftShader/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))) {
+      throw new Error('Software color acceleration is slower than the CPU fallback.');
+    }
+    if ((gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) < 23 ||
+      Math.max(pixels.width, pixels.height, 256) > gl.getParameter(gl.MAX_TEXTURE_SIZE) ||
+      gl.drawingBufferWidth !== pixels.width || gl.drawingBufferHeight !== pixels.height) {
+      throw new Error('Unsupported GPU limits.');
+    }
+    program = gl.createProgram();
+    if (!program) throw new Error('GPU program unavailable.');
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      const shader = gl.createShader(type);
+      if (!shader) throw new Error('GPU shader unavailable.');
+      shaders.push(shader);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('GPU shader compilation failed.');
+    gl.useProgram(program);
+    const tables = adjustmentTables();
+    const texture = (unit: number, name: string, width: number, height: number, data: Uint8ClampedArray | Float32Array) => {
+      const value = gl.createTexture();
+      if (!value) throw new Error('GPU texture unavailable.');
+      textures.push(value);
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, value);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const floating = data instanceof Float32Array;
+      gl.texImage2D(gl.TEXTURE_2D, 0, floating ? gl.R32F : gl.RGBA8, width, height, 0,
+        floating ? gl.RED : gl.RGBA, floating ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
+      gl.uniform1i(gl.getUniformLocation(program!, name), unit);
+    };
+    texture(0, 'sourcePixels', pixels.width, pixels.height, pixels.data);
+    texture(1, 'decodeTable', tables.linear.length, 1, tables.linear);
+    const encodePixels = new Float32Array(256 * 17);
+    encodePixels.set(tables.encoded);
+    texture(2, 'encodeTable', 256, 17, encodePixels);
+    gl.uniform1f(gl.getUniformLocation(program, 'contrastPivot'), tables.contrastPivot);
+    const settings = gl.getUniformLocation(program, 'settings');
+    gl.viewport(0, 0, pixels.width, pixels.height);
+    gl.disable(gl.DITHER);
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('GPU texture upload failed.');
+    return {
+      canvas,
+      render(adjustments: ImageAdjustments): boolean {
+        if (disposed || gl.isContextLost()) return false;
+        try {
+          gl.uniform4f(settings, adjustments.brightness, adjustments.contrast, adjustments.saturation, adjustments.exposure);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          return !gl.isContextLost();
+        } catch { return false; }
+      },
+      dispose,
+    };
+  } catch { dispose(); return null; }
+}

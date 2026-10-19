@@ -497,26 +497,54 @@ describe('Canvas renderer pixels', () => {
     }
   });
 
-  it('keeps fractional crop coverage without rasterizing the crop edge twice', async () => {
-    const { renderer, state } = await fixture(3, 2, Array.from({ length: 6 }, () => red));
-    const target = canvas(1, 1);
-    renderer.render(target, updateImageGeometry(state, {
-      crop: { x: 1.25, y: 0.5, width: 0.5, height: 1 },
-    }));
-    const pixel = pixels(target)[0]!;
-    expect(pixel.slice(0, 3)).toEqual([255, 0, 0]);
-    expect(pixel[3]).toBeGreaterThanOrEqual(126);
-    expect(pixel[3]).toBeLessThanOrEqual(129);
-    for (const target of [canvas(1, 1), new OffscreenCanvas(1, 1)]) {
-      renderer.render(target, updateImageGeometry(state, {
-        crop: { x: 1.25, y: 0.5, width: 0.5, height: 1 },
-      }), { outputToCanvas: translationMatrix(0.25, 0) });
-      expect(pixels(target)[0]).toEqual(pixel);
+  it.each([255, 128])('keeps fractional crop area and source alpha through viewport mapping and PNG (alpha: %s)', async alpha => {
+    const { renderer, state } = await fixture(3, 2, Array.from({ length: 6 }, () => [255, 0, 0, alpha]));
+    for (const { geometry, shift } of [
+      { geometry: { crop: { x: 1.25, y: 0.5, width: 0.5, height: 1 } }, shift: translationMatrix(0.25, 0) },
+      { geometry: { crop: { x: 0.5, y: 0.25, width: 1, height: 0.5 } }, shift: translationMatrix(0, 0.25) },
+      { geometry: { crop: { x: 0.75, y: 0.5, width: 0.5, height: 0.5 } }, shift: translationMatrix(0.25, 0.25) },
+      { geometry: { crop: { x: 1.25, y: 0.25, width: 0.75, height: 1 } }, shift: translationMatrix(0.25, 0) },
+      { geometry: { crop: { x: 1.25, y: 0.5, width: 0.5, height: 1 }, rotation: Math.PI / 2, flipX: true }, shift: translationMatrix(0, 0.25) },
+    ]) {
+      const edited = updateImageGeometry(state, geometry);
+      // Each natural output fits in one pixel. Quarter turns/mirrors preserve area.
+      const expectedAlpha = Math.round(alpha * geometry.crop.width * geometry.crop.height);
+      let reference: number[] | null = null;
+      for (const viewport of [identityMatrix(), shift]) {
+        for (const target of [canvas(1, 1), new OffscreenCanvas(1, 1)]) {
+          renderer.render(target, edited, { outputToCanvas: viewport });
+          const pixel = pixels(target)[0]!;
+          const label = JSON.stringify({ geometry, viewport, offscreen: 'convertToBlob' in target, pixel });
+          expect(pixel.slice(0, 3), label).toEqual([255, 0, 0]);
+          expect(Math.abs(pixel[3]! - expectedAlpha), label).toBeLessThanOrEqual(1);
+          reference ??= pixel;
+          expect(pixel).toEqual(reference);
+        }
+      }
+      expect(pixels(await decode(await renderer.exportPng(edited)))[0]).toEqual(reference);
     }
-    const exported = await decode(await renderer.exportPng(updateImageGeometry(state, {
-      crop: { x: 1.25, y: 0.5, width: 0.5, height: 1 },
-    })));
-    expect(pixels(exported)[0]).toEqual(pixel);
+  });
+
+  it('keeps a rotated translucent fractional crop seamless inside its image footprint', async () => {
+    const color = [255, 0, 0, 128];
+    const { renderer, state } = await fixture(4, 4, Array.from({ length: 16 }, () => color));
+    const edited = updateImageGeometry(state, {
+      crop: { x: 0.25, y: 0.5, width: 2.5, height: 2.5 },
+      rotation: Math.PI / 4, outputSize: { width: 32, height: 32 },
+    });
+    const exported = pixels(await decode(await renderer.exportPng(edited)));
+    for (const target of [canvas(32, 32), new OffscreenCanvas(32, 32)]) {
+      renderer.render(target, edited);
+      const frame = pixels(target);
+      // The square maps to a diamond centered at (16, 16). Stay away from its
+      // antialiased boundary: interior opacity is the original's, with no seam.
+      for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+        const distance = Math.abs(x + 0.5 - 16) + Math.abs(y + 0.5 - 16);
+        if (distance <= 13) expect(frame[y * 32 + x]).toEqual(color);
+        if (distance >= 19) expect(frame[y * 32 + x]).toEqual([0, 0, 0, 0]);
+      }
+      expect(frame).toEqual(exported);
+    }
   });
 
   it('refreshes prepared pixels when the crop changes', async () => {

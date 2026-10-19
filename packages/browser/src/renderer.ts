@@ -41,11 +41,11 @@ function createCanvas(width: number, height: number): CanvasTarget {
   return canvas;
 }
 
-function context2d(canvas: CanvasTarget): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+function context2d(canvas: CanvasTarget, settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
   // Narrow before calling: older TypeScript versions widen the union's overloads.
   const context = 'convertToBlob' in canvas
-    ? canvas.getContext('2d')
-    : canvas.getContext('2d');
+    ? canvas.getContext('2d', settings)
+    : canvas.getContext('2d', settings);
   if (context === null) {
     throw new Error('A Canvas 2D context is unavailable.');
   }
@@ -300,12 +300,28 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       const width = interactivePreview ? target.width : plan.sourceRect.width;
       const height = interactivePreview ? target.height : plan.sourceRect.height;
       if ([x, y, width, height].some(value => !Number.isInteger(value))) {
-        // Paint fractional bounds once as a path. WebKit expands fractional drawImage
-        // source rectangles; a pattern with duplicated boundary texels retains coverage.
+        // Native GPU rectangle AA and clip rounding disagree on subpixel crops.
+        // Rasterize coverage on a CPU-backed canvas, then apply it once to a
+        // full-destination pattern fill. Color sampling stays on the image path.
         const pattern = context.createPattern(sampled.image, 'repeat');
         if (pattern === null) throw new Error('A Canvas image pattern is unavailable.');
-        context.fillStyle = pattern;
-        context.fillRect(x, y, width, height);
+        pattern.setTransform(placement);
+        const mask = createCanvas(target.width, target.height);
+        context.save();
+        try {
+          const coverage = context2d(mask, { willReadFrequently: true });
+          coverage.setTransform(placement.a, placement.b, placement.c, placement.d, placement.e, placement.f);
+          coverage.fillStyle = 'white';
+          coverage.fillRect(x, y, width, height);
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.fillStyle = pattern;
+          context.fillRect(0, 0, target.width, target.height);
+          context.globalCompositeOperation = 'destination-in';
+          context.drawImage(mask, 0, 0);
+        } finally {
+          context.restore();
+          release(mask);
+        }
       } else {
         context.drawImage(sampled.image, x, y, width, height, x, y, width, height);
       }

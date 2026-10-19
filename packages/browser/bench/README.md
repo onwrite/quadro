@@ -109,9 +109,8 @@ warmed updates; the first controller input on the accelerated path ranged from
 warm input-to-canvas measurement even when draw submission itself is much cheaper.
 
 The normal three-engine suite and the targeted GPU checks remain separate from
-these timings. A full Chromium run with the optional Metal override also exposes
-an existing Canvas 2D fractional-crop coverage discrepancy: a half-pixel red crop
-produces alpha 96 instead of the expected 126–129. Reproducing that case using the
-committed `f3eb811` renderer gives the same result; it is unrelated to the optional
-color pass and remains a follow-up for geometry rendering. Do not interpret the
-performance result as a clean full-suite result for that launch override.
+these timings. Fractional crop coverage also has regressions checked with Metal:
+area and source alpha, viewport shifts, quarter turns, translucent rotated interiors,
+and preview/PNG parity. A separate CPU-backed coverage mask fixes the former native
+rectangle/clip discrepancy (alpha 96 instead of 128 for a half-pixel opaque crop)
+without changing the optional GPU color pass or reducing image resolution.

@@ -176,9 +176,16 @@ Filtering can sample pixels beyond a Canvas `drawImage` source rectangle. The re
 copies an integer-aligned envelope of the selected crop into a temporary canvas at
 natural scale, with a one-pixel border duplicating its boundary pixels. This excludes
 fully unselected neighboring pixels. Integer crop bounds use `drawImage`; fractional
-bounds use an image pattern filling the exact crop rectangle once. The border prevents
-transparent fringes and opposite-edge filtering while the fractional path avoids
-WebKit's expanded `drawImage` crop coverage, without resampling the crop first.
+bounds use a bordered image pattern and a separate coverage mask. The mask uses a
+CPU-backed Canvas 2D context (`willReadFrequently`) at the destination's exact pixel
+dimensions, then composites once with `destination-in`. This avoids Chromium's GPU
+undercoverage of thin rectangles and inconsistent native clip rounding, including
+for translucent pixels. The mask is released after the image pass, before annotations.
+It adds one temporary destination-sized buffer for fractional geometry; cached
+finetune updates reuse the already-rasterized image. No image resolution is reduced.
+The border prevents transparent fringes and opposite-edge filtering while the mask
+avoids WebKit's expanded fractional `drawImage` crop coverage, without resampling
+the crop before its final placement.
 See the [Canvas sampling rules](https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-drawimage).
 
 One prepared crop envelope is retained and reused while its pixel bounds remain the

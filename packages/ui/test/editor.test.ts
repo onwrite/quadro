@@ -51,6 +51,191 @@ function escape(target: HTMLElement): void {
 }
 
 describe('embeddable editor', () => {
+  it('edits text live as one undo step, cancels drafts, and exports pending text with its size and color', async () => {
+    let exported: Blob | undefined;
+    const { editor, root, element } = fixture({ onExport: result => { exported = result.blob; } }, 1100);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-text]').click();
+    const content = element<HTMLInputElement>('[data-text-content]');
+    const size = element<HTMLInputElement>('[data-text-size]');
+    const color = element<HTMLInputElement>('[data-text-color]');
+    expect(root.activeElement).toBe(content);
+    expect(content.value).toBe('Your text');
+    await userEvent.keyboard('My caption');
+    expect(content.value).toBe('My caption');
+    expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
+    await userEvent.keyboard('{Enter}');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+    element('[data-redo]').click();
+    expect(content.value).toBe('My caption');
+    content.focus();
+    content.select();
+    await userEvent.keyboard('Discarded');
+    await userEvent.keyboard('{Escape}');
+    expect(content.value).toBe('My caption');
+    content.blur();
+    size.focus();
+    size.value = '48';
+    size.dispatchEvent(new Event('input'));
+    size.dispatchEvent(new Event('change'));
+    color.focus();
+    color.value = '#efbd7f';
+    color.dispatchEvent(new Event('input'));
+    color.dispatchEvent(new Event('change'));
+    element('[data-undo]').click();
+    expect(color.value).toBe('#ffffff');
+    element('[data-redo]').click();
+    expect(color.value).toBe('#efbd7f');
+    // Done must flush a live draft even when invoked without a native blur.
+    content.focus();
+    content.value = 'Final caption';
+    content.dispatchEvent(new Event('input'));
+    const preview = element<HTMLCanvasElement>('[data-preview]');
+    const countCaptionPixels = (canvas: HTMLCanvasElement) => {
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let offset = 0; offset < data.length; offset += 4) {
+        if (data[offset]! > 220 && data[offset + 1]! > 175 && data[offset + 2]! < 145) count++;
+      }
+      return count;
+    };
+    await expect.poll(() => countCaptionPixels(preview)).toBeGreaterThan(30);
+    element('[data-export]').click();
+    await expect.poll(() => exported).toBeInstanceOf(Blob);
+    const image = await createImageBitmap(exported!);
+    try {
+      const result = document.createElement('canvas');
+      result.width = image.width;
+      result.height = image.height;
+      result.getContext('2d')!.drawImage(image, 0, 0);
+      expect(countCaptionPixels(result)).toBeGreaterThan(30);
+    } finally {
+      image.close();
+    }
+    element('[data-undo]').click();
+    expect(content.value).toBe('My caption');
+    expect(size.valueAsNumber).toBe(48);
+    element('[data-delete]').click();
+    expect(element('[data-count]').textContent).toBe('0');
+    expect(element('[data-text-controls]').hidden).toBe(true);
+    element('[data-undo]').click();
+    expect(element('[data-count]').textContent).toBe('1');
+  });
+
+  it('commits focused text before a native canvas drag and restores that drag with one undo', async () => {
+    const { editor, root, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-text]').click();
+    const content = element<HTMLInputElement>('[data-text-content]');
+    content.value = 'Drag me';
+    content.dispatchEvent(new Event('input'));
+    const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
+    const bounds = outline.getBoundingClientRect();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2 - canvas.left;
+    const y = bounds.top + bounds.height / 2 - canvas.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x + 30, y + 12);
+    await commands.uiPointer('up', x + 30, y + 12);
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(bounds.left + 30);
+    expect(content.value).toBe('Drag me');
+    expect(root.querySelector('[data-resize-handles]')!.getAttribute('visibility')).toBe('hidden');
+    element('[data-undo]').click();
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(bounds.left);
+    expect(content.value).toBe('Drag me');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+  });
+
+  it('preserves entered values and scene selection when controls change without a native blur', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    const annotations = element<HTMLSelectElement>('[data-annotations]');
+    const rectangleId = annotations.value;
+    element('[data-text]').click();
+    const textId = annotations.value;
+    const content = element<HTMLInputElement>('[data-text-content]');
+    const size = element<HTMLInputElement>('[data-text-size]');
+    const initialSize = size.value;
+
+    content.value = 'Keep this caption';
+    content.dispatchEvent(new Event('input'));
+    // Accessibility controls can send an input/change before focus leaves text.
+    size.value = '48';
+    size.dispatchEvent(new Event('input'));
+    size.dispatchEvent(new Event('change'));
+    expect(size.valueAsNumber).toBe(48);
+    expect(content.value).toBe('Keep this caption');
+    element('[data-undo]').click();
+    expect(size.value).toBe(initialSize);
+    expect(content.value).toBe('Keep this caption');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+
+    content.value = 'Pending caption';
+    content.dispatchEvent(new Event('input'));
+    annotations.value = rectangleId;
+    annotations.dispatchEvent(new Event('change'));
+    expect(annotations.value).toBe(rectangleId);
+    expect(element('[data-text-controls]').hidden).toBe(true);
+    annotations.value = textId;
+    annotations.dispatchEvent(new Event('change'));
+    expect(content.value).toBe('Pending caption');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+  });
+
+  it('keeps compact text controls usable, rejects invalid size drafts, and clears them on image replacement', async () => {
+    const { editor, element } = fixture(undefined, 360);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-text]').click();
+    const panel = element('[data-panel="annotate"]').getBoundingClientRect();
+    for (const field of element('[data-text-controls]').querySelectorAll('input')) {
+      const bounds = field.getBoundingClientRect();
+      expect(bounds.width).toBeGreaterThan(20);
+      expect(bounds.left).toBeGreaterThanOrEqual(panel.left);
+      expect(bounds.right).toBeLessThanOrEqual(panel.right);
+      expect(bounds.bottom).toBeLessThan(element('.tool-rail').getBoundingClientRect().top);
+    }
+    const size = element<HTMLInputElement>('[data-text-size]');
+    const original = size.value;
+    size.focus();
+    size.value = '0';
+    size.dispatchEvent(new Event('input'));
+    size.dispatchEvent(new Event('change'));
+    expect(size.value).toBe(original);
+    expect(element('[data-message]').textContent).toContain('at least 1');
+    size.value = '1e308';
+    size.dispatchEvent(new Event('input'));
+    size.dispatchEvent(new Event('change'));
+    expect(size.value).toBe(original);
+    expect(element('[data-message]').getAttribute('data-kind')).toBe('error');
+    const content = element<HTMLInputElement>('[data-text-content]');
+    content.focus();
+    content.value = '';
+    content.dispatchEvent(new Event('input'));
+    expect(content.value).toBe('');
+    element('[data-tool="finetune"]').click();
+    element('[data-tool="annotate"]').click();
+    expect(content.value).toBe('');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+    content.value = 'Uncommitted';
+    content.dispatchEvent(new Event('input'));
+    await editor.loadImage(imageCanvas());
+    element('[data-tool="annotate"]').click();
+    expect(element('[data-text-controls]').hidden).toBe(true);
+    expect(element('[data-count]').textContent).toBe('0');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+  });
+
   it('keeps every desktop tool in the same right panel with stable image bounds and working edits', async () => {
     const { editor, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas());
@@ -82,6 +267,7 @@ describe('embeddable editor', () => {
       expect(heading.bottom).toBe(tools.bottom);
       expect(element('.tool-dock').getBoundingClientRect().left).toBe(tools.right);
       for (const control of panel.querySelectorAll<HTMLElement>('input, select, .geometry-tools button, .add-tools button')) {
+        if (control.closest('[hidden]')) continue;
         const rect = control.getBoundingClientRect();
         expect(rect.width).toBeGreaterThan(0);
         expect(rect.left).toBeGreaterThanOrEqual(panelBounds.left);

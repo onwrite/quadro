@@ -4,7 +4,7 @@ import {
   planImageTransform, removeAnnotation, reorderAnnotation, rotationMatrix, scaleMatrix,
   transformPoint, translationMatrix, updateAnnotation, updateImageGeometry,
 } from '../src/index.js';
-import type { Annotation, ImageDocument, ImageGeometry, LineAnnotation, RectangleAnnotation } from '../src/index.js';
+import type { Annotation, ImageDocument, ImageGeometry, LineAnnotation, RectangleAnnotation, TextAnnotation } from '../src/index.js';
 
 const source = { id: 'original', width: 400, height: 300 };
 
@@ -25,6 +25,11 @@ function line(id = 'line'): LineAnnotation {
   };
 }
 
+function text(): TextAnnotation {
+  return { type: 'text', id: 'text', text: 'Olá 世界', position: { x: 5, y: 8 }, fontSize: 24,
+    fill: { r: 245, g: 220, b: 200, a: 0.8 }, opacity: 0.75, transform: translationMatrix(30, 40) };
+}
+
 describe('annotation documents', () => {
   it('copies and freezes the complete scene and restores it without losing data', () => {
     const input = rectangle();
@@ -36,6 +41,7 @@ describe('annotation documents', () => {
     Reflect.set(input.stroke!.color, 'a', 0);
     annotations.length = 0;
     const stored = document.annotations[0]!;
+    if (stored.type !== 'rectangle') throw new Error('Expected a rectangle.');
     expect(stored).toEqual(rectangle());
     expect(Reflect.set(document.annotations, '0', line())).toBe(false);
     expect(Reflect.set(stored.transform, 'e', 100)).toBe(false);
@@ -138,7 +144,7 @@ describe('annotation anchoring', () => {
     for (const [index, placement] of [rectangleToSource, lineToSource].entries()) {
       const annotation = after.annotations[index]!;
       expect(annotation.id).toBe(before.annotations[index]!.id);
-      expect(annotation.stroke).toEqual(before.annotations[index]!.stroke);
+      expect(annotation).toMatchObject({ stroke: index === 0 ? box.stroke : segment.stroke });
       expect(annotation.opacity).toBe(before.annotations[index]!.opacity);
       for (const point of localPoints[index]!) {
         const outputPoint = transformPoint(point, annotation.transform);
@@ -168,6 +174,70 @@ describe('annotation anchoring', () => {
     const saved = JSON.stringify(enormous);
     expect(() => updateImageGeometry(enormous, { outputSize: { width: 800, height: 600 } })).toThrow(RangeError);
     expect(JSON.stringify(enormous)).toBe(saved);
+  });
+});
+
+describe('text annotations', () => {
+  it('copies and freezes text styling and position, preserving Unicode and empty drafts through serialization', () => {
+    const input = text();
+    const document = createImageDocument(source, {}, [input]);
+    Reflect.set(input.position, 'x', 999);
+    Reflect.set(input.fill, 'r', 0);
+    const node = document.annotations[0]!;
+    expect(node).toEqual(text());
+    if (node.type !== 'text') throw new Error('Expected text.');
+    expect(Reflect.set(node.position, 'y', 10)).toBe(false);
+    expect(Reflect.set(node.fill, 'a', 0)).toBe(false);
+    expect(createImageHistory(JSON.parse(JSON.stringify(document)) as ImageDocument).document).toEqual(document);
+    expect(updateAnnotation(document, { ...node, text: '' }).annotations[0]).toMatchObject({ text: '' });
+  });
+
+  it('rejects non-string/multiline text, invalid sizes, positions, and fills atomically', () => {
+    const original = createImageDocument(source, {}, [text()]);
+    const saved = JSON.stringify(original);
+    for (const change of [
+      { text: null }, { text: 'two\nlines' }, { text: 'two\rlines' }, { text: 'two\u2028lines' }, { text: 'two\u2029lines' },
+      { fontSize: 0 }, { fontSize: -1 }, { fontSize: Infinity }, { fontSize: NaN },
+      { position: { x: Infinity, y: 0 } }, { fill: { r: 256, g: 0, b: 0, a: 1 } },
+    ]) expect(() => updateAnnotation(original, { ...text(), ...change } as TextAnnotation)).toThrow();
+    expect(JSON.stringify(original)).toBe(saved);
+  });
+
+  it('records all text fields in history and groups typing drafts into one reversible step', () => {
+    const history = createImageHistory(createImageDocument(source, {}, [text()]));
+    let node = text();
+    for (const change of [{ text: 'Changed' }, { fontSize: 36 }, { position: { x: 10, y: 20 } }, { fill: { r: 1, g: 2, b: 3, a: 1 } }]) {
+      const before = history.document;
+      node = { ...node, ...change };
+      const after = history.commit(updateAnnotation(before, node));
+      expect(after).not.toBe(before);
+      expect(history.undo()).toBe(before);
+      expect(history.commit(JSON.parse(JSON.stringify(before)) as ImageDocument)).toBe(before);
+      expect(history.canRedo).toBe(true);
+      expect(history.redo()).toBe(after);
+    }
+    const before = history.document;
+    history.beginTransaction();
+    history.commit(updateAnnotation(history.document, { ...node, text: 'Typing' }));
+    history.commit(updateAnnotation(history.document, { ...node, text: 'Typing done' }));
+    const after = history.commitTransaction();
+    expect(history.undo()).toBe(before);
+    expect(history.redo()).toBe(after);
+  });
+
+  it('anchors the text origin and basis to source content through crop, rotation, flip, and resize', () => {
+    const original = createImageDocument(source, {}, [text()]);
+    const edited = updateImageGeometry(original, { crop: { x: 10, y: 20, width: 250, height: 200 },
+      rotation: 0.35, flipX: true, outputSize: { width: 200, height: 150 } });
+    const node = edited.annotations[0]!;
+    const outputToSource = planImageTransform(edited).outputToSource;
+    for (const point of [text().position, { x: 6, y: 8 }, { x: 5, y: 9 }]) {
+      const expected = transformPoint(point, text().transform);
+      const actual = transformPoint(transformPoint(point, node.transform), outputToSource);
+      expect(actual.x).toBeCloseTo(expected.x, 8);
+      expect(actual.y).toBeCloseTo(expected.y, 8);
+    }
+    expect(node).toMatchObject({ text: text().text, position: text().position, fontSize: 24, fill: text().fill });
   });
 });
 

@@ -87,6 +87,10 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 .scene-tools { display: flex; align-items: center; gap: 8px; }
 .scene-tools > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .scene-tools select { width: 170px; min-width: 0; background: #292d2d; border: 1px solid #454b4b; border-radius: 7px; padding: 7px 9px; font-size: 12px; }
+.text-controls { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(80px, 1fr) 72px 48px; align-items: end; gap: 10px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.text-controls label { display: grid; gap: 6px; min-width: 0; font-size: 11px; color: #aab6b3; }
+.text-controls input { width: 100%; min-width: 0; height: 32px; padding: 5px 7px; background: #292d2d; border: 1px solid #454b4b; border-radius: 6px; color: #e1e5e5; font-size: 13px; }
+.text-controls input[type="color"] { padding: 3px; cursor: pointer; }
 .tool-hint, .annotation-hint { grid-column: 1 / -1; margin: 0; text-align: center; color: #7f8989; font-size: 11px; }
 .annotation-hint { color: #9ba3a3; }
 .count { display: none; }
@@ -142,14 +146,17 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
   .crop-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .crop-fields label, .size-fields > label:not(.aspect-lock) { gap: 7px; font-size: 12px; }
   .crop-fields input, .size-fields input[type="number"] { width: 100%; min-height: 36px; font-size: 13px; }
-  .add-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .add-tools button { padding: 11px 8px; border-radius: 9px; font-size: 12px; gap: 6px; }
+  .add-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .add-tools button { flex-direction: column; padding: 10px 3px; border-radius: 9px; font-size: 11px; gap: 6px; }
   .add-tools button svg { width: 19px; height: 19px; }
   .scene-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .scene-tools > label { position: static; grid-column: 1 / -1; width: auto; height: auto; overflow: visible; clip-path: none; color: #aab6b3; font-size: 12px; }
   .scene-tools .count { display: inline; margin-left: 6px; color: #d2cced; font-variant-numeric: tabular-nums; }
   .scene-tools select { width: 100%; min-height: 36px; }
   .scene-tools .subtle-button { width: 36px; height: 36px; padding: 7px; }
+  .text-controls { grid-template-columns: minmax(0, 1fr) 64px; gap: 16px 12px; }
+  .text-controls .text-content { grid-column: 1 / -1; }
+  .text-controls input { height: 36px; }
   .annotation-panel .tool-hint, .annotation-panel .annotation-hint { text-align: start; line-height: 1.6; }
   .output-size fieldset { flex-direction: column; align-items: stretch; gap: 18px; }
   .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
@@ -203,6 +210,9 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
   .size-fields input[type="number"] { width: 76px; }
   .aspect-lock { font-size: 10px; }
   .annotation-panel { gap: 8px; }
+  .annotation-panel .annotation-hint { display: none; }
+  .add-tools { gap: 5px; }
+  .add-tools button { font-size: 11px; padding: 6px 9px; gap: 5px; }
 }
 @container (max-width: 360px) {
   .toolbar { padding: 0 8px; gap: 4px; }

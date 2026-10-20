@@ -1,6 +1,6 @@
 # @image-editor/core
 
-Dependency-free geometry, image documents, and a minimal rectangle/line annotation
+Dependency-free geometry, image documents, and a minimal rectangle/line/text annotation
 scene model. Values are readonly structural objects, and operations return new
 values without mutating inputs. There are no classes, browser APIs, or implicit
 global transforms. Geometry primitives use TypeScript readonly contracts; document
@@ -218,9 +218,10 @@ required; `null` explicitly disables a rectangle fill or stroke.
 
 | Type | Data |
 | --- | --- |
-| `Annotation` | Union of `RectangleAnnotation` and `LineAnnotation`. |
+| `Annotation` | Union of `RectangleAnnotation`, `LineAnnotation`, and `TextAnnotation`. |
 | `RectangleAnnotation` | `type: 'rectangle'`, `id`, local `rect`, `transform`, `opacity`, nullable `fill` and `stroke`. Requires positive rectangle dimensions and at least one paint. |
 | `LineAnnotation` | `type: 'line'`, `id`, distinct local `start`/`end` points, `transform`, `opacity`, and a required `stroke`. |
+| `TextAnnotation` | `type: 'text'`, `id`, single-line `text`, local `position`, positive finite `fontSize`, `fill`, `transform`, and `opacity`. Uses the browser's built-in sans-serif font. |
 | `AnnotationColor` | `{ r, g, b, a }`: integer RGB channels in `[0, 255]` and finite alpha in `[0, 1]`. |
 | `AnnotationStroke` | `{ color, width }`: positive finite width in local coordinates. |
 
@@ -229,6 +230,13 @@ have a finite inverse. Local coordinates, rectangle corners, and transformed
 vertices must remain finite. Negative positions and positions outside the image are
 allowed. Document operations copy every supported field and deeply freeze nested
 geometry, transforms, colors, strokes, nodes, and the array.
+
+Text position is the top-left of its line box, not the glyph baseline. Font size is
+in local coordinates; the node transform scales, rotates, and reflects its glyphs.
+Empty strings are valid editing drafts. CR, LF, and Unicode line/paragraph separators
+are rejected. Font metrics and browser resources are never stored in the document;
+the browser adapter measures text for interaction and draws it for preview/export.
+Text remains anchored to source content through geometry edits like other nodes.
 
 | Operation | Contract |
 | --- | --- |

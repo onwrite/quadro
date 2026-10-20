@@ -118,7 +118,7 @@ and rounding between stages have also been removed.
 
 ## Annotation drawing
 
-Rectangle and line nodes draw over the image in document painter order. Each node's
+Rectangle, line, and text nodes draw over the image in document painter order. Each node's
 transform maps local geometry to output space; `outputToCanvas` then maps the result
 to destination pixels. Image geometry has already remapped node transforms in the
 core, so it is applied once. Viewport changes scale geometry and stroke widths without
@@ -138,11 +138,28 @@ and Offscreen canvas backends without adding canvas-sized annotation buffers. Th
 image retains its existing sampling and crop-coverage path. Native rasterization and
 filtering still determine exact edge coverage across browser engines.
 
+Single-line text uses native Canvas `fillText`, with the built-in sans-serif font,
+left alignment, a top baseline, and explicit left-to-right base direction (Unicode
+bidirectional text is laid out by the browser). Font size and position use local
+coordinates and follow the complete node/viewport transform. Glyphs draw at the
+destination resolution. Text near a crop edge uses a temporary CPU-backed layer at
+that same resolution to keep native clip coverage consistent with PNG export;
+the layer is released after compositing. Text is painted after image adjustments.
+
+`measureAnnotationText(text, fontSize)` returns `{ x, y, width, height }` relative
+to the line's top-left origin. Bounds include its advance, font-size line box, and
+glyph overhang, allowing selection outlines to agree with picking. Measurement
+allocates a tiny Canvas 2D context lazily, so importing the package needs no DOM.
+The initial font has no loading step. Its exact metrics and glyphs can vary across
+operating systems; custom fonts, multiline layout, and rich text are not supported.
+
 ## Annotation hit-testing
 
 `hitTestAnnotation(document, point, options?)` returns the topmost painted annotation
-id, or `null`. It uses the same clipped vector regions as rendering, with no canvas,
-DOM, pixel reads, or controller state. It never changes the document or history.
+id, or `null`. Shapes use the same clipped vector regions as rendering. Text uses
+its measured line box, including spaces between glyphs, rather than individual
+glyph outlines; empty/whitespace-only text is ignored. Picking text requires Canvas
+2D measurement but no pixel reads. Picking never changes the document or history.
 
 The point uses destination bitmap coordinates. Pass the same `outputToCanvas`
 matrix used for preview rendering; it defaults to identity. `tolerance` defaults to

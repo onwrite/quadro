@@ -1,11 +1,14 @@
 import { transformPoint } from '@image-editor/core';
-import type { Annotation, AnnotationColor, Point, Rect } from '@image-editor/core';
+import type { Annotation, AnnotationColor, Point, Rect, TextAnnotation } from '@image-editor/core';
+import { textAnnotationBounds } from './text.js';
 
 interface AnnotationPaint {
   readonly id: string;
   readonly polygons: readonly (readonly Point[])[];
   readonly color: AnnotationColor;
   readonly opacity: number;
+  readonly text: TextAnnotation | null;
+  readonly clipText: boolean;
 }
 
 function finitePoints(points: readonly Point[]): void {
@@ -78,9 +81,18 @@ export function prepareAnnotationPaints(annotations: readonly Annotation[], foot
       finitePoints(output);
       return clipPolygon(output, footprint);
     }
-    function paint(polygons: readonly (readonly Point[])[], color: AnnotationColor): void {
+    function paint(polygons: readonly (readonly Point[])[], color: AnnotationColor, clipText = false): void {
       const regions = polygons.filter((region) => region.length >= 3);
-      if (regions.length > 0) paints.push({ id: annotation.id, polygons: regions, color, opacity: annotation.opacity });
+      if (regions.length > 0) {
+        paints.push({
+          id: annotation.id,
+          polygons: regions,
+          color,
+          opacity: annotation.opacity,
+          text: annotation.type === 'text' ? annotation : null,
+          clipText,
+        });
+      }
     }
     if (annotation.type === 'rectangle') {
       const { rect, fill, stroke } = annotation;
@@ -115,6 +127,30 @@ export function prepareAnnotationPaints(annotations: readonly Annotation[], foot
         }
         paint(regions.map(polygon), stroke.color);
       }
+    } else if (annotation.type === 'text') {
+      // Text picking uses its line box, including whitespace between glyphs.
+      // Empty/whitespace-only drafts have no visible paint or hit region.
+      if (annotation.text.trim().length === 0) continue;
+
+      const bounds = textAnnotationBounds(annotation);
+      const region = polygon(rectPoints(bounds));
+      // Pad by one font size so antialiased glyph edges near the crop use the
+      // clipped raster layer. Picking still uses the actual line-box bounds.
+      const margin = annotation.fontSize;
+      const paddedBounds = {
+        x: bounds.x - margin,
+        y: bounds.y - margin,
+        width: bounds.width + margin * 2,
+        height: bounds.height + margin * 2,
+      };
+      const paddedCorners = rectPoints(paddedBounds).map(point => transformPoint(point, annotation.transform));
+      finitePoints(paddedCorners);
+      const clippedCorners = clipPolygon(paddedCorners, footprint);
+      const clipText = clippedCorners.length !== paddedCorners.length || clippedCorners.some((point, index) => {
+        const original = paddedCorners[index]!;
+        return point.x !== original.x || point.y !== original.y;
+      });
+      paint([region], annotation.fill, clipText);
     } else {
       const dx = annotation.end.x - annotation.start.x;
       const dy = annotation.end.y - annotation.start.y;

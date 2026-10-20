@@ -187,7 +187,8 @@ describe('background image rendering', () => {
     const first = updateImageAdjustments(document, { [key]: 0.5 });
     editor.updateAdjustments(first.adjustments);
     editor.setPreview(canvas);
-    await expect.poll(() => gate.frames.length).toBe(1);
+    // Real worker startup can exceed the default poll timeout under browser load.
+    await expect.poll(() => gate.frames.length, { timeout: 5000 }).toBe(1);
     for (const value of [0.6, 0.7, 0.8]) editor.updateAdjustments({ [key]: value });
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     expect(gate.sent.filter(request => request.type === 'preview')).toHaveLength(1);

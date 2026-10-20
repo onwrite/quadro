@@ -36,8 +36,20 @@ export interface LineAnnotation extends AnnotationBase {
   readonly stroke: AnnotationStroke;
 }
 
+/** Single-line text in the browser's built-in sans-serif font. */
+export interface TextAnnotation extends AnnotationBase {
+  readonly type: 'text';
+  /** Empty text is allowed while editing; line breaks are not. */
+  readonly text: string;
+  /** Top-left of the line box in local coordinates (not the glyph baseline). */
+  readonly position: Point;
+  /** Positive size in local coordinates, transformed along with the text. */
+  readonly fontSize: number;
+  readonly fill: AnnotationColor;
+}
+
 /** Serializable leaf nodes. Document array order runs from back to front. */
-export type Annotation = RectangleAnnotation | LineAnnotation;
+export type Annotation = RectangleAnnotation | LineAnnotation | TextAnnotation;
 
 function copyColor(color: AnnotationColor): AnnotationColor {
   if (
@@ -72,8 +84,8 @@ function assertMappedPoint(point: Point, transform: AffineMatrix): void {
 
 /** @internal Validates and copies a complete leaf, including getter-backed inputs. */
 function copyAnnotation(annotation: Annotation): Annotation {
-  if (annotation.type !== 'rectangle' && annotation.type !== 'line') {
-    throw new TypeError('Annotation type must be rectangle or line.');
+  if (annotation.type !== 'rectangle' && annotation.type !== 'line' && annotation.type !== 'text') {
+    throw new TypeError('Annotation type must be rectangle, line, or text.');
   }
   if (typeof annotation.id !== 'string' || annotation.id.trim().length === 0) {
     throw new TypeError('Annotation id must be a non-empty string.');
@@ -88,6 +100,26 @@ function copyAnnotation(annotation: Annotation): Annotation {
     throw new RangeError('Annotation opacity must be in [0, 1].');
   }
   const base = { id: annotation.id, transform, opacity: annotation.opacity };
+  if (annotation.type === 'text') {
+    const text = annotation.text;
+    const fontSize = annotation.fontSize;
+    if (typeof text !== 'string' || /[\r\n\u2028\u2029]/u.test(text)) {
+      throw new TypeError('Annotation text must be a single-line string.');
+    }
+    if (!Number.isFinite(fontSize) || fontSize <= 0) {
+      throw new RangeError('Annotation font size must be positive and finite.');
+    }
+    const position = copyPoint(annotation.position);
+    assertMappedPoint(position, transform);
+    return Object.freeze({
+      ...base,
+      type: 'text',
+      text,
+      position,
+      fontSize,
+      fill: copyColor(annotation.fill),
+    });
+  }
   if (annotation.type === 'rectangle') {
     const { x, y, width, height } = annotation.rect;
     if (
@@ -148,18 +180,23 @@ export function sameAnnotations(left: readonly Annotation[], right: readonly Ann
     const other = right[index]!;
     if (
       annotation.id !== other.id || annotation.type !== other.type || annotation.opacity !== other.opacity ||
-      !sameStroke(annotation.stroke, other.stroke) ||
       annotation.transform.a !== other.transform.a || annotation.transform.b !== other.transform.b ||
       annotation.transform.c !== other.transform.c || annotation.transform.d !== other.transform.d ||
       annotation.transform.e !== other.transform.e || annotation.transform.f !== other.transform.f
     ) return false;
+    if (annotation.type === 'text' && other.type === 'text') {
+      return annotation.text === other.text && annotation.fontSize === other.fontSize &&
+        annotation.position.x === other.position.x && annotation.position.y === other.position.y &&
+        sameColor(annotation.fill, other.fill);
+    }
     if (annotation.type === 'rectangle' && other.type === 'rectangle') {
       return annotation.rect.x === other.rect.x && annotation.rect.y === other.rect.y &&
         annotation.rect.width === other.rect.width && annotation.rect.height === other.rect.height &&
-        sameColor(annotation.fill, other.fill);
+        sameColor(annotation.fill, other.fill) && sameStroke(annotation.stroke, other.stroke);
     }
     return annotation.type === 'line' && other.type === 'line' &&
       annotation.start.x === other.start.x && annotation.start.y === other.start.y &&
-      annotation.end.x === other.end.x && annotation.end.y === other.end.y;
+      annotation.end.x === other.end.x && annotation.end.y === other.end.y &&
+      sameStroke(annotation.stroke, other.stroke);
   });
 }

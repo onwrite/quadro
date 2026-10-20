@@ -69,7 +69,7 @@ remains owned by the caller. Original image pixels, document state, viewport map
 and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop, quarter-turn rotation, flips, output size,
-exposure/brightness/contrast/saturation, rectangle/line annotations, selection, dragging,
+exposure/brightness/contrast/saturation, rectangle/line/text annotations, selection, dragging,
 rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
@@ -131,6 +131,15 @@ Resize fields commit valid whole-pixel dimensions on native change or Enter. Swi
 tools and Done also flush valid input; invalid dimensions must be corrected or discarded
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
 contains Restore natural size. Unchanged edits preserve redo history.
+
+Annotate adds rectangles, lines, or single-line text. Adding text selects its content
+field immediately. The selected text exposes content, local font size, and color;
+changes preview live without an Apply button. Blur, Enter, switching tools, or Done
+keeps each edit as one undo step; Escape restores the value before that edit. Native
+text-input undo and composition stay within the input. Text can be moved on the
+image or selected through the scene list, and Remove selected deletes it. Empty
+text remains editable through that list. The initial font is built-in sans-serif;
+font selection and multiline text are outside this initial slice.
 
 The centered toolbar contains history and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through

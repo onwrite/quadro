@@ -1,5 +1,6 @@
 import { multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
 import type { AffineMatrix, ImageDocument, Size } from '@image-editor/core';
+import { measureAnnotationText } from '@image-editor/browser';
 
 /** Selection feedback. Geometry stays in the SDK's canvas bitmap space. */
 export function createSelectionOverlay(svg: SVGSVGElement) {
@@ -44,9 +45,15 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
     }).join(' '));
     const matrix = multiplyMatrices(outputToCanvas, node.transform);
     outline.setAttribute('transform', `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`);
-    const path = node.type === 'rectangle'
-      ? `M ${node.rect.x} ${node.rect.y} h ${node.rect.width} v ${node.rect.height} h ${-node.rect.width} Z`
-      : `M ${node.start.x} ${node.start.y} L ${node.end.x} ${node.end.y}`;
+    let path: string;
+    if (node.type === 'line') {
+      path = `M ${node.start.x} ${node.start.y} L ${node.end.x} ${node.end.y}`;
+    } else {
+      const bounds = node.type === 'rectangle' ? node.rect : measureAnnotationText(node.text, node.fontSize);
+      const x = bounds.x + (node.type === 'text' ? node.position.x : 0);
+      const y = bounds.y + (node.type === 'text' ? node.position.y : 0);
+      path = `M ${x} ${y} h ${bounds.width} v ${bounds.height} h ${-bounds.width} Z`;
+    }
     for (const element of paths) element.setAttribute('d', path);
     if (node.type === 'rectangle') {
       const bounds = svg.getBoundingClientRect();

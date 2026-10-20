@@ -27,7 +27,7 @@ export {
   reorderAnnotation,
 } from './document/operations.js';
 export type {
-  Annotation, AnnotationColor, AnnotationStroke, RectangleAnnotation, LineAnnotation,
+  Annotation, AnnotationColor, AnnotationStroke, RectangleAnnotation, LineAnnotation, TextAnnotation,
 } from './scene/annotation.js';
 export type { ImageTransformPlan } from './document/transform.js';
 export { planImageTransform } from './document/transform.js';

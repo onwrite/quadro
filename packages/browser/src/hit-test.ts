@@ -49,8 +49,9 @@ function distanceToPolygon(point: Point, polygon: readonly Point[]): number {
  * Returns the topmost painted annotation id, or null. Point and tolerance use
  * destination bitmap coordinates after outputToCanvas. Fully transparent paint
  * and regions with no visible area are ignored. Cropping happens before tolerance;
- * hidden nodes cannot be picked merely by increasing tolerance. Uses no pixels,
- * DOM, or controller state, and never mutates the document.
+ * hidden nodes cannot be picked merely by increasing tolerance. Text uses its
+ * measured line box, including spaces between glyphs. Uses no pixel readback
+ * or controller state, and never mutates the document.
  */
 export function hitTestAnnotation(
   document: ImageDocument,

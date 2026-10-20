@@ -5,13 +5,15 @@ import {
   transformPoint,
 } from '@image-editor/core';
 import type {
-  AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect,
+  AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect, TextAnnotation,
 } from '@image-editor/core';
 import { prepareAnnotationPaints } from './annotations.js';
+import { setAnnotationFont, textAnnotationBounds } from './text.js';
 import { applyAdjustments } from './adjustments.js';
 import { createGpuAdjustments } from './gpu-adjustments.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
+type CanvasContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export interface CanvasRenderOptions {
   /** Maps output-image coordinates to destination bitmap pixels; defaults to identity. */
@@ -41,7 +43,7 @@ function createCanvas(width: number, height: number): CanvasTarget {
   return canvas;
 }
 
-function context2d(canvas: CanvasTarget, settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+function context2d(canvas: CanvasTarget, settings?: CanvasRenderingContext2DSettings): CanvasContext {
   // Narrow before calling: older TypeScript versions widen the union's overloads.
   const context = 'convertToBlob' in canvas
     ? canvas.getContext('2d', settings)
@@ -79,6 +81,47 @@ function colorStyle(color: AnnotationColor): string {
 function release(canvas: CanvasTarget): void {
   canvas.width = 0;
   canvas.height = 0;
+}
+
+function drawTextAnnotation(
+  context: CanvasContext,
+  annotation: TextAnnotation,
+  outputToCanvas: AffineMatrix,
+  footprint: readonly Point[],
+  clipToImage: boolean,
+): void {
+  const layer = clipToImage ? createCanvas(context.canvas.width, context.canvas.height) : null;
+  context.save();
+  try {
+    // GPU clips round edges differently from PNG's Offscreen backend. A
+    // CPU-backed layer keeps cropped text consistent at destination resolution.
+    const textContext = layer ? context2d(layer, { willReadFrequently: true }) : context;
+    if (layer) {
+      const { a, b, c, d, e, f } = outputToCanvas;
+      textContext.setTransform(a, b, c, d, e, f);
+      textContext.beginPath();
+      textContext.moveTo(footprint[0]!.x, footprint[0]!.y);
+      for (const point of footprint.slice(1)) textContext.lineTo(point.x, point.y);
+      textContext.closePath();
+      textContext.clip();
+    }
+
+    const { a, b, c, d, e, f } = multiplyMatrices(outputToCanvas, annotation.transform);
+    textContext.setTransform(a, b, c, d, e, f);
+    textContext.globalAlpha = annotation.opacity;
+    textContext.fillStyle = colorStyle(annotation.fill);
+    setAnnotationFont(textContext, annotation.fontSize);
+    textContext.fillText(annotation.text, annotation.position.x, annotation.position.y);
+
+    if (layer) {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.globalAlpha = 1;
+      context.drawImage(layer, 0, 0);
+    }
+  } finally {
+    context.restore();
+    if (layer) release(layer);
+  }
 }
 
 /** @internal Presents an already-rendered worker frame with the same destination-state reset. */
@@ -262,7 +305,17 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     for (const annotation of annotations) {
       const matrix = multiplyMatrices(viewport, annotation.transform);
       finiteMatrix(matrix);
-      finitePoints(annotation.type === 'rectangle' ? corners(annotation.rect) : [annotation.start, annotation.end], matrix);
+      switch (annotation.type) {
+        case 'rectangle':
+          finitePoints(corners(annotation.rect), matrix);
+          break;
+        case 'line':
+          finitePoints([annotation.start, annotation.end], matrix);
+          break;
+        case 'text':
+          finitePoints(corners(textAnnotationBounds(annotation)), matrix);
+          break;
+      }
     }
     const footprint = corners(plan.sourceRect).map((point) => transformPoint(point, plan.sourceToOutput));
     const paints = prepareAnnotationPaints(annotations, footprint);
@@ -327,6 +380,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       }
       context.setTransform(viewport.a, viewport.b, viewport.c, viewport.d, viewport.e, viewport.f);
       for (const paint of paints) {
+        if (paint.text) {
+          drawTextAnnotation(context, paint.text, viewport, footprint, paint.clipText);
+          continue;
+        }
         context.globalAlpha = paint.opacity;
         context.fillStyle = colorStyle(paint.color);
         context.beginPath();

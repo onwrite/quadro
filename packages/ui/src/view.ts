@@ -49,10 +49,37 @@ export const view = `<section class="workbench" aria-label="Image editor">
       </div>
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
-      ${toolHeading('Annotate', 'Shapes &amp; lines', icon('pencil'))}
-      <div class="add-tools"><button data-rectangle class="pill-button" type="button" disabled>${icon('rectangle')} Rectangle</button><button data-line class="pill-button" type="button" disabled>${icon('line')} Line</button></div>
-      <div class="scene-tools"><label for="annotation-list">On this image <span data-count class="count">0</span></label><select data-annotations id="annotation-list" aria-label="Annotations" disabled></select><button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button></div>
-      <p data-scene-empty class="tool-hint">Add a shape, then drag it into place.</p><p class="annotation-hint">Drag to move. Drag rectangle corners to resize.</p>
+      ${toolHeading('Annotate', 'Text &amp; shapes', icon('pencil'))}
+      <div class="add-tools">
+        <button data-rectangle class="pill-button" type="button" disabled>${icon('rectangle')} Rectangle</button>
+        <button data-line class="pill-button" type="button" disabled>${icon('line')} Line</button>
+        <button data-text class="pill-button" type="button" disabled>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 6V4h14v2M12 4v16M8 20h8" />
+          </svg>
+          Text
+        </button>
+      </div>
+      <div class="scene-tools">
+        <label for="annotation-list">On this image <span data-count class="count">0</span></label>
+        <select data-annotations id="annotation-list" aria-label="Annotations" disabled></select>
+        <button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button>
+      </div>
+      <fieldset data-text-controls class="text-controls" hidden disabled>
+        <legend class="sr-only">Selected text</legend>
+        <label class="text-content">Text
+          <input data-text-content aria-label="Annotation text" type="text" autocomplete="off" />
+        </label>
+        <label>Size
+          <input data-text-size aria-label="Text size" type="number" min="1" step="any" required />
+        </label>
+        <label>Color
+          <input data-text-color aria-label="Text color" type="color" value="#ffffff" />
+        </label>
+      </fieldset>
+      <p data-scene-empty class="tool-hint">Add text or a shape, then drag it into place.</p>
+      <p class="annotation-hint">Drag to move. Drag rectangle corners to resize.</p>
     </aside>
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
       ${toolHeading('Resize', 'Image size', icon('resize'))}

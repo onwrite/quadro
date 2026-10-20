@@ -16,7 +16,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepack": "pnpm --filter @image-editor/browser... build && pnpm run build",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p test/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },

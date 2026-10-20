@@ -141,6 +141,15 @@ image or selected through the scene list, and Remove selected deletes it. Empty
 text remains editable through that list. The initial font is built-in sans-serif;
 font selection and multiline text are outside this initial slice.
 
+Selected rectangles and lines expose stroke width and color. Rectangles also expose
+fill color and a No fill checkbox; switching fill off retains its chosen color for
+when it is enabled again. Color edits preserve existing paint alpha. Stroke widths
+must be positive and use local image coordinates, so resizing the image scales its
+annotations together. Live styling uses the same field transactions as text: change,
+blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts.
+Invalid widths restore the previous value without losing redo history. Geometry,
+annotation positions, and source pixels are unchanged by styling.
+
 The centered toolbar contains history and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through
 those scales and disable at their limits. Zoom never changes the document. The yellow
@@ -150,6 +159,10 @@ Outline icons are selected static SVG assets from Tabler Icons, licensed under M
 see [third-party notices](THIRD_PARTY_NOTICES.md). No external icon runtime is required.
 
 ## Validation
+
+Browser tests use `test/tsconfig.json` so editors discover the same TypeScript
+configuration as the package's type check. Tests using native pointer commands
+import them from `test/browser-commands.ts`, which includes their type declarations.
 
 Run `pnpm check` from the workspace root. UI tests run in Chromium, Firefox, and
 WebKit and cover multiple instances, style and keyboard isolation, container layout,

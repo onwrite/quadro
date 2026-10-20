@@ -6,7 +6,7 @@ import { createSelectionOverlay } from './selection.js';
 import { bindRectangleResize } from './resize.js';
 import { createCropOverlay } from './crop.js';
 import { bindOutputSize } from './output-size.js';
-import { bindTextControls } from './text.js';
+import { bindAnnotationControls, defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 import { view } from './view.js';
 import { styles } from './style.js';
 
@@ -33,7 +33,7 @@ interface Session {
   name: string;
   pointers: AnnotationPointerBinding | null;
   resize: ReturnType<typeof bindRectangleResize> | null;
-  text: ReturnType<typeof bindTextControls> | null;
+  annotationControls: ReturnType<typeof bindAnnotationControls> | null;
   unsubscribe: () => void;
   exports: number;
   retired: boolean;
@@ -166,8 +166,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function syncControls(): void {
     const state = active?.editor.state;
     const cropping = crop.rect !== null;
-    const editingText = active?.text?.isEditing ?? false;
-    const busy = (state?.isTransactionActive ?? false) && adjusting === null && !editingText;
+    const editingAnnotation = active?.annotationControls?.isEditing ?? false;
+    const busy = (state?.isTransactionActive ?? false) && adjusting === null && !editingAnnotation;
     for (const button of toolButtons) {
       const selected = button.dataset.tool === activeTool;
       button.setAttribute('aria-pressed', String(selected));
@@ -175,8 +175,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeTool;
     sizeControls.disabled = state === undefined || busy;
-    undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingText && !cropChanged());
-    redo.disabled = state === undefined || busy || !!adjusting || editingText || cropChanged() || !state.canRedo;
+    undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation && !cropChanged());
+    redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || cropChanged() || !state.canRedo;
     rectangle.disabled = line.disabled = text.disabled = annotations.disabled = state === undefined || busy;
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
@@ -259,7 +259,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
 
   function retire(session: Session): void {
     if (active === session) { crop.end(); finishAdjustment(false); }
-    session.text?.dispose();
+    session.annotationControls?.dispose();
     session.unsubscribe();
     session.resize?.dispose();
     session.pointers?.dispose();
@@ -284,7 +284,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
-      next = { editor, bitmap, name, pointers: null, resize: null, text: null, unsubscribe: () => {}, exports: 0, retired: false };
+      next = { editor, bitmap, name, pointers: null, resize: null, annotationControls: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
       activeTool = 'finetune';
@@ -297,7 +297,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       });
       next.unsubscribe = editor.subscribe(syncControls);
       next.resize = bindRectangleResize(selection, editor, () => viewport, report);
-      next.text = bindTextControls(element<HTMLFieldSetElement>('[data-text-controls]'), editor, report);
+      next.annotationControls = bindAnnotationControls(element('[data-panel="annotate"]'), editor, report);
       refreshViewport();
       syncControls();
       status(`Opened ${name}. Choose a tool to start editing.`);
@@ -337,7 +337,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     try {
       active.pointers?.cancel();
       active.resize?.cancel();
-      active.text?.finish(true);
+      active.annotationControls?.finish(true);
       finishAdjustment(true);
       finishCrop(true);
       action(active);
@@ -390,7 +390,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const { width, height } = planImageTransform(editor.state.document).outputSize;
       const common = { id: crypto.randomUUID(), transform: identityMatrix(), opacity: 1 };
       const stroke = {
-        color: { r: 29, g: 224, b: 188, a: 1 },
+        color: defaultShapeColor,
         width: Math.max(1, Math.min(width, height) * 0.008),
       };
       let node: Annotation;
@@ -399,7 +399,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
           ...common,
           type,
           rect: { x: width * 0.3, y: height * 0.3, width: width * 0.4, height: height * 0.4 },
-          fill: { r: 29, g: 224, b: 188, a: 0.18 },
+          fill: defaultShapeFill,
           stroke,
         };
       } else if (type === 'line') {
@@ -458,7 +458,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (!active || disposed || active.exports > 0) return;
     if (activeTool === 'resize' && !outputSize.commit(true)) return;
     try {
-      active.text?.finish(true);
+      active.annotationControls?.finish(true);
       finishAdjustment(true);
       finishCrop(true);
       if (activeTool === 'crop') crop.begin(active.editor.state.document);
@@ -488,7 +488,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
 
   const listen = { signal: events.signal };
   for (const button of toolButtons) button.addEventListener('click', () => {
-    if (!active || disposed || (active.editor.state.isTransactionActive && !adjusting && !active.text?.isEditing)) return;
+    if (!active || disposed || (active.editor.state.isTransactionActive && !adjusting && !active.annotationControls?.isEditing)) return;
     if (activeTool === button.dataset.tool) return;
     if (activeTool === 'resize' && !outputSize.commit(true)) return;
     command(({ editor }) => {

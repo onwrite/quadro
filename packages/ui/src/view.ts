@@ -66,7 +66,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
         <select data-annotations id="annotation-list" aria-label="Annotations" disabled></select>
         <button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button>
       </div>
-      <fieldset data-text-controls class="text-controls" hidden disabled>
+      <fieldset data-text-controls class="annotation-controls text-controls" hidden disabled>
         <legend class="sr-only">Selected text</legend>
         <label class="text-content">Text
           <input data-text-content aria-label="Annotation text" type="text" autocomplete="off" />
@@ -77,6 +77,21 @@ export const view = `<section class="workbench" aria-label="Image editor">
         <label>Color
           <input data-text-color aria-label="Text color" type="color" value="#ffffff" />
         </label>
+      </fieldset>
+      <fieldset data-shape-controls class="annotation-controls shape-controls" hidden disabled>
+        <legend class="sr-only">Selected shape style</legend>
+        <label>Width
+          <input data-stroke-width aria-label="Stroke width" type="number" min="0" step="any" required />
+        </label>
+        <label>Stroke
+          <input data-stroke-color aria-label="Stroke color" type="color" value="#1de0bc" />
+        </label>
+        <div data-rectangle-fill-controls class="fill-controls">
+          <label class="fill-toggle"><input data-no-fill aria-label="No fill" type="checkbox" /> No fill</label>
+          <label>Fill
+            <input data-fill-color aria-label="Fill color" type="color" value="#1de0bc" />
+          </label>
+        </div>
       </fieldset>
       <p data-scene-empty class="tool-hint">Add text or a shape, then drag it into place.</p>
       <p class="annotation-hint">Drag to move. Drag rectangle corners to resize.</p>

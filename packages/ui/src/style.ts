@@ -87,10 +87,16 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 .scene-tools { display: flex; align-items: center; gap: 8px; }
 .scene-tools > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .scene-tools select { width: 170px; min-width: 0; background: #292d2d; border: 1px solid #454b4b; border-radius: 7px; padding: 7px 9px; font-size: 12px; }
-.text-controls { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(80px, 1fr) 72px 48px; align-items: end; gap: 10px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
-.text-controls label { display: grid; gap: 6px; min-width: 0; font-size: 11px; color: #aab6b3; }
-.text-controls input { width: 100%; min-width: 0; height: 32px; padding: 5px 7px; background: #292d2d; border: 1px solid #454b4b; border-radius: 6px; color: #e1e5e5; font-size: 13px; }
-.text-controls input[type="color"] { padding: 3px; cursor: pointer; }
+.annotation-controls { grid-column: 1 / -1; display: grid; align-items: end; gap: 10px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.annotation-controls label { display: grid; gap: 6px; min-width: 0; font-size: 11px; color: #aab6b3; }
+.annotation-controls input { width: 100%; min-width: 0; height: 32px; padding: 5px 7px; background: #292d2d; border: 1px solid #454b4b; border-radius: 6px; color: #e1e5e5; font-size: 13px; }
+.annotation-controls input[type="color"] { padding: 3px; cursor: pointer; }
+.text-controls { grid-template-columns: minmax(80px, 1fr) 72px 48px; }
+.shape-controls { grid-template-columns: minmax(58px, 1fr) 48px auto 48px; }
+.shape-controls[data-kind="line"] { grid-template-columns: minmax(58px, 1fr) 48px; }
+.fill-controls { display: contents; }
+.annotation-controls .fill-toggle { display: flex; align-items: center; align-self: end; gap: 6px; min-height: 32px; white-space: nowrap; }
+.fill-toggle input[type="checkbox"] { width: 14px; height: 14px; padding: 0; margin: 0; accent-color: #7ccfb7; }
 .tool-hint, .annotation-hint { grid-column: 1 / -1; margin: 0; text-align: center; color: #7f8989; font-size: 11px; }
 .annotation-hint { color: #9ba3a3; }
 .count { display: none; }
@@ -156,7 +162,11 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
   .scene-tools .subtle-button { width: 36px; height: 36px; padding: 7px; }
   .text-controls { grid-template-columns: minmax(0, 1fr) 64px; gap: 16px 12px; }
   .text-controls .text-content { grid-column: 1 / -1; }
-  .text-controls input { height: 36px; }
+  .annotation-controls input { height: 36px; }
+  .shape-controls, .shape-controls[data-kind="line"] { grid-template-columns: minmax(0, 1fr) 64px; gap: 16px 12px; }
+  .fill-controls { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 64px; gap: 12px; }
+  .annotation-controls .fill-toggle { min-height: 36px; }
+  .fill-toggle input[type="checkbox"] { height: 14px; }
   .annotation-panel .tool-hint, .annotation-panel .annotation-hint { text-align: start; line-height: 1.6; }
   .output-size fieldset { flex-direction: column; align-items: stretch; gap: 18px; }
   .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }

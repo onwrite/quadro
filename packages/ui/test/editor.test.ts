@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commands, userEvent } from 'vitest/browser';
+import { userEvent } from 'vitest/browser';
+import { commands } from './browser-commands.js';
 import { mountEditor } from '../src/index.js';
 import type { ImageEditorExport, ImageEditorOptions } from '../src/index.js';
 
@@ -50,7 +51,219 @@ function escape(target: HTMLElement): void {
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
 }
 
+function previewValue(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+}
+
+function commitValue(input: HTMLInputElement, value: string): void {
+  previewValue(input, value);
+  input.dispatchEvent(new Event('change'));
+}
+
 describe('embeddable editor', () => {
+  it('previews rectangle styling, exports the same paint, and groups each field edit in history', async () => {
+    const exports: Blob[] = [];
+    const { editor, element } = fixture({ onExport: ({ blob }) => { exports.push(blob); } }, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const stroke = element<HTMLInputElement>('[data-stroke-color]');
+    const fill = element<HTMLInputElement>('[data-fill-color]');
+    const noFill = element<HTMLInputElement>('[data-no-fill]');
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+
+    function previewPixel(x: number, y: number): number[] {
+      const bounds = canvas.getBoundingClientRect();
+      const bitmapX = canvas.width / 2 + (x - 50) * canvas.width / bounds.width;
+      const bitmapY = canvas.height / 2 + (y - 40) * canvas.height / bounds.height;
+      return Array.from(canvas.getContext('2d')!.getImageData(Math.floor(bitmapX), Math.floor(bitmapY), 1, 1).data);
+    }
+
+    previewValue(width, '4');
+    previewValue(width, '6');
+    width.dispatchEvent(new Event('change'));
+    commitValue(stroke, '#ff0000');
+    commitValue(fill, '#0000ff');
+    await expect.poll(() => previewPixel(30, 40)).toEqual([255, 0, 0, 255]);
+    // Changing RGB retains the rectangle's original translucent fill alpha.
+    await expect.poll(() => previewPixel(50, 40).slice(1)).toEqual([98, 177, 255]);
+    // Canvas backends differ by one byte when rounding this alpha blend.
+    const red = previewPixel(50, 40)[0]!;
+    expect(red).toBeGreaterThanOrEqual(65);
+    expect(red).toBeLessThanOrEqual(66);
+    noFill.click();
+    expect(fill.disabled).toBe(true);
+    await expect.poll(() => previewPixel(50, 40)).toEqual([80, 120, 160, 255]);
+
+    // Done also commits an unfinished color edit without requiring a blur.
+    previewValue(stroke, '#ff8800');
+    element('[data-export]').click();
+    await expect.poll(() => exports.length).toBe(1);
+    const image = await createImageBitmap(exports[0]!);
+    try {
+      const png = document.createElement('canvas');
+      png.width = image.width;
+      png.height = image.height;
+      const context = png.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const strokePixel = Array.from(context.getImageData(30, 40, 1, 1).data);
+      expect(strokePixel).toEqual([255, 136, 0, 255]);
+      await expect.poll(() => previewPixel(30, 40)).toEqual(strokePixel);
+      expect(Array.from(context.getImageData(50, 40, 1, 1).data)).toEqual([80, 120, 160, 255]);
+    } finally {
+      image.close();
+    }
+
+    element('[data-undo]').click();
+    expect(stroke.value).toBe('#ff0000');
+    expect(noFill.checked).toBe(true);
+    element('[data-undo]').click();
+    expect(noFill.checked).toBe(false);
+    expect(fill.value).toBe('#0000ff');
+    element('[data-undo]').click();
+    expect(fill.value).toBe('#1de0bc');
+    element('[data-undo]').click();
+    expect(stroke.value).toBe('#1de0bc');
+    element('[data-undo]').click();
+    expect(width.valueAsNumber).toBe(1);
+    element('[data-redo]').click();
+    expect(width.valueAsNumber).toBe(6);
+  });
+
+  it('keeps line and rectangle styles independent and remembers a disabled fill across selection changes', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    const annotations = element<HTMLSelectElement>('[data-annotations]');
+    const rectangleId = annotations.value;
+    const stroke = element<HTMLInputElement>('[data-stroke-color]');
+    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const fill = element<HTMLInputElement>('[data-fill-color]');
+    const noFill = element<HTMLInputElement>('[data-no-fill]');
+    commitValue(fill, '#ffcc00');
+    noFill.click();
+
+    element('[data-line]').click();
+    const lineId = annotations.value;
+    expect(element('[data-rectangle-fill-controls]').hidden).toBe(true);
+    expect(stroke.value).toBe('#1de0bc');
+    previewValue(width, '2.5');
+    commitValue(width, '4.5');
+    commitValue(stroke, '#2233ff');
+    element('[data-text]').click();
+    expect(element('[data-shape-controls]').hidden).toBe(true);
+    expect(element('[data-text-controls]').hidden).toBe(false);
+    expect(element<HTMLInputElement>('[data-text-color]').value).toBe('#ffffff');
+
+    annotations.value = rectangleId;
+    annotations.dispatchEvent(new Event('change'));
+    expect(width.valueAsNumber).toBe(1);
+    expect(stroke.value).toBe('#1de0bc');
+    expect(noFill.checked).toBe(true);
+    expect(fill.value).toBe('#ffcc00');
+    noFill.click();
+    expect(fill.disabled).toBe(false);
+    expect(fill.value).toBe('#ffcc00');
+    annotations.value = lineId;
+    annotations.dispatchEvent(new Event('change'));
+    expect(width.valueAsNumber).toBe(4.5);
+    expect(stroke.value).toBe('#2233ff');
+    element('[data-rectangle]').click();
+    expect(width.valueAsNumber).toBe(1);
+    expect(stroke.value).toBe('#1de0bc');
+    expect(fill.value).toBe('#1de0bc');
+    expect(noFill.checked).toBe(false);
+  });
+
+  it('cancels invalid shape drafts and preserves a pending checkbox when changing fields without blur', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const stroke = element<HTMLInputElement>('[data-stroke-color]');
+    const fill = element<HTMLInputElement>('[data-fill-color]');
+    const noFill = element<HTMLInputElement>('[data-no-fill]');
+    width.focus();
+    previewValue(width, '3');
+    previewValue(width, '5');
+    await userEvent.keyboard('{Escape}');
+    expect(width.valueAsNumber).toBe(1);
+    commitValue(stroke, '#aa0000');
+    element('[data-undo]').click();
+    commitValue(width, '0');
+    expect(width.valueAsNumber).toBe(1);
+    expect(element('[data-message]').textContent).toContain('greater than zero');
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    element('[data-redo]').click();
+    expect(stroke.value).toBe('#aa0000');
+
+    previewValue(width, '5');
+    noFill.checked = true;
+    noFill.dispatchEvent(new Event('input'));
+    noFill.dispatchEvent(new Event('change'));
+    expect(width.valueAsNumber).toBe(5);
+    expect(noFill.checked).toBe(true);
+    expect(fill.disabled).toBe(true);
+    element('[data-undo]').click();
+    expect(noFill.checked).toBe(false);
+    expect(width.valueAsNumber).toBe(5);
+    element('[data-undo]').click();
+    expect(width.valueAsNumber).toBe(1);
+    fill.focus();
+    previewValue(fill, '#0000ff');
+    await userEvent.keyboard('{Escape}');
+    expect(fill.value).toBe('#1de0bc');
+  });
+
+  it('fits compact shape controls and commits styling before a native drag or image replacement', async () => {
+    const { editor, root, element } = fixture(undefined, 360);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    element('[data-rectangle]').click();
+    const panel = element('[data-panel="annotate"]').getBoundingClientRect();
+    for (const input of element('[data-shape-controls]').querySelectorAll('input')) {
+      const bounds = input.getBoundingClientRect();
+      expect(bounds.width).toBeGreaterThan(0);
+      expect(bounds.left).toBeGreaterThanOrEqual(panel.left);
+      expect(bounds.right).toBeLessThanOrEqual(panel.right);
+      expect(bounds.bottom).toBeLessThan(element('.tool-rail').getBoundingClientRect().top);
+    }
+    const width = element<HTMLInputElement>('[data-stroke-width]');
+    width.focus();
+    previewValue(width, '6');
+    const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
+    const bounds = outline.getBoundingClientRect();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const x = bounds.left - canvas.left;
+    const y = bounds.top + bounds.height / 2 - canvas.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x + 12, y + 8);
+    expect(width.matches(':disabled')).toBe(true);
+    await commands.uiPointer('up', x + 12, y + 8);
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(bounds.left + 12);
+    expect(width.valueAsNumber).toBe(6);
+    element('[data-undo]').click();
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(bounds.left);
+    expect(width.valueAsNumber).toBe(6);
+    element('[data-undo]').click();
+    expect(width.valueAsNumber).toBe(1);
+
+    previewValue(element<HTMLInputElement>('[data-stroke-color]'), '#0000ff');
+    await editor.loadImage(imageCanvas());
+    element('[data-tool="annotate"]').click();
+    expect(element('[data-shape-controls]').hidden).toBe(true);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    element('[data-rectangle]').click();
+    expect(width.valueAsNumber).toBe(1);
+    expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#1de0bc');
+    expect(element<HTMLInputElement>('[data-no-fill]').checked).toBe(false);
+  });
+
   it('edits text live as one undo step, cancels drafts, and exports pending text with its size and color', async () => {
     let exported: Blob | undefined;
     const { editor, root, element } = fixture({ onExport: result => { exported = result.blob; } }, 1100);

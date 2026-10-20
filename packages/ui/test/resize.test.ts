@@ -1,16 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { commands } from 'vitest/browser';
+import { commands } from './browser-commands.js';
 import { createImageDocument, identityMatrix } from '@image-editor/core';
 import type { AffineMatrix } from '@image-editor/core';
 import { createEditorController } from '@image-editor/browser';
 import { createSelectionOverlay } from '../src/selection.js';
 import { bindRectangleResize } from '../src/resize.js';
-
-declare module 'vitest/browser' {
-  interface BrowserCommands {
-    uiPointer(action: 'down' | 'move' | 'up' | 'release', x?: number, y?: number): Promise<void>;
-  }
-}
 
 const cleanup: (() => void)[] = [];
 afterEach(async () => {

@@ -2,7 +2,7 @@ import { createImageDocument, identityMatrix, planImageTransform } from '@image-
 import type { AffineMatrix, Annotation, Rect } from '@image-editor/core';
 import { bindAnnotationPointerEvents, createEditorController, measureAnnotationText } from '@image-editor/browser';
 import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
-import { createSelectionOverlay } from './selection.js';
+import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
 import { bindShapeDrawing } from './drawing.js';
 import { createCropOverlay } from './crop.js';
@@ -69,7 +69,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const updateSelection = createSelectionOverlay(selection);
   const stage = element<HTMLElement>('[data-stage]');
   const zoom = element<HTMLSelectElement>('[data-zoom]');
-  const annotations = element<HTMLSelectElement>('[data-annotations]');
   const undo = element<HTMLButtonElement>('[data-undo]');
   const redo = element<HTMLButtonElement>('[data-redo]');
   const rectangle = element<HTMLButtonElement>('[data-rectangle]');
@@ -145,7 +144,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     selectionFrame = requestAnimationFrame(() => {
       selectionFrame = null;
       const state = active?.editor.state;
-      updateSelection(state?.document ?? null, crop.rect || adjusting ? null : state?.selectedAnnotationId ?? null, viewport, canvas);
+      const selected = crop.rect || adjusting ? null : state?.selectedAnnotationId ?? null;
+      updateSelection(state?.document ?? null, selected, viewport, canvas);
+      positionSelectionDelete(remove, state?.document ?? null, selected, viewport, canvas);
     });
   }
 
@@ -181,7 +182,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     sizeControls.disabled = state === undefined || busy;
     undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation && !cropChanged());
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || cropChanged() || !state.canRedo;
-    rectangle.disabled = line.disabled = text.disabled = annotations.disabled = state === undefined || busy;
+    rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
@@ -209,18 +210,20 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     selection.toggleAttribute('hidden', cropping || adjusting !== null);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
     remove.disabled = !state?.selectedAnnotationId || busy;
+    // Hide a previous object's action until the next frame positions the new one.
+    const selectedId = state?.selectedAnnotationId ?? '';
+    if (remove.dataset.annotationId !== selectedId || remove.disabled || cropping || adjusting) remove.hidden = true;
+    remove.dataset.annotationId = selectedId;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
     exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done';
     zoom.disabled = state === undefined;
     syncZoomButtons();
     element('[data-empty]').hidden = state !== undefined;
     const nodes = state?.document.annotations ?? [];
-    // Retain the native list and its focus while a drag publishes document drafts.
-    if (annotations.options.length !== nodes.length || nodes.some((node, index) => annotations.options[index]?.value !== node.id)) {
-      const options = nodes.map((node, index) => new Option(`${annotationLabels[node.type]} ${index + 1}`, node.id));
-      annotations.replaceChildren(...options);
-    }
-    annotations.value = state?.selectedAnnotationId ?? '';
+    const selectedIndex = nodes.findIndex(node => node.id === selectedId);
+    const selected = nodes[selectedIndex];
+    element('[data-selected-description]').textContent = selected
+      ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.';
     element('[data-count]').textContent = String(nodes.length);
     element('[data-scene-empty]').hidden = nodes.length > 0;
     if (state === undefined) imageInfo.textContent = 'No image loaded';
@@ -622,18 +625,37 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     try { crop.setRect({ [field.dataset.cropField!]: field.valueAsNumber }); }
     catch (error) { field.value = String(crop.rect?.[field.dataset.cropField as keyof Rect] ?? ''); report(error); }
   }, listen);
-  remove.addEventListener('click', () => command(({ editor }) => {
-    const id = editor.state.selectedAnnotationId;
-    if (id) editor.removeAnnotation(id);
-  }), listen);
-  annotations.addEventListener('change', () => {
-    // Committing a pending edit synchronizes the list with the old selection.
-    const selectedId = annotations.value || null;
+  function removeSelected(): void {
+    const id = remove.dataset.annotationId;
     command(({ editor, drawing }) => {
       drawing?.setTool(null);
-      editor.selectAnnotation(selectedId);
+      if (id && id === editor.state.selectedAnnotationId) editor.removeAnnotation(id);
     });
-  }, listen);
+    canvas.focus({ preventScroll: true });
+  }
+  remove.addEventListener('click', removeSelected, listen);
+  const annotationKey = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      if (active?.editor.state.selectedAnnotationId) { event.preventDefault(); removeSelected(); }
+    } else if (event.target === canvas && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      command(({ editor, drawing }) => {
+        drawing?.setTool(null);
+        const { annotations } = editor.state.document;
+        if (!annotations.length) return;
+        const current = annotations.findIndex(node => node.id === editor.state.selectedAnnotationId);
+        let index = current;
+        if (event.key === 'Home') index = 0;
+        else if (event.key === 'End') index = annotations.length - 1;
+        else if (event.key === 'ArrowRight') index = current + 1;
+        else index = current < 0 ? annotations.length - 1 : current - 1;
+        editor.selectAnnotation(annotations[(index + annotations.length) % annotations.length]!.id);
+      });
+    }
+  };
+  canvas.addEventListener('keydown', annotationKey, listen);
+  remove.addEventListener('keydown', annotationKey, listen);
   zoom.addEventListener('change', refreshViewport, listen);
   for (const button of zoomButtons) button.addEventListener('click', () => {
     const next = button.dataset.zoomStep === '1'

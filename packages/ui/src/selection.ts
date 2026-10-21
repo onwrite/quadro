@@ -1,6 +1,45 @@
-import { multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, ImageDocument, Size } from '@image-editor/core';
+import { multiplyMatrices, planImageTransform, transformPoint, transformRect } from '@image-editor/core';
+import type { AffineMatrix, ImageDocument, Rect, Size } from '@image-editor/core';
 import { measureAnnotationText } from '@image-editor/browser';
+
+/** Position a native button in CSS pixels, independently of image zoom or density. */
+export function positionSelectionDelete(
+  button: HTMLButtonElement,
+  document: ImageDocument | null,
+  selectedId: string | null,
+  outputToCanvas: AffineMatrix,
+  size: Size,
+): void {
+  const node = document?.annotations.find(annotation => annotation.id === selectedId);
+  if (!document || !node || button.disabled) { button.hidden = true; return; }
+  const style = getComputedStyle(button.parentElement!);
+  const width = parseFloat(style.width), height = parseFloat(style.height);
+  if (!(width > 0 && height > 0 && size.width > 0 && size.height > 0)) { button.hidden = true; return; }
+  const canvasToCss = { a: width / size.width, b: 0, c: 0, d: height / size.height, e: 0, f: 0 };
+  const viewport = multiplyMatrices(canvasToCss, outputToCanvas);
+  const matrix = multiplyMatrices(viewport, node.transform);
+  let bounds: Rect;
+  if (node.type === 'line') {
+    const start = transformPoint(node.start, matrix), end = transformPoint(node.end, matrix);
+    bounds = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
+  } else {
+    const local = node.type === 'rectangle' ? node.rect : measureAnnotationText(node.text, node.fontSize);
+    bounds = transformRect(node.type === 'text'
+      ? { ...local, x: local.x + node.position.x, y: local.y + node.position.y } : local, matrix);
+  }
+  // Use surrounding preview space too: clamping to a small image can put the
+  // button directly over the selected object and prevent moving it.
+  const visible = { x: 0, y: 0, width, height };
+  button.hidden = false;
+  const buttonWidth = button.offsetWidth, buttonHeight = button.offsetHeight;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  const x = clamp(bounds.x + bounds.width / 2 - buttonWidth / 2, visible.x + 4, visible.x + visible.width - buttonWidth - 4);
+  let y = bounds.y - buttonHeight - 14;
+  if (y < visible.y + 4) y = bounds.y + bounds.height + 14;
+  y = clamp(y, visible.y + 4, visible.y + visible.height - buttonHeight - 4);
+  button.style.left = `${x}px`;
+  button.style.top = `${y}px`;
+}
 
 /** Selection feedback. Geometry stays in the SDK's canvas bitmap space. */
 export function createSelectionOverlay(svg: SVGSVGElement) {

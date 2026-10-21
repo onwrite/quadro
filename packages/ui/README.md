@@ -137,8 +137,13 @@ native editor directly on the image. Double-click existing text, or press Enter 
 the preview with text selected, to edit it again. Changes preview live. Blur, Enter,
 switching tools, or Done keeps each edit as one undo step; Escape restores the value
 before that edit. Native text-input undo and composition stay within the input.
-Text can be moved on the image or selected through the scene list, and Remove
-selected deletes it. Empty text remains editable through that list.
+Text can be moved on the image. Selected text, lines, and rectangles show a small
+floating Remove button; deletion is one undo step. The button follows the object
+and stays inside the visible preview, flipping below it near the top edge.
+With the preview focused, Left/Right cycle through objects, Home/End select the
+first/last object, and Delete or Backspace removes the selection. These shortcuts
+leave native text editing alone. Empty or offscreen text can still be selected
+with the keyboard and opened with Enter, or edited in the sidebar.
 
 Canvas remains responsible for the text's paint; a transparent native input supplies the caret, selection,
 clipboard, and composition without storing browser resources in the document.

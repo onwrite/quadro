@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createImageDocument } from '@image-editor/core';
-import { createSelectionOverlay } from '../src/selection.js';
+import { createSelectionOverlay, positionSelectionDelete } from '../src/selection.js';
 
-const cleanup: SVGSVGElement[] = [];
+const cleanup: Element[] = [];
 afterEach(() => { for (const svg of cleanup.splice(0)) svg.remove(); });
 
 function fixture() {
@@ -22,6 +22,45 @@ function fixture() {
 }
 
 describe('selection overlay coordinates', () => {
+  it('anchors the delete target in CSS pixels and keeps edge, empty, and transformed selections reachable', () => {
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position: fixed; width: 300px; height: 200px; left: 0; top: 0;';
+    const button = document.createElement('button');
+    button.style.cssText = 'position: absolute; width: 36px; height: 36px; padding: 0; border: 0;';
+    stage.append(button);
+    document.body.append(stage);
+    cleanup.push(stage);
+    const documentState = createImageDocument({ id: 'source', width: 300, height: 200 }, {}, [
+      { type: 'line', id: 'line', start: { x: 100, y: 80 }, end: { x: 100, y: 160 },
+        transform: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, opacity: 1,
+        stroke: { width: 4, color: { r: 20, g: 30, b: 40, a: 1 } } },
+      { type: 'rectangle', id: 'edge', rect: { x: 0, y: 0, width: 50, height: 20 },
+        transform: { a: 0, b: 1, c: -1, d: 0, e: 300, f: 0 }, opacity: 1,
+        fill: { r: 20, g: 30, b: 40, a: 1 }, stroke: null },
+      { type: 'text', id: 'empty', text: '', fontSize: 20, position: { x: -100, y: -100 },
+        transform: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, opacity: 1,
+        fill: { r: 20, g: 30, b: 40, a: 1 } },
+    ]);
+    const viewport = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 };
+    const size = { width: 600, height: 400 };
+    positionSelectionDelete(button, documentState, 'line', viewport, size);
+    expect(button.hidden).toBe(false);
+    expect(button.getBoundingClientRect().left).toBeCloseTo(82);
+    expect(button.getBoundingClientRect().top).toBeCloseTo(30);
+    positionSelectionDelete(button, documentState, 'line', { ...viewport, a: 4, d: 4 }, { width: 1200, height: 800 });
+    expect(button.getBoundingClientRect().left).toBeCloseTo(82);
+    expect(button.getBoundingClientRect().top).toBeCloseTo(30);
+    positionSelectionDelete(button, documentState, 'edge', viewport, size);
+    expect(button.getBoundingClientRect().right).toBeCloseTo(296);
+    expect(button.getBoundingClientRect().top).toBeCloseTo(64); // Below the top-edge selection.
+    positionSelectionDelete(button, documentState, 'empty', viewport, size);
+    expect(button.hidden).toBe(false);
+    expect(button.getBoundingClientRect().left).toBeCloseTo(4);
+    expect(button.getBoundingClientRect().top).toBeCloseTo(4);
+    positionSelectionDelete(button, documentState, null, viewport, size);
+    expect(button.hidden).toBe(true);
+  });
+
   it('composes annotation, viewport, and CSS scaling and clips to the transformed source crop', () => {
     const { svg, update, pointAt } = fixture();
     const document = createImageDocument({ id: 'source', width: 320, height: 200 }, {

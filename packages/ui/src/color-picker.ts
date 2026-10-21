@@ -112,15 +112,24 @@ export function bindColorPicker(control: HTMLElement, finish: (commit: boolean) 
 
   function position(): void {
     const bounds = trigger.getBoundingClientRect();
+    popover.style.maxHeight = '';
     const box = popover.getBoundingClientRect();
     const viewport = control.ownerDocument.documentElement;
-    const panelLeft = control.closest('[data-panel]')?.getBoundingClientRect().left ?? bounds.left;
-    const beside = panelLeft - box.width - 12 >= 8;
-    const left = beside ? panelLeft - box.width - 12
-      : Math.max(8, Math.min(viewport.clientWidth - box.width - 8, bounds.right - box.width));
-    const below = bounds.bottom + 8;
-    const top = beside ? Math.max(8, Math.min(viewport.clientHeight - box.height - 8, bounds.top - 12))
-      : below + box.height <= viewport.clientHeight - 8 ? below : Math.max(8, bounds.top - box.height - 8);
+    const panel = control.closest('[data-panel]')?.getBoundingClientRect() ?? bounds;
+    let left: number, top: number;
+    if (panel.left - box.width - 12 >= 8 || panel.right + box.width + 12 <= viewport.clientWidth - 8) {
+      left = panel.left - box.width - 12 >= 8 ? panel.left - box.width - 12 : panel.right + 12;
+      top = Math.max(8, Math.min(viewport.clientHeight - box.height - 8, bounds.top - 12));
+    } else {
+      const above = Math.max(0, bounds.top - 16);
+      const below = Math.max(0, viewport.clientHeight - bounds.bottom - 16);
+      const useBelow = below >= box.height || (above < box.height && below > above);
+      // Scroll the picker when neither side fits; don't cover the other triggers.
+      popover.style.maxHeight = `${useBelow ? below : above}px`;
+      const height = popover.getBoundingClientRect().height;
+      left = Math.max(8, Math.min(viewport.clientWidth - box.width - 8, bounds.right - box.width));
+      top = useBelow ? bounds.bottom + 8 : bounds.top - height - 8;
+    }
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
   }

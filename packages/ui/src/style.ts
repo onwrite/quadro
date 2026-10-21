@@ -38,6 +38,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .inline-text { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; appearance: none; box-sizing: content-box; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: white; font-family: sans-serif; font-weight: 400; letter-spacing: normal; text-align: left; }
 .inline-text:focus-visible { outline: none; }
 .inline-text::selection { background: #345ee866; color: transparent; }
+.selection-delete { position: absolute; z-index: 1; width: 36px; height: 36px; padding: 8px; border: 1px solid #5b626280; border-radius: 9px; background: #303434ee; color: #f1f4f3; box-shadow: 0 3px 12px #0004; }
+.selection-delete svg { width: 18px; height: 18px; }
+.selection-delete:hover:enabled { background: #4b3034; color: #ffa9ad; }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
 .selection-overlay[data-drawing-shape] { pointer-events: all; cursor: crosshair; }
 .crop-overlay { touch-action: none; }
@@ -88,11 +91,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .crop-fields { display: flex; gap: 8px; }
 .crop-fields label, .size-fields > label:not(.aspect-lock) { display: grid; gap: 4px; color: #a2aaaa; font-size: 11px; }
 input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: #292d2d; border: 1px solid #454b4b; border-radius: 6px; font-size: 12px; color: #e1e5e5; }
-.annotation-panel { display: grid; grid-template-columns: auto minmax(160px, 260px); justify-content: center; column-gap: 32px; row-gap: 9px; align-items: center; }
+.annotation-panel { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: center; row-gap: 9px; align-items: center; }
 .add-tools { display: flex; gap: 9px; }
-.scene-tools { display: flex; align-items: center; gap: 8px; }
-.scene-tools > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.scene-tools select { width: 170px; min-width: 0; background: #292d2d; border: 1px solid #454b4b; border-radius: 7px; padding: 7px 9px; font-size: 12px; }
 .annotation-controls { grid-column: 1 / -1; display: grid; align-items: end; gap: 10px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
 .annotation-controls label { display: grid; gap: 6px; min-width: 0; font-size: 11px; color: #aab6b3; }
 .annotation-controls input { width: 100%; min-width: 0; height: 32px; padding: 5px 7px; background: #292d2d; border: 1px solid #454b4b; border-radius: 6px; color: #e1e5e5; font-size: 13px; }
@@ -189,11 +189,6 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
   .add-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .add-tools button { flex-direction: column; padding: 10px 3px; border-radius: 9px; font-size: 11px; gap: 6px; }
   .add-tools button svg { width: 19px; height: 19px; }
-  .scene-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-  .scene-tools > label { position: static; grid-column: 1 / -1; width: auto; height: auto; overflow: visible; clip-path: none; color: #aab6b3; font-size: 12px; }
-  .scene-tools .count { display: inline; margin-left: 6px; color: #d2cced; font-variant-numeric: tabular-nums; }
-  .scene-tools select { width: 100%; min-height: 36px; }
-  .scene-tools .subtle-button { width: 36px; height: 36px; padding: 7px; }
   .text-controls { grid-template-columns: 64px minmax(0, 1fr); gap: 16px 12px; }
   .text-controls .text-content { grid-column: 1 / -1; }
   .annotation-controls input { height: 36px; }

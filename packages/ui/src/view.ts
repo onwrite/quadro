@@ -30,9 +30,11 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
   </nav>
   <div data-stage class="stage">
-    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Escape cancels a gesture."></canvas>
+    <canvas data-preview tabindex="0" role="img" aria-describedby="annotation-summary" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Left and Right select objects. Delete or Backspace removes the selected object. Escape cancels a gesture."></canvas>
     <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" hidden></svg>
     <div data-inline-text-layer class="inline-text-layer" hidden><input data-inline-text class="inline-text" aria-label="Edit text on image" type="text" autocomplete="off" spellcheck="false" dir="ltr" /></div>
+    <button data-delete class="selection-delete" type="button" aria-label="Remove selected" title="Remove (Delete or Backspace)" hidden disabled>${icon('trash')}</button>
+    <p id="annotation-summary" class="sr-only" role="status"><span data-count>0</span> objects. <span data-selected-description>No object selected.</span></p>
     <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>
   </div>
   <div class="tool-dock">
@@ -62,11 +64,6 @@ export const view = `<section class="workbench" aria-label="Image editor">
           </svg>
           Text
         </button>
-      </div>
-      <div class="scene-tools">
-        <label for="annotation-list">On this image <span data-count class="count">0</span></label>
-        <select data-annotations id="annotation-list" aria-label="Annotations" disabled></select>
-        <button data-delete class="subtle-button" type="button" aria-label="Remove selected" title="Remove selected" disabled>${icon('trash')}</button>
       </div>
       <fieldset data-text-controls class="annotation-controls text-controls" hidden disabled>
         <legend class="sr-only">Selected text</legend>

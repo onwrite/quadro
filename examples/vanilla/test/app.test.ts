@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import { mountDemo } from '../src/app.js';
+import { annotationState } from '../../../packages/ui/test/annotations.js';
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -107,19 +108,19 @@ describe('vanilla SDK demo', () => {
       await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
       const button = page.getByRole('button', { name: tool, exact: true });
       await button.click();
-      const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-      expect(list.options).toHaveLength(0);
+      const list = annotationState(root);
+      expect(list.count).toBe(0);
       const box = canvas.getBoundingClientRect();
       await commands.demoPointer('down', box.width / 2 - 80, box.height / 2 - 40);
       await commands.demoPointer('up', box.width / 2 + 80, box.height / 2 + 40);
-      expect(list.options).toHaveLength(1);
+      expect(list.count).toBe(1);
       expect(root.querySelector(`[data-${tool.toLowerCase()}]`)!.getAttribute('aria-pressed')).toBe('true');
       const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
       await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
       const original = outline.getBoundingClientRect();
       await commands.demoPointer('down', box.width / 2, box.height / 2);
       await commands.demoPointer('up', box.width / 2 + 24, box.height / 2 + 12);
-      expect(list.options).toHaveLength(1);
+      expect(list.count).toBe(1);
       expect(root.querySelector(`[data-${tool.toLowerCase()}]`)!.getAttribute('aria-pressed')).toBe('true');
       await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(original.left + 24);
       expect(outline.getBoundingClientRect().top).toBeCloseTo(original.top + 12);
@@ -131,12 +132,12 @@ describe('vanilla SDK demo', () => {
       await button.click();
       await commands.demoPointer('down', box.width / 2 - 100, box.height / 2 + 60);
       await commands.demoPointer('move', box.width / 2, box.height / 2 + 50);
-      expect(list.options).toHaveLength(2);
+      expect(list.count).toBe(2);
       const zoom = root.querySelector<HTMLSelectElement>('[data-zoom]')!;
       zoom.value = '1';
       zoom.dispatchEvent(new Event('change'));
       await commands.demoPointer('up', box.width / 2 + 60, box.height / 2 + 40);
-      expect(list.options).toHaveLength(1);
+      expect(list.count).toBe(1);
       expect(root.querySelector(`[data-${tool.toLowerCase()}]`)!.getAttribute('aria-pressed')).toBe('true');
       expect((await exportPixels()).pixels).toEqual(png.pixels);
     } finally {
@@ -175,8 +176,8 @@ describe('vanilla SDK demo', () => {
     await showTool('Annotate');
     await drawRectangle(root);
     const original = await exportPixels();
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const id = list.value;
+    const list = annotationState(root);
+    const id = list.selectedId;
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
     await showTool('Finetune');
@@ -188,7 +189,7 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(false);
     expect(canvas.style.pointerEvents).toBe('none');
     releaseAdjustment(root, 'brightness');
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     expect(canvas.style.pointerEvents).toBe('');
     const brightened = await exportPixels();
     expect(brightened.pixel(5, 5)).toEqual([92, 103, 114, 255]);
@@ -211,7 +212,7 @@ describe('vanilla SDK demo', () => {
     expect((await exportPixels()).pixels).toEqual(brightened.pixels);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(list.options.length).toBe(0); // One history entry for the entire first adjustment.
+    expect(list.count).toBe(0); // One history entry for the entire first adjustment.
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
@@ -349,7 +350,7 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect(dimensions()).toEqual([120, 80]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
+    expect(annotationState(root).count).toBe(0);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
@@ -365,8 +366,8 @@ describe('vanilla SDK demo', () => {
     await showTool('Finetune');
     await showTool('Annotate');
     await drawRectangle(root, 240, 80);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const id = list.value;
+    const list = annotationState(root);
+    const id = list.selectedId;
     await showTool('Resize');
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
     await page.getByLabelText('Output width', { exact: true }).fill('120');
@@ -399,7 +400,7 @@ describe('vanilla SDK demo', () => {
     const cropped = await exportPixels();
     expect([cropped.width, cropped.height]).toEqual([60, 90]);
     expect(cropped.pixel(5, 5)).toEqual(turned.pixel(9, 15));
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     await showTool('Resize');
     await restoreSize();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 180');
@@ -491,8 +492,8 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Flip horizontal', exact: true }).click();
     await showTool('Annotate');
     await drawRectangle(root, 480, 120);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const id = list.value;
+    const list = annotationState(root);
+    const id = list.selectedId;
     const original = await exportPixels();
     function region(png: Awaited<ReturnType<typeof exportPixels>>, x: number, y: number, width: number, height: number) {
       const pixels = new Uint8ClampedArray(width * height * 4);
@@ -509,7 +510,7 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
     await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 80');
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     const cropped = await exportPixels();
     expect([cropped.width, cropped.height]).toEqual([240, 80]);
     expect(cropped.pixels).toEqual(region(original, 20, 10, 240, 80));
@@ -534,7 +535,7 @@ describe('vanilla SDK demo', () => {
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(list.options.length).toBe(0); // Only the annotation edit preceded the crop.
+    expect(list.count).toBe(0); // Only the annotation edit preceded the crop.
   });
 
   it('preserves selection and unchanged-crop redo, commits on tool changes, and discards frames on replacement', async () => {
@@ -543,24 +544,24 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-cancel.png');
     await showTool('Annotate');
     await drawRectangle(root);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const id = list.value;
+    const list = annotationState(root);
+    const id = list.selectedId;
     await drawLine(root);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.getByLabelText('Annotations', { exact: true }).selectOptions(id);
+    list.select(id);
     await showTool('Crop');
     await showTool('Finetune'); // An unchanged visit must preserve redo and selection.
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     await showTool('Crop');
     await setCrop(10, 5, 80, 50);
     await showTool('Annotate');
     expect(root.querySelector('[data-image-info]')!.textContent).toContain('80 × 50');
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect(root.querySelector('[data-image-info]')!.textContent).toContain('120 × 80');
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    expect(list.options.length).toBe(1);
+    expect(list.count).toBe(1);
     await showTool('Crop');
     await setCrop(10, 5, 80, 50);
     await open(await imageFile('fresh.png', 90, 60));
@@ -681,8 +682,8 @@ describe('vanilla SDK demo', () => {
     await drawRectangle(root);
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const path = root.querySelector<SVGPathElement>('[data-outline] path')!;
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const id = list.value;
+    const list = annotationState(root);
+    const id = list.selectedId;
     const left = (canvas.getBoundingClientRect().width - 120) / 2;
     const top = (canvas.getBoundingClientRect().height - 80) / 2;
     await commands.demoPointer('down', left + 60, top + 40);
@@ -704,7 +705,7 @@ describe('vanilla SDK demo', () => {
     const flipped = await exportPixels();
     expect(flipped.pixel(60, 90)[1]).toBeGreaterThan(110);
     expect(flipped.pixel(20, 40)).toEqual([80, 90, 100, 255]);
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     await commands.demoPointer('down', outputLeft + 48, outputTop + 72);
     await commands.demoPointer('up', outputLeft + 56, outputTop + 84);
     await expect.poll(outlineLeft).toBeCloseTo(outputLeft + 40);
@@ -723,9 +724,9 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('small.png · 120 × 80');
     await showTool('Annotate');
     await drawRectangle(root);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    expect(list.options.length).toBe(1);
-    expect(list.selectedIndex).toBe(0);
+    const list = annotationState(root);
+    expect(list.count).toBe(1);
+    expect(list.selectedId).not.toBe('');
     await page.getByLabelText('Zoom', { exact: true }).selectOptions('1');
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
     const left = (canvas.getBoundingClientRect().width - 120) / 2;
@@ -754,7 +755,7 @@ describe('vanilla SDK demo', () => {
     expect(moved.pixel(90, 48)).toEqual(painted);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(list.options.length).toBe(0); // A drag was exactly one history step.
+    expect(list.count).toBe(0); // A drag was exactly one history step.
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     await expect.poll(() => root.querySelector('[data-outline]')!.getAttribute('visibility')).toBe('hidden');
   });
@@ -773,8 +774,8 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
     const unselected = await exportPixels();
     expect(unselected.pixels).toEqual(selected.pixels);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    await page.getByLabelText('Annotations', { exact: true }).selectOptions(list.options[0]!.value);
+    const list = annotationState(root);
+    list.first();
     await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
     (root.host as HTMLElement).style.width = '1000px';
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
@@ -783,10 +784,10 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Remove selected', exact: true }).click();
     await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(list.options.length).toBe(1);
+    expect(list.count).toBe(1);
     expect(outline.getAttribute('visibility')).toBe('hidden');
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect(list.options.length).toBe(0);
+    expect(list.count).toBe(0);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
@@ -802,11 +803,11 @@ describe('vanilla SDK demo', () => {
     await open(new File(['invalid'], 'broken.png', { type: 'image/png' }));
     await expect.poll(() => root.querySelector('[data-message]')?.textContent).toContain('Could not open broken.png');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('same.png');
-    expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(1);
+    expect(annotationState(root).count).toBe(1);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
     expect(outline.getAttribute('visibility')).toBe('visible');
     await open(file);
-    await expect.poll(() => root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
+    await expect.poll(() => annotationState(root).count).toBe(0);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-delete]')!.disabled).toBe(true);
     await expect.poll(() => outline.getAttribute('visibility')).toBe('hidden');
@@ -818,8 +819,8 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('resize.png');
     await showTool('Annotate');
     await drawRectangle(root);
-    const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
-    const rectangleId = list.value;
+    const list = annotationState(root);
+    const rectangleId = list.selectedId;
     const handles = root.querySelector('[data-resize-handles]')!;
     const handle = root.querySelector<SVGEllipseElement>('[data-resize-corner="se"] ellipse:last-child')!;
     const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
@@ -857,7 +858,7 @@ describe('vanilla SDK demo', () => {
       const box = canvas.getBoundingClientRect();
       await commands.demoPointer('down', nw.left + nw.width / 2 - box.left, nw.top + nw.height / 2 - box.top);
       await commands.demoPointer('up', nw.left + nw.width / 2 - box.left, nw.top + nw.height / 2 - box.top);
-      expect(list.value).toBe(rectangleId);
+      expect(list.selectedId).toBe(rectangleId);
     } finally {
       dispose();
       await commands.demoDensity(1);
@@ -943,7 +944,7 @@ describe('vanilla SDK demo', () => {
       expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
       await commands.demoPointer('up', width / 2 + 12, height / 2 + 8);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
-      expect(root.querySelector<HTMLSelectElement>('[data-annotations]')!.options.length).toBe(0);
+      expect(annotationState(root).count).toBe(0);
       await commands.demoDensity(3);
       await expect.poll(() => canvas.width).toBe(Math.round(width * 3));
     } finally {

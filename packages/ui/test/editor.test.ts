@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { commands } from './browser-commands.js';
+import { annotationState } from './annotations.js';
 import { mountEditor } from '../src/index.js';
 import type { ImageEditorExport, ImageEditorOptions } from '../src/index.js';
 
@@ -90,6 +91,75 @@ function openColor(input: HTMLInputElement): void {
 }
 
 describe('embeddable editor', () => {
+  it.each([
+    ['line', 360], ['line', 1100], ['rectangle', 360], ['rectangle', 1100], ['text', 360], ['text', 1100],
+  ] as const)('floats a delete button beside selected %s at %spx and preserves undo and native text editing', async (kind, width) => {
+    const { editor, root, element } = fixture(undefined, width);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const box = canvas.getBoundingClientRect();
+    if (kind === 'text') {
+      element('[data-text]').click();
+      await userEvent.keyboard('Caption{Enter}');
+    } else {
+      element(`[data-${kind}]`).click();
+      await commands.uiPointer('down', box.width / 2 - 30, box.height / 2 - 20);
+      await commands.uiPointer('up', box.width / 2 + 30, box.height / 2 + 20);
+    }
+    expect(root.querySelector('[data-annotations]')).toBeNull();
+    const remove = element<HTMLButtonElement>('[data-delete]');
+    const scene = annotationState(root);
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await expect.poll(() => remove.hidden).toBe(false);
+    const initial = remove.getBoundingClientRect();
+    expect(initial.left).toBeGreaterThanOrEqual(box.left);
+    expect(initial.right).toBeLessThanOrEqual(box.right);
+    expect(initial.top).toBeGreaterThanOrEqual(box.top);
+    expect(initial.bottom).toBeLessThanOrEqual(box.bottom);
+    const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
+    const bounds = outline.getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2 - box.left;
+    const y = bounds.top + bounds.height / 2 - box.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('up', x + 12, y + 8);
+    await expect.poll(() => remove.hidden).toBe(false);
+    await expect.poll(() => remove.getBoundingClientRect().left).toBeCloseTo(initial.left + 12, 0);
+    expect(remove.getBoundingClientRect().top).toBeCloseTo(initial.top + 8, 0);
+    await commands.uiPointer('down', 2, 2);
+    await commands.uiPointer('up', 2, 2);
+    await expect.poll(() => remove.hidden).toBe(true);
+    canvas.focus();
+    await userEvent.keyboard('{Home}');
+    await expect.poll(() => remove.hidden).toBe(false);
+    await userEvent.click(remove);
+    expect(scene.count).toBe(0);
+    expect(root.activeElement).toBe(canvas);
+    expect(remove.hidden).toBe(true);
+    element('[data-undo]').click();
+    expect(scene.count).toBe(1);
+    canvas.focus();
+    await userEvent.keyboard('{Home}');
+    if (kind === 'text') {
+      await userEvent.keyboard('{Enter}New{Backspace}');
+      expect(element<HTMLInputElement>('[data-inline-text]').value).toBe('Ne');
+      expect(scene.count).toBe(1);
+      // A native click must keep pending typing before deleting the object.
+      await expect.poll(() => remove.hidden).toBe(false);
+      await userEvent.click(remove);
+      expect(scene.count).toBe(0);
+      element('[data-undo]').click();
+      canvas.focus();
+      await userEvent.keyboard('{Home}{Enter}');
+      expect(element<HTMLInputElement>('[data-inline-text]').value).toBe('Ne');
+      await userEvent.keyboard('{Enter}');
+    }
+    canvas.focus();
+    await userEvent.keyboard('{Delete}');
+    expect(scene.count).toBe(0);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
   it.each(['line', 'rectangle'] as const)('keeps chosen %s styles for later shapes without adopting an old selection or a canceled edit', async tool => {
     const { editor, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas(100, 80));
@@ -102,10 +172,10 @@ describe('embeddable editor', () => {
       await commands.uiPointer('up', left + x + 20, top + y + 10);
     }
     await draw(10, 10);
-    const list = element<HTMLSelectElement>('[data-annotations]');
-    const firstId = list.value;
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const firstId = list.selectedId;
     await draw(60, 10);
-    const secondId = list.value;
+    const secondId = list.selectedId;
     const preset = element<HTMLSelectElement>('[data-stroke-preset]');
     preset.value = [...preset.options].find(option => option.text === 'Large')!.value;
     preset.dispatchEvent(new Event('change'));
@@ -116,7 +186,7 @@ describe('embeddable editor', () => {
       commitValue(element<HTMLInputElement>('[data-fill-alpha]'), '40');
     }
     await draw(60, 50);
-    expect(list.options).toHaveLength(3);
+    expect(list.count).toBe(3);
     expect(preset.selectedOptions[0]!.text).toBe('Large');
     expect(element<HTMLInputElement>('[data-stroke-width]').valueAsNumber).toBe(2);
     expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#087bdf');
@@ -129,15 +199,14 @@ describe('embeddable editor', () => {
     previewValue(width, '9');
     await userEvent.keyboard('{Escape}');
     expect(width.valueAsNumber).toBe(2);
-    list.value = firstId;
-    list.dispatchEvent(new Event('change'));
+    list.select(firstId);
     expect(width.valueAsNumber).toBe(1);
     // Choosing only a color on a thin older shape must keep the Large width preference.
     commitValue(element<HTMLInputElement>('[data-stroke-color]'), '#ff4444');
     if (tool === 'rectangle') commitValue(element<HTMLInputElement>('[data-fill-color]'), '#ffdf28');
     button.click();
     await draw(10, 50);
-    expect(list.options).toHaveLength(4);
+    expect(list.count).toBe(4);
     expect(preset.selectedOptions[0]!.text).toBe('Large');
     expect(width.valueAsNumber).toBe(2);
     expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#ff4444');
@@ -147,9 +216,8 @@ describe('embeddable editor', () => {
       expect(element<HTMLInputElement>('[data-fill-alpha]').valueAsNumber).toBe(40);
     }
     element('[data-undo]').click();
-    expect(list.options).toHaveLength(3);
-    list.value = secondId;
-    list.dispatchEvent(new Event('change'));
+    expect(list.count).toBe(3);
+    list.select(secondId);
     // Opacity alone must likewise preserve the most recently chosen RGB values.
     commitValue(element<HTMLInputElement>('[data-stroke-alpha]'), '60');
     if (tool === 'rectangle') {
@@ -158,7 +226,7 @@ describe('embeddable editor', () => {
     }
     button.click();
     await draw(10, 50);
-    expect(list.options).toHaveLength(4);
+    expect(list.count).toBe(4);
     expect(preset.selectedOptions[0]!.text).toBe('Large');
     expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#ff4444');
     expect(element<HTMLInputElement>('[data-stroke-alpha]').valueAsNumber).toBe(60);
@@ -206,6 +274,9 @@ describe('embeddable editor', () => {
     expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
     expect(bounds.top).toBeGreaterThanOrEqual(0);
     expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const triggerBounds = fillControl.querySelector('[data-color-trigger]')!.getBoundingClientRect();
+    expect(bounds.right <= triggerBounds.left || bounds.left >= triggerBounds.right ||
+      bounds.bottom <= triggerBounds.top || bounds.top >= triggerBounds.bottom).toBe(true);
     if (width >= 900) expect(bounds.right).toBeLessThanOrEqual(element('[data-panel="annotate"]').getBoundingClientRect().left);
     const field = fillControl.querySelector<HTMLElement>('[data-color-field]')!.getBoundingClientRect();
     const canvas = element('[data-preview]').getBoundingClientRect();
@@ -257,8 +328,8 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     const button = element('[data-rectangle]');
     button.click();
-    const list = element<HTMLSelectElement>('[data-annotations]');
-    expect(list.options).toHaveLength(0);
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    expect(list.count).toBe(0);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     const canvas = element('[data-preview]').getBoundingClientRect();
     const position = (x: number, y: number) => ({ x: canvas.width / 2 + x - 50, y: canvas.height / 2 + y - 40 });
@@ -270,25 +341,25 @@ describe('embeddable editor', () => {
     const secondEnd = position(60, 45);
     await commands.uiPointer('down', secondStart.x, secondStart.y);
     await commands.uiPointer('up', secondEnd.x, secondEnd.y);
-    expect(list.options).toHaveLength(2);
-    const selectedId = list.value;
+    expect(list.count).toBe(2);
+    const selectedId = list.selectedId;
     expect(button.getAttribute('aria-pressed')).toBe('true');
     const empty = position(50, 35);
     await commands.uiPointer('down', empty.x, empty.y);
     await commands.uiPointer('up', empty.x, empty.y);
-    expect(list.value).toBe('');
+    expect(list.selectedId).toBe('');
     await expect.poll(() => root.querySelector('[data-resize-handles]')!.getAttribute('visibility')).toBe('hidden');
     const inside = position(75, 55);
     await commands.uiPointer('down', inside.x, inside.y);
     await commands.uiPointer('up', inside.x, inside.y);
-    expect(list.value).toBe(selectedId);
+    expect(list.selectedId).toBe(selectedId);
     const corner = root.querySelector('[data-resize-corner="nw"] ellipse:last-child')!;
     await expect.poll(() => corner.getBoundingClientRect().width).toBeGreaterThan(0);
     const beforeMove = corner.getBoundingClientRect();
     await commands.uiPointer('down', inside.x, inside.y);
     await commands.uiPointer('up', inside.x + 8, inside.y + 4);
-    expect(list.options).toHaveLength(2);
-    expect(list.value).toBe(selectedId);
+    expect(list.count).toBe(2);
+    expect(list.selectedId).toBe(selectedId);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     await expect.poll(() => corner.getBoundingClientRect().left).toBeCloseTo(beforeMove.left + 8);
     expect(corner.getBoundingClientRect().top).toBeCloseTo(beforeMove.top + 4);
@@ -303,9 +374,9 @@ describe('embeddable editor', () => {
     element('[data-undo]').click();
     await expect.poll(() => corner.getBoundingClientRect().left).toBeCloseTo(bounds.left);
     element('[data-undo]').click();
-    expect(list.options).toHaveLength(1);
+    expect(list.count).toBe(1);
     element('[data-undo]').click();
-    expect(list.options).toHaveLength(0);
+    expect(list.count).toBe(0);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     element('[data-line]').click();
     expect(button.getAttribute('aria-pressed')).toBe('false');
@@ -327,15 +398,15 @@ describe('embeddable editor', () => {
     await commands.uiPointer('down', canvas.width / 2 - 25, canvas.height / 2 + 12);
     await commands.uiPointer('up', canvas.width / 2 + 25, canvas.height / 2 - 12);
     if (!drawing) line.click();
-    const list = element<HTMLSelectElement>('[data-annotations]');
-    const id = list.value;
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const id = list.selectedId;
     expect(id).not.toBe('');
     commitValue(element<HTMLInputElement>('[data-stroke-width]'), '3');
     element('[data-undo]').click(); // Leave a redo entry that a selection change must preserve.
     await commands.uiPointer('down', canvas.width / 2 - 40, canvas.height / 2 - 30);
     await commands.uiPointer('up', canvas.width / 2 - 39, canvas.height / 2 - 29);
-    expect(list.value).toBe('');
-    expect(list.options).toHaveLength(1);
+    expect(list.selectedId).toBe('');
+    expect(list.count).toBe(1);
     expect(element('[data-shape-controls]').hidden).toBe(true);
     await expect.poll(() => root.querySelector('[data-line-handles]')!.getAttribute('visibility')).toBe('hidden');
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
@@ -344,11 +415,11 @@ describe('embeddable editor', () => {
     // Clicking a line can select it again before an empty margin click clears it.
     await commands.uiPointer('down', canvas.width / 2, canvas.height / 2);
     await commands.uiPointer('up', canvas.width / 2, canvas.height / 2);
-    expect(list.value).toBe(id);
+    expect(list.selectedId).toBe(id);
     await commands.uiPointer('down', 2, 2);
     await commands.uiPointer('up', 2, 2);
-    expect(list.value).toBe('');
-    expect(list.options).toHaveLength(1);
+    expect(list.selectedId).toBe('');
+    expect(list.count).toBe(1);
     await expect.poll(() => root.querySelector('[data-outline]')!.getAttribute('visibility')).toBe('hidden');
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
     expect(element('[data-message]').dataset.kind).not.toBe('error');
@@ -359,39 +430,39 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     const line = element('[data-line]');
-    const list = element<HTMLSelectElement>('[data-annotations]');
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
     line.click();
     expect(line.getAttribute('aria-pressed')).toBe('true');
-    expect(list.options).toHaveLength(0);
+    expect(list.count).toBe(0);
     const canvas = element('[data-preview]').getBoundingClientRect();
     const x = canvas.width / 2 - 40;
     const y = canvas.height / 2 - 20;
     sibling.focus();
     await commands.uiPointer('down', x, y);
     await commands.uiPointer('move', x + 40, y + 20);
-    expect(list.options).toHaveLength(1);
+    expect(list.count).toBe(1);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     await userEvent.keyboard('{Escape}');
     await commands.uiPointer('release');
-    expect(list.options).toHaveLength(0);
+    expect(list.count).toBe(0);
     expect(line.getAttribute('aria-pressed')).toBe('false');
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
 
     line.click();
     await commands.uiPointer('down', x, y);
     await commands.uiPointer('up', x + 40, y + 20);
-    const firstId = list.value;
+    const firstId = list.selectedId;
     await commands.uiPointer('down', x + 10, y + 40);
     await commands.uiPointer('up', x + 50, y + 40);
-    expect(list.options).toHaveLength(2);
+    expect(list.count).toBe(2);
     expect(line.getAttribute('aria-pressed')).toBe('true');
     element('[data-undo]').click();
-    expect(list.options).toHaveLength(1);
+    expect(list.count).toBe(1);
     element('[data-undo]').click();
-    expect(list.options).toHaveLength(0);
+    expect(list.count).toBe(0);
     element('[data-redo]').click();
     element('[data-redo]').click();
-    expect(list.options).toHaveLength(2);
+    expect(list.count).toBe(2);
     expect(line.getAttribute('aria-pressed')).toBe('true');
     element('[data-export]').click();
     expect(line.getAttribute('aria-pressed')).toBe('false');
@@ -399,8 +470,8 @@ describe('embeddable editor', () => {
     // Removing the drawing surface's hit area must restore ordinary body dragging.
     await commands.uiPointer('down', x + 20, y + 10);
     await commands.uiPointer('up', x + 28, y + 14);
-    expect(list.value).toBe(firstId);
-    expect(list.options).toHaveLength(2);
+    expect(list.selectedId).toBe(firstId);
+    expect(list.count).toBe(2);
     const end = root.querySelector('[data-line-endpoint="end"] ellipse:last-child')!;
     await expect.poll(() => {
       const bounds = end.getBoundingClientRect();
@@ -419,22 +490,21 @@ describe('embeddable editor', () => {
     line.click();
     await drawRectangle(element);
     expect(line.getAttribute('aria-pressed')).toBe('false');
-    const list = element<HTMLSelectElement>('[data-annotations]');
-    const rectangleId = list.value;
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const rectangleId = list.selectedId;
     line.click();
-    list.value = rectangleId;
-    list.dispatchEvent(new Event('change'));
+    list.select(rectangleId);
     expect(line.getAttribute('aria-pressed')).toBe('false');
-    expect(list.value).toBe(rectangleId);
+    expect(list.selectedId).toBe(rectangleId);
     line.click();
     const canvas = element('[data-preview]').getBoundingClientRect();
     await commands.uiPointer('down', canvas.width / 2 - 40, canvas.height / 2 - 20);
     await commands.uiPointer('move', canvas.width / 2 - 10, canvas.height / 2);
-    expect(list.options).toHaveLength(2);
+    expect(list.count).toBe(2);
     await editor.loadImage(imageCanvas(60, 40));
     await commands.uiPointer('release');
     expect(line.getAttribute('aria-pressed')).toBe('false');
-    expect(list.options).toHaveLength(0);
+    expect(list.count).toBe(0);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     expect(element('[data-message]').dataset.kind).not.toBe('error');
   });
@@ -564,8 +634,8 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);
-    const annotations = element<HTMLSelectElement>('[data-annotations]');
-    const rectangleId = annotations.value;
+    const annotations = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const rectangleId = annotations.selectedId;
     const stroke = element<HTMLInputElement>('[data-stroke-color]');
     const width = customStrokeWidth(element);
     const fill = element<HTMLInputElement>('[data-fill-color]');
@@ -574,7 +644,7 @@ describe('embeddable editor', () => {
     noFill.click();
 
     await drawLine();
-    const lineId = annotations.value;
+    const lineId = annotations.selectedId;
     expect(element('[data-rectangle-fill-controls]').hidden).toBe(true);
     expect(stroke.value).toBe('#1de0bc');
     previewValue(width, '2.5');
@@ -585,8 +655,7 @@ describe('embeddable editor', () => {
     expect(element('[data-text-controls]').hidden).toBe(false);
     expect(element<HTMLInputElement>('[data-text-color]').value).toBe('#ffffff');
 
-    annotations.value = rectangleId;
-    annotations.dispatchEvent(new Event('change'));
+    annotations.select(rectangleId);
     expect(width.valueAsNumber).toBe(1);
     expect(stroke.value).toBe('#1de0bc');
     expect(noFill.checked).toBe(true);
@@ -594,8 +663,7 @@ describe('embeddable editor', () => {
     noFill.click();
     expect(fill.disabled).toBe(false);
     expect(fill.value).toBe('#ffcc00');
-    annotations.value = lineId;
-    annotations.dispatchEvent(new Event('change'));
+    annotations.select(lineId);
     expect(width.valueAsNumber).toBe(4.5);
     expect(stroke.value).toBe('#2233ff');
     // A new shape must start on empty image space, away from the styled shapes.
@@ -752,9 +820,8 @@ describe('embeddable editor', () => {
     await commands.uiPointer('up', 5, 5);
     expect(layer.hidden).toBe(true);
     expect(content.value).toBe('Move me');
-    expect(element<HTMLSelectElement>('[data-annotations]').value).toBe('');
-    element<HTMLSelectElement>('[data-annotations]').selectedIndex = 0;
-    element('[data-annotations]').dispatchEvent(new Event('change'));
+    expect(annotationState(root).selectedId).toBe('');
+    annotationState(root).first();
     await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
     const before = outline.getBoundingClientRect();
     const x = before.left + before.width / 2 - box.left;
@@ -924,10 +991,10 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(400, 280));
     element('[data-tool="annotate"]').click();
     await drawRectangle(element, 400, 280);
-    const annotations = element<HTMLSelectElement>('[data-annotations]');
-    const rectangleId = annotations.value;
+    const annotations = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const rectangleId = annotations.selectedId;
     element('[data-text]').click();
-    const textId = annotations.value;
+    const textId = annotations.selectedId;
     const content = element<HTMLInputElement>('[data-text-content]');
     const size = element<HTMLInputElement>('[data-text-size]');
     const initialSize = size.value;
@@ -948,12 +1015,10 @@ describe('embeddable editor', () => {
 
     content.value = 'Pending caption';
     content.dispatchEvent(new Event('input'));
-    annotations.value = rectangleId;
-    annotations.dispatchEvent(new Event('change'));
-    expect(annotations.value).toBe(rectangleId);
+    annotations.select(rectangleId);
+    expect(annotations.selectedId).toBe(rectangleId);
     expect(element('[data-text-controls]').hidden).toBe(true);
-    annotations.value = textId;
-    annotations.dispatchEvent(new Event('change'));
+    annotations.select(textId);
     expect(content.value).toBe('Pending caption');
     element('[data-undo]').click();
     expect(content.value).toBe('Your text');

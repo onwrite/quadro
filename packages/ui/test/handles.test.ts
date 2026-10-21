@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from './browser-commands.js';
-import { createImageDocument, identityMatrix } from '@image-editor/core';
-import type { AffineMatrix } from '@image-editor/core';
+import { createImageDocument, identityMatrix, multiplyMatrices } from '@image-editor/core';
+import type { AffineMatrix, Annotation } from '@image-editor/core';
 import { createEditorController } from '@image-editor/browser';
 import { createSelectionOverlay } from '../src/selection.js';
-import { bindRectangleResize } from '../src/resize.js';
+import { bindAnnotationHandles } from '../src/handles.js';
 
 const cleanup: (() => void)[] = [];
 afterEach(async () => {
@@ -12,7 +12,7 @@ afterEach(async () => {
   await commands.uiPointer('release');
 });
 
-async function fixture(transform = identityMatrix()) {
+async function fixture(transform = identityMatrix(), shape: 'rectangle' | 'line' = 'rectangle') {
   const root = document.createElement('div');
   root.innerHTML = '<canvas data-preview></canvas><svg></svg>';
   document.body.append(root);
@@ -20,11 +20,15 @@ async function fixture(transform = identityMatrix()) {
   const svg = root.querySelector('svg')!;
   canvas.style.cssText = svg.style.cssText = 'position: fixed; left: 30px; top: 30px; width: 400px; height: 320px;';
   const bitmap = await createImageBitmap(new ImageData(100, 80));
-  const editor = createEditorController(createImageDocument({ id: 'source', width: 100, height: 80 }, {}, [{
+  const annotation: Annotation = shape === 'line' ? {
+    type: 'line', id: 'line', start: { x: 10, y: 20 }, end: { x: 40, y: 20 }, transform, opacity: 1,
+    stroke: { width: 4, color: { r: 255, g: 0, b: 0, a: 1 } },
+  } : {
     type: 'rectangle', id: 'rect', rect: { x: 10, y: 10, width: 30, height: 20 }, transform, opacity: 1,
     fill: { r: 255, g: 0, b: 0, a: 1 }, stroke: null,
-  }]), bitmap);
-  editor.selectAnnotation('rect');
+  };
+  const editor = createEditorController(createImageDocument({ id: 'source', width: 100, height: 80 }, {}, [annotation]), bitmap);
+  editor.selectAnnotation(annotation.id);
   let viewport: AffineMatrix = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 };
   const overlay = createSelectionOverlay(svg);
   const update = () => overlay(editor.state.document, editor.state.selectedAnnotationId, viewport, { width: 200, height: 160 });
@@ -33,7 +37,7 @@ async function fixture(transform = identityMatrix()) {
   const errors: unknown[] = [];
   let pointerId = -1;
   svg.addEventListener('pointerdown', event => { pointerId = event.pointerId; });
-  const binding = bindRectangleResize(svg, editor, () => viewport, error => errors.push(error));
+  const binding = bindAnnotationHandles(svg, editor, () => viewport, error => errors.push(error));
   let disposed = false;
   function dispose() {
     if (disposed) return;
@@ -156,6 +160,121 @@ describe('rectangle corner resizing', () => {
     await commands.uiPointer('up', 200, 160);
     expect(state.editor.state).toBe(replacement);
     state.editor.cancelTransaction();
+    expect(state.errors).toEqual([]);
+  });
+});
+
+describe('line endpoint handles', () => {
+  it('keeps the start anchored and commits the release position as one undo step and in the exported PNG', async () => {
+    const { editor, errors } = await fixture(identityMatrix(), 'line');
+    const original = editor.state.document;
+    await commands.uiPointer('down', 160, 80);
+    expect(editor.state.isTransactionActive).toBe(true);
+    expect(editor.state.isDraggingAnnotation).toBe(false);
+    await commands.uiPointer('move', 180, 100);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 10, y: 20 }, end: { x: 45, y: 25 } });
+    await commands.uiPointer('up', 200, 120);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 10, y: 20 }, end: { x: 50, y: 30 },
+      transform: identityMatrix(), opacity: 1, stroke: { width: 4, color: { r: 255, g: 0, b: 0, a: 1 } } });
+    const edited = editor.state.document;
+    const png = await createImageBitmap(await editor.exportPng());
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = png.width;
+      canvas.height = png.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(png, 0, 0);
+      expect(Array.from(context.getImageData(45, 29, 1, 1).data)).toEqual([255, 0, 0, 255]);
+    } finally { png.close(); }
+    expect(editor.undo().document).toBe(original);
+    expect(editor.state.canUndo).toBe(false);
+    expect(editor.redo().document).toBe(edited);
+    expect(errors).toEqual([]);
+  });
+
+  it('moves the start while retaining the end and the initial grab offset', async () => {
+    const { editor, errors } = await fixture(identityMatrix(), 'line');
+    await commands.uiPointer('down', 44, 84);
+    await commands.uiPointer('up', 24, 44);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 5, y: 10 }, end: { x: 40, y: 20 } });
+    expect(errors).toEqual([]);
+  });
+
+  it('chooses the nearest endpoint when short lines have overlapping hit targets', async () => {
+    const { editor, errors } = await fixture(identityMatrix(), 'line');
+    const node = editor.state.document.annotations[0]!;
+    if (node.type !== 'line') throw new Error('Expected a line fixture.');
+    editor.updateAnnotation({ ...node, end: { x: 12, y: 20 } });
+    await commands.uiPointer('down', 40, 80);
+    await commands.uiPointer('up', 20, 60);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 5, y: 15 }, end: { x: 12, y: 20 } });
+    expect(errors).toEqual([]);
+  });
+
+  it('maps endpoint movement after crop, rotation, reflection, and non-uniform output resizing', async () => {
+    const state = await fixture(identityMatrix(), 'line');
+    state.editor.updateGeometry({ crop: { x: 5, y: 5, width: 80, height: 60 }, rotation: Math.PI / 2,
+      flipX: true, outputSize: { width: 160, height: 120 } });
+    const viewport = { a: 1, b: 0, c: 0, d: 1, e: 10, f: 10 };
+    state.setViewport(viewport);
+    const node = state.editor.state.document.annotations[0]!;
+    const handle = state.svg.querySelector('[data-line-endpoint="end"] ellipse:last-child')!.getBoundingClientRect();
+    const bounds = state.svg.getBoundingClientRect();
+    const x = handle.left + handle.width / 2 - bounds.left;
+    const y = handle.top + handle.height / 2 - bounds.top;
+    const mapping = multiplyMatrices(state.svg.getScreenCTM()!, multiplyMatrices(viewport, node.transform));
+    // A local displacement of (5, -3), mapped through the complete display transform.
+    await commands.uiPointer('down', x, y);
+    expect(state.editor.state.isTransactionActive).toBe(true);
+    await commands.uiPointer('up', x + mapping.a * 5 - mapping.c * 3, y + mapping.b * 5 - mapping.d * 3);
+    expect(state.editor.state.document.annotations[0]).toMatchObject({ start: { x: 10, y: 20 },
+      end: { x: 45, y: 17 }, transform: node.transform });
+    expect(state.errors).toEqual([]);
+  });
+
+  it('preserves redo on no-op drags and allows crossing without storing coincident endpoints', async () => {
+    const { editor, errors } = await fixture(identityMatrix(), 'line');
+    editor.updateGeometry({ flipX: true });
+    const original = editor.undo().document;
+    await commands.uiPointer('down', 164, 84);
+    await commands.uiPointer('up', 164, 84);
+    expect(editor.state.document).toBe(original);
+    expect(editor.state.canRedo).toBe(true);
+    await commands.uiPointer('down', 164, 84);
+    await commands.uiPointer('move', 204, 124);
+    await commands.uiPointer('up', 164, 84);
+    expect(editor.state.document).toBe(original);
+    expect(editor.state.canRedo).toBe(true);
+
+    await commands.uiPointer('down', 160, 80);
+    await commands.uiPointer('move', 40, 80);
+    expect(editor.state.document).toBe(original);
+    await commands.uiPointer('move', 20, 80);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 10, y: 20 }, end: { x: 5, y: 20 } });
+    await commands.uiPointer('up', 40, 80);
+    expect(editor.state.isTransactionActive).toBe(false);
+    expect(editor.state.document.annotations[0]).toMatchObject({ start: { x: 10, y: 20 }, end: { x: 5, y: 20 } });
+    expect(editor.undo().document).toBe(original);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(['Escape', 'lost capture', 'viewport change'])('rolls back endpoint drafts and retains redo on %s', async reason => {
+    const state = await fixture(identityMatrix(), 'line');
+    state.editor.updateGeometry({ flipX: true });
+    const original = state.editor.undo().document;
+    await commands.uiPointer('down', 160, 80);
+    await commands.uiPointer('move', 180, 100);
+    if (reason === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    else if (reason === 'lost capture') {
+      state.svg.releasePointerCapture(state.pointerId);
+      await commands.uiPointer('move', 182, 102);
+    } else {
+      state.setViewport(identityMatrix());
+      await commands.uiPointer('up', 200, 120);
+    }
+    expect(state.editor.state.document).toBe(original);
+    expect(state.editor.state.isTransactionActive).toBe(false);
+    expect(state.editor.state.canRedo).toBe(true);
     expect(state.errors).toEqual([]);
   });
 });

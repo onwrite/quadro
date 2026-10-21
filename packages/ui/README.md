@@ -132,7 +132,7 @@ tools and Done also flush valid input; invalid dimensions must be corrected or d
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
 contains Restore natural size. Unchanged edits preserve redo history.
 
-Annotate adds rectangles, lines, or single-line text. Adding text selects its content
+Annotate adds rectangles, draws lines, or adds single-line text. Adding text selects its content
 field immediately. The selected text exposes content, local font size, and color;
 changes preview live without an Apply button. Blur, Enter, switching tools, or Done
 keeps each edit as one undo step; Escape restores the value before that edit. Native
@@ -149,6 +149,25 @@ annotations together. Live styling uses the same field transactions as text: cha
 blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts.
 Invalid widths restore the previous value without losing redo history. Geometry,
 annotation positions, and source pixels are unchanged by styling.
+
+Line activates a drawing tool rather than inserting a preset. Press and drag on the
+image to preview a line; release creates it as one undo step. The tool remains active
+for more lines. Escape cancels the current draft and exits drawing; pressing Line
+again, selecting another annotation, switching tools, or Done also leaves drawing
+mode. Clicks and drags shorter than three display pixels create nothing and preserve
+redo. Clicking empty image or canvas space clears selection; clicking an annotation
+selects it. Canceled gestures restore the selection from before the gesture.
+Drawing starts inside the image footprint and clamps to its edges, including
+rotated crops. Lost capture, window blur, a viewport change, or image replacement
+discards an unfinished line. Selecting Rectangle or Text retains their existing
+insertion behavior.
+
+Selected lines expose handles at both endpoints. Dragging one changes its length
+and direction while keeping the other anchored, including after crop, rotation,
+flips, and output resizing. Handles retain their display size across zoom and
+display densities. Each drag is one undo step; Escape, lost pointer capture, window
+blur, or a viewport change cancels it. At exact endpoint overlap, the line retains
+its last valid shape rather than storing a zero-length line.
 
 The centered toolbar contains history and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through
@@ -167,9 +186,9 @@ import them from `test/browser-commands.ts`, which includes their type declarati
 Run `pnpm check` from the workspace root. UI tests run in Chromium, Firefox, and
 WebKit and cover multiple instances, style and keyboard isolation, container layout,
 callback exports, failed loads, overlapping decodes, destruction/remounting, selection
-geometry, and rectangle gestures. The vanilla integration suite exercises the package's
-complete editing flow with native file selection, pointer capture, density changes,
-and downloads in Chromium.
+geometry, rectangle gestures, and line endpoint edits. The vanilla integration suite
+exercises the package's complete editing flow with native file selection, pointer
+capture, density changes, and downloads in Chromium.
 Native pointer/keyboard tests also cover Escape after an SVG gesture starts with
 focus outside the editor.
 

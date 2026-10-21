@@ -65,6 +65,14 @@ async function open(file: File): Promise<void> {
   await page.getByLabelText('Open image').upload(file);
 }
 
+async function drawLine(root: ShadowRoot, width = 120, height = 80): Promise<void> {
+  await page.getByRole('button', { name: 'Line', exact: true }).click();
+  const canvas = root.querySelector('canvas')!.getBoundingClientRect();
+  await commands.demoPointer('down', canvas.width / 2 - width * 0.25, canvas.height / 2 + height * 0.15);
+  await commands.demoPointer('up', canvas.width / 2 + width * 0.25, canvas.height / 2 - height * 0.15);
+  await page.getByRole('button', { name: 'Line', exact: true }).click();
+}
+
 async function exportPixels() {
   const download = await commands.downloadDemo();
   const bitmap = await createImageBitmap(new Blob([new Uint8Array(download.bytes)], { type: 'image/png' }));
@@ -78,6 +86,44 @@ async function exportPixels() {
 }
 
 describe('vanilla SDK demo', () => {
+  it('draws lines at zoom and high density and discards an unfinished line when zoom changes', async () => {
+    const { root, dispose } = await fixture();
+    try {
+      await open(await imageFile('draw.png'));
+      await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('draw.png');
+      await showTool('Annotate');
+      await commands.demoDensity(2);
+      const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
+      await expect.poll(() => canvas.width).toBe(Math.round(canvas.getBoundingClientRect().width * 2));
+      await page.getByLabelText('Zoom', { exact: true }).selectOptions('2');
+      const line = page.getByRole('button', { name: 'Line', exact: true });
+      await line.click();
+      const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
+      expect(list.options).toHaveLength(0);
+      const box = canvas.getBoundingClientRect();
+      await commands.demoPointer('down', box.width / 2 - 80, box.height / 2 - 40);
+      await commands.demoPointer('up', box.width / 2 + 80, box.height / 2 + 40);
+      expect(list.options).toHaveLength(1);
+      expect(root.querySelector('[data-line]')!.getAttribute('aria-pressed')).toBe('true');
+      const png = await exportPixels();
+      expect(png.pixel(60, 40)[1]).toBeGreaterThan(100);
+      await line.click();
+      await commands.demoPointer('down', box.width / 2 - 80, box.height / 2 + 40);
+      await commands.demoPointer('move', box.width / 2, box.height / 2 + 20);
+      expect(list.options).toHaveLength(2);
+      const zoom = root.querySelector<HTMLSelectElement>('[data-zoom]')!;
+      zoom.value = '1';
+      zoom.dispatchEvent(new Event('change'));
+      await commands.demoPointer('up', box.width / 2 + 60, box.height / 2 + 40);
+      expect(list.options).toHaveLength(1);
+      expect(root.querySelector('[data-line]')!.getAttribute('aria-pressed')).toBe('true');
+      expect((await exportPixels()).pixels).toEqual(png.pixels);
+    } finally {
+      dispose();
+      await commands.demoDensity(1);
+    }
+  });
+
   function setAdjustment(root: ShadowRoot, key: 'brightness' | 'contrast' | 'saturation', percent: number): void {
     const slider = root.querySelector<HTMLInputElement>(`[data-${key}-slider]`)!;
     slider.value = String(percent);
@@ -202,7 +248,7 @@ describe('vanilla SDK demo', () => {
     await open(await imageFile(`cancel-${key}.png`));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain(`cancel-${key}.png`);
     await showTool('Annotate');
-    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await drawLine(root);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await showTool('Finetune');
     for (const finish of ['Escape', 'unchanged'] as const) {
@@ -350,7 +396,7 @@ describe('vanilla SDK demo', () => {
     await open(await imageFile('validation.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('validation.png');
     await showTool('Annotate');
-    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await drawLine(root);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await showTool('Resize');
     await commitSize();
@@ -398,7 +444,7 @@ describe('vanilla SDK demo', () => {
     await restoreSize();
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('119 × 79');
     await showTool('Annotate');
-    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await drawLine(root, 119, 79);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await showTool('Crop');
     await showTool('Finetune');
@@ -478,7 +524,7 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
     const list = root.querySelector<HTMLSelectElement>('[data-annotations]')!;
     const id = list.value;
-    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await drawLine(root);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByLabelText('Annotations', { exact: true }).selectOptions(id);
     await showTool('Crop');
@@ -729,7 +775,7 @@ describe('vanilla SDK demo', () => {
     await open(file);
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('same.png');
     await showTool('Annotate');
-    await page.getByRole('button', { name: 'Line', exact: true }).click();
+    await drawLine(root);
     const outline = root.querySelector('[data-outline]')!;
     await expect.poll(() => outline.getAttribute('visibility')).toBe('visible');
     await open(new File(['invalid'], 'broken.png', { type: 'image/png' }));
@@ -784,7 +830,7 @@ describe('vanilla SDK demo', () => {
       expect(resized.pixel(90, 60)[1]).toBeGreaterThan(110);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       await expect.poll(() => corner().x).toBeCloseTo(canvas.getBoundingClientRect().width / 2 + 24);
-      await page.getByRole('button', { name: 'Line', exact: true }).click();
+      await drawLine(root);
       await expect.poll(() => handles.getAttribute('visibility')).toBe('hidden');
       const nw = root.querySelector<SVGEllipseElement>('[data-resize-corner="nw"] ellipse:last-child')!.getBoundingClientRect();
       const box = canvas.getBoundingClientRect();

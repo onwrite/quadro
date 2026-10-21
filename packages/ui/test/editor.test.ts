@@ -43,8 +43,16 @@ function fixture(options: ImageEditorOptions = { onExport() {} }, width = 900) {
     if (!value) throw new Error(`Missing test control: ${selector}`);
     return value;
   }
+  async function drawLine(width = 100, height = 80): Promise<void> {
+    element('[data-line]').click();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    // Small fixtures fit at 100%; use the same diagonal as the previous preset.
+    await commands.uiPointer('down', canvas.width / 2 - width * 0.25, canvas.height / 2 + height * 0.15);
+    await commands.uiPointer('up', canvas.width / 2 + width * 0.25, canvas.height / 2 - height * 0.15);
+    element('[data-line]').click(); // Return to selection for editing tests.
+  }
   cleanup.push(() => container.remove(), editor.destroy);
-  return { editor, root, container, host, sibling, element };
+  return { editor, root, container, host, sibling, element, drawLine };
 }
 
 function escape(target: HTMLElement): void {
@@ -62,6 +70,177 @@ function commitValue(input: HTMLInputElement, value: string): void {
 }
 
 describe('embeddable editor', () => {
+  it.each([false, true])('deselects a line on empty image or canvas space with drawing mode %s', async drawing => {
+    const { editor, root, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    const line = element('[data-line]');
+    line.click();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    await commands.uiPointer('down', canvas.width / 2 - 25, canvas.height / 2 + 12);
+    await commands.uiPointer('up', canvas.width / 2 + 25, canvas.height / 2 - 12);
+    if (!drawing) line.click();
+    const list = element<HTMLSelectElement>('[data-annotations]');
+    const id = list.value;
+    expect(id).not.toBe('');
+    commitValue(element<HTMLInputElement>('[data-stroke-width]'), '3');
+    element('[data-undo]').click(); // Leave a redo entry that a selection change must preserve.
+    await commands.uiPointer('down', canvas.width / 2 - 40, canvas.height / 2 - 30);
+    await commands.uiPointer('up', canvas.width / 2 - 39, canvas.height / 2 - 29);
+    expect(list.value).toBe('');
+    expect(list.options).toHaveLength(1);
+    expect(element('[data-shape-controls]').hidden).toBe(true);
+    await expect.poll(() => root.querySelector('[data-line-handles]')!.getAttribute('visibility')).toBe('hidden');
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    expect(line.getAttribute('aria-pressed')).toBe(String(drawing));
+
+    // Clicking a line can select it again before an empty margin click clears it.
+    await commands.uiPointer('down', canvas.width / 2, canvas.height / 2);
+    await commands.uiPointer('up', canvas.width / 2, canvas.height / 2);
+    expect(list.value).toBe(id);
+    await commands.uiPointer('down', 2, 2);
+    await commands.uiPointer('up', 2, 2);
+    expect(list.value).toBe('');
+    expect(list.options).toHaveLength(1);
+    await expect.poll(() => root.querySelector('[data-outline]')!.getAttribute('visibility')).toBe('hidden');
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
+  it('arms Line without inserting a preset, draws repeatedly, and returns to moving annotations after Escape or Done', async () => {
+    const { editor, root, sibling, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    const line = element('[data-line]');
+    const list = element<HTMLSelectElement>('[data-annotations]');
+    line.click();
+    expect(line.getAttribute('aria-pressed')).toBe('true');
+    expect(list.options).toHaveLength(0);
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const x = canvas.width / 2 - 40;
+    const y = canvas.height / 2 - 20;
+    sibling.focus();
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x + 40, y + 20);
+    expect(list.options).toHaveLength(1);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    await commands.uiPointer('release');
+    expect(list.options).toHaveLength(0);
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+
+    line.click();
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('up', x + 40, y + 20);
+    const firstId = list.value;
+    await commands.uiPointer('down', x + 10, y + 40);
+    await commands.uiPointer('up', x + 50, y + 40);
+    expect(list.options).toHaveLength(2);
+    expect(line.getAttribute('aria-pressed')).toBe('true');
+    element('[data-undo]').click();
+    expect(list.options).toHaveLength(1);
+    element('[data-undo]').click();
+    expect(list.options).toHaveLength(0);
+    element('[data-redo]').click();
+    element('[data-redo]').click();
+    expect(list.options).toHaveLength(2);
+    expect(line.getAttribute('aria-pressed')).toBe('true');
+    element('[data-export]').click();
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    await expect.poll(() => element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
+    // Removing the drawing surface's hit area must restore ordinary body dragging.
+    await commands.uiPointer('down', x + 20, y + 10);
+    await commands.uiPointer('up', x + 28, y + 14);
+    expect(list.value).toBe(firstId);
+    expect(list.options).toHaveLength(2);
+    const end = root.querySelector('[data-line-endpoint="end"] ellipse:last-child')!;
+    await expect.poll(() => {
+      const bounds = end.getBoundingClientRect();
+      return bounds.left + bounds.width / 2 - canvas.left;
+    }).toBeCloseTo(canvas.width / 2 + 8);
+  });
+
+  it('exits drawing on tool or annotation selection changes and cancels an unfinished line on image replacement', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    const line = element('[data-line]');
+    line.click();
+    element('[data-tool="crop"]').click();
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    element('[data-tool="annotate"]').click();
+    line.click();
+    element('[data-rectangle]').click();
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    const list = element<HTMLSelectElement>('[data-annotations]');
+    const rectangleId = list.value;
+    line.click();
+    list.value = rectangleId;
+    list.dispatchEvent(new Event('change'));
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    expect(list.value).toBe(rectangleId);
+    line.click();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    await commands.uiPointer('down', canvas.width / 2 - 40, canvas.height / 2 - 20);
+    await commands.uiPointer('move', canvas.width / 2 - 10, canvas.height / 2);
+    expect(list.options).toHaveLength(2);
+    await editor.loadImage(imageCanvas(60, 40));
+    await commands.uiPointer('release');
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+    expect(list.options).toHaveLength(0);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
+  it('commits pending line styling before an endpoint drag and previews the same pixels as export', async () => {
+    const exports: Blob[] = [];
+    const { editor, root, element, drawLine } = fixture({ onExport: ({ blob }) => { exports.push(blob); } }, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    await drawLine();
+    const width = element<HTMLInputElement>('[data-stroke-width]');
+    width.focus();
+    previewValue(width, '4');
+    const end = root.querySelector('[data-line-endpoint="end"] ellipse:last-child')!;
+    const start = root.querySelector('[data-line-endpoint="start"] ellipse:last-child')!;
+    await expect.poll(() => end.getBoundingClientRect().width).toBeGreaterThan(0);
+    const initialEnd = end.getBoundingClientRect();
+    const initialStart = start.getBoundingClientRect();
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const bounds = canvas.getBoundingClientRect();
+    const x = initialEnd.left + initialEnd.width / 2 - bounds.left;
+    const y = initialEnd.top + initialEnd.height / 2 - bounds.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x + 12, y - 8);
+    expect(width.matches(':disabled')).toBe(true);
+    await commands.uiPointer('up', x + 12, y - 8);
+    expect(width.matches(':disabled')).toBe(false);
+    await expect.poll(() => end.getBoundingClientRect().left).toBeCloseTo(initialEnd.left + 12);
+    expect(start.getBoundingClientRect().left).toBeCloseTo(initialStart.left);
+    expect(start.getBoundingClientRect().top).toBeCloseTo(initialStart.top);
+    // At 100% zoom the endpoint moved from (75, 28) to (87, 20).
+    const pixelX = Math.floor((bounds.width / 2 + 85 - 50) * canvas.width / bounds.width);
+    const pixelY = Math.floor((bounds.height / 2 + 21 - 40) * canvas.height / bounds.height);
+    const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData(pixelX, pixelY, 1, 1).data);
+    await expect.poll(previewPixel).toEqual([29, 224, 188, 255]);
+    element('[data-export]').click();
+    await expect.poll(() => exports.length).toBe(1);
+    const image = await createImageBitmap(exports[0]!);
+    try {
+      const target = imageCanvas(100, 80);
+      const context = target.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      expect(Array.from(context.getImageData(85, 21, 1, 1).data)).toEqual(previewPixel());
+    } finally { image.close(); }
+    element('[data-undo]').click();
+    await expect.poll(() => end.getBoundingClientRect().left).toBeCloseTo(initialEnd.left);
+    expect(width.valueAsNumber).toBe(4);
+    element('[data-undo]').click();
+    expect(width.valueAsNumber).toBe(1);
+    element('[data-redo]').click();
+    element('[data-redo]').click();
+    await expect.poll(() => end.getBoundingClientRect().left).toBeCloseTo(initialEnd.left + 12);
+  });
+
   it('previews rectangle styling, exports the same paint, and groups each field edit in history', async () => {
     const exports: Blob[] = [];
     const { editor, element } = fixture({ onExport: ({ blob }) => { exports.push(blob); } }, 1100);
@@ -133,7 +312,7 @@ describe('embeddable editor', () => {
   });
 
   it('keeps line and rectangle styles independent and remembers a disabled fill across selection changes', async () => {
-    const { editor, element } = fixture(undefined, 1100);
+    const { editor, element, drawLine } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     element('[data-rectangle]').click();
@@ -146,7 +325,7 @@ describe('embeddable editor', () => {
     commitValue(fill, '#ffcc00');
     noFill.click();
 
-    element('[data-line]').click();
+    await drawLine();
     const lineId = annotations.value;
     expect(element('[data-rectangle-fill-controls]').hidden).toBe(true);
     expect(stroke.value).toBe('#1de0bc');
@@ -783,7 +962,7 @@ describe('embeddable editor', () => {
   });
 
   it('cancels SVG gestures with Escape after focus started outside the editor', async () => {
-    const { editor, root, sibling, element } = fixture();
+    const { editor, root, sibling, element, drawLine } = fixture();
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-rectangle]').click();
     const canvas = element<HTMLCanvasElement>('[data-preview]');
@@ -803,6 +982,19 @@ describe('embeddable editor', () => {
     await commands.uiPointer('release');
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
     await expect.poll(() => handle.getBoundingClientRect().left).toBeCloseTo(originalLeft);
+
+    await drawLine();
+    const endpoint = root.querySelector('[data-line-endpoint="end"] ellipse:last-child')!;
+    await expect.poll(() => endpoint.getBoundingClientRect().width).toBeGreaterThan(0);
+    const originalEndpoint = endpoint.getBoundingClientRect().left;
+    sibling.focus();
+    const lineStart = position(endpoint);
+    await commands.uiPointer('down', lineStart.x, lineStart.y);
+    await commands.uiPointer('move', lineStart.x + 12, lineStart.y + 8);
+    await userEvent.keyboard('{Escape}');
+    await commands.uiPointer('release');
+    await expect.poll(() => endpoint.getBoundingClientRect().left).toBeCloseTo(originalEndpoint);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
 
     element('[data-tool="crop"]').click();
     const corner = root.querySelector('[data-crop-corner="se"] ellipse:last-child')!;
@@ -876,9 +1068,9 @@ describe('embeddable editor', () => {
 
   it('reports callback and decode failures without losing the current image or disabling future exports', async () => {
     const onExport = vi.fn().mockRejectedValueOnce(new Error('Host could not save the PNG.')).mockResolvedValue(undefined);
-    const { editor, element } = fixture({ onExport });
+    const { editor, element, drawLine } = fixture({ onExport });
     await editor.loadImage(await imageFile());
-    element('[data-line]').click();
+    await drawLine(24, 16);
     await expect(editor.loadImage(new Blob(['broken']), 'broken.png')).rejects.toThrow();
     expect(element('[data-count]').textContent).toBe('1');
     expect(element('[data-image-info]').textContent).toContain('photo.png');

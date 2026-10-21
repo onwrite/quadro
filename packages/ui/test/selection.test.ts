@@ -54,9 +54,31 @@ describe('selection overlay coordinates', () => {
     update(document, 'line', viewport, size);
     expect(pointAt(0)).toEqual([35.5, 31]);
     expect(pointAt(path.getTotalLength())).toEqual([70.5, 91]);
+    const handles = svg.querySelector('[data-line-handles]')!;
+    expect(handles.getAttribute('visibility')).toBe('visible');
+    expect(svg.querySelector('[data-resize-handles]')!.getAttribute('visibility')).toBe('hidden');
+    for (const [endpoint, x, y] of [['start', 35.5, 31], ['end', 70.5, 91]] as const) {
+      const target = handles.querySelector(`[data-line-endpoint="${endpoint}"] ellipse:first-child`)!;
+      const visible = handles.querySelector(`[data-line-endpoint="${endpoint}"] ellipse:last-child`)!;
+      const bounds = visible.getBoundingClientRect();
+      expect(bounds.left + bounds.width / 2).toBeCloseTo(x);
+      expect(bounds.top + bounds.height / 2).toBeCloseTo(y);
+      // Firefox includes the 1.5px outline in SVG client bounds.
+      expect(bounds.width).toBeGreaterThanOrEqual(10);
+      expect(bounds.width).toBeLessThanOrEqual(11.5);
+      expect(bounds.height).toBeCloseTo(bounds.width);
+      expect(target.getBoundingClientRect().width).toBeCloseTo(22);
+    }
     expect(outline.getAttribute('visibility')).toBe('visible');
+    // Increasing bitmap density and zoom changes positions, not CSS hit-target size.
+    const initialSize = handles.querySelector('ellipse:last-child')!.getBoundingClientRect();
+    update(document, 'line', { ...viewport, a: 6, d: 6 }, { width: 1200, height: 800 });
+    const zoomed = handles.querySelector('ellipse:last-child')!.getBoundingClientRect();
+    expect(zoomed.width).toBeCloseTo(initialSize.width);
+    expect(zoomed.height).toBeCloseTo(initialSize.height);
     update(document, null, viewport, size);
     expect(outline.getAttribute('visibility')).toBe('hidden');
+    expect(handles.getAttribute('visibility')).toBe('hidden');
     update(null, 'line', viewport, size);
     expect(outline.getAttribute('visibility')).toBe('hidden');
   });

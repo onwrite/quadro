@@ -11,7 +11,12 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
       <path stroke="#345ee8" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
     </g><g data-resize-handles visibility="hidden">${['nw', 'ne', 'se', 'sw'].map((corner) => `
       <g data-resize-corner="${corner}">
-        <ellipse fill="transparent" pointer-events="visible" />
+        <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
+        <ellipse fill="white" stroke="#345ee8" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
+      </g>`).join('')}
+    </g><g data-line-handles visibility="hidden">${['start', 'end'].map((endpoint) => `
+      <g data-line-endpoint="${endpoint}">
+        <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
         <ellipse fill="white" stroke="#345ee8" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
       </g>`).join('')}
     </g></g>`;
@@ -22,12 +27,14 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
   const clip = svg.querySelector('polygon')!;
   const outline = svg.querySelector<SVGGElement>('[data-outline]')!;
   const paths = outline.querySelectorAll('path');
-  const handles = svg.querySelector<SVGGElement>('[data-resize-handles]')!;
+  const rectangleHandles = svg.querySelector<SVGGElement>('[data-resize-handles]')!;
+  const lineHandles = svg.querySelector<SVGGElement>('[data-line-handles]')!;
 
   return (document: ImageDocument | null, selectedId: string | null, outputToCanvas: AffineMatrix, size: Size): void => {
     svg.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
     const node = document?.annotations.find((annotation) => annotation.id === selectedId);
-    handles.setAttribute('visibility', node?.type === 'rectangle' ? 'visible' : 'hidden');
+    rectangleHandles.setAttribute('visibility', node?.type === 'rectangle' ? 'visible' : 'hidden');
+    lineHandles.setAttribute('visibility', node?.type === 'line' ? 'visible' : 'hidden');
     if (!document || !node) {
       outline.setAttribute('visibility', 'hidden');
       return;
@@ -55,7 +62,8 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
       path = `M ${x} ${y} h ${bounds.width} v ${bounds.height} h ${-bounds.width} Z`;
     }
     for (const element of paths) element.setAttribute('d', path);
-    if (node.type === 'rectangle') {
+    if (node.type === 'rectangle' || node.type === 'line') {
+      const handles = node.type === 'rectangle' ? rectangleHandles : lineHandles;
       const bounds = svg.getBoundingClientRect();
       if (bounds.width <= 0 || bounds.height <= 0) {
         handles.setAttribute('visibility', 'hidden');
@@ -63,12 +71,13 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
       }
       const radiusX = size.width / bounds.width;
       const radiusY = size.height / bounds.height;
-      for (const handle of handles.querySelectorAll<SVGGElement>('[data-resize-corner]')) {
-        const corner = handle.getAttribute('data-resize-corner')!;
-        const position = transformPoint({
+      for (const handle of handles.querySelectorAll<SVGGElement>('g')) {
+        const corner = handle.getAttribute('data-resize-corner') ?? '';
+        const point = node.type === 'rectangle' ? {
           x: node.rect.x + (corner.endsWith('e') ? node.rect.width : 0),
           y: node.rect.y + (corner.startsWith('s') ? node.rect.height : 0),
-        }, matrix);
+        } : node[handle.getAttribute('data-line-endpoint') === 'start' ? 'start' : 'end'];
+        const position = transformPoint(point, matrix);
         handle.setAttribute('transform', `translate(${position.x} ${position.y})`);
         for (const [index, ellipse] of Array.from(handle.querySelectorAll('ellipse')).entries()) {
           ellipse.setAttribute('rx', String(radiusX * (index === 0 ? 11 : 5)));

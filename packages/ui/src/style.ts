@@ -35,8 +35,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .stage canvas, .selection-overlay, .crop-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { cursor: crosshair; }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
+.selection-overlay[data-drawing-line] { pointer-events: all; cursor: crosshair; }
 .crop-overlay { touch-action: none; }
-[data-resize-corner] { cursor: crosshair; }
+[data-resize-corner], [data-line-endpoint] { cursor: crosshair; }
 [data-crop-frame] { cursor: move; }
 [data-crop-corner="nw"], [data-crop-corner="se"] { cursor: nwse-resize; }
 [data-crop-corner="ne"], [data-crop-corner="sw"] { cursor: nesw-resize; }
@@ -70,6 +71,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .geometry-tools > button { min-height: 38px; }
 .divider { width: 1px; height: 22px; background: #3b4040; margin: 0 9px; }
 .pill-button { border-color: #404545; border-radius: 22px; font-size: 13px; padding: 8px 15px; }
+.pill-button[aria-pressed="true"] { background: #35483f; border-color: #7ccfb7; color: #e7fff5; }
 .tool-options { position: relative; font-size: 11px; color: #a6adad; }
 .tool-options summary { cursor: pointer; padding: 6px 9px; border-radius: 7px; }
 .tool-options summary:hover { background: #303232; color: #fff; }

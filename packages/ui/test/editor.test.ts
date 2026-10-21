@@ -97,6 +97,7 @@ describe('embeddable editor', () => {
     const revert = element<HTMLButtonElement>('[data-revert]');
     expect(revert.disabled).toBe(true);
     await editor.loadImage(imageCanvas(400, 280), 'original.png');
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
     expect(revert.getBoundingClientRect().right).toBeLessThan(element('.view-tools').getBoundingClientRect().left);
     expect(element('.view-tools').getBoundingClientRect().right).toBeLessThan(element('[data-export]').getBoundingClientRect().left);
     await drawRectangle(element);
@@ -120,7 +121,9 @@ describe('embeddable editor', () => {
     const zoom = element<HTMLSelectElement>('[data-zoom]');
     zoom.value = '1.5';
     zoom.dispatchEvent(new Event('change'));
+    expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     await userEvent.click(revert);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
     expect(element('[data-image-info]').textContent).toContain('original.png · 400 × 280');
     expect(annotationState(root).count).toBe(0);
     expect(element<HTMLSelectElement>('[data-zoom]').value).toBe('fit');
@@ -142,11 +145,13 @@ describe('embeddable editor', () => {
     } finally { bitmap.close(); }
     element('[data-undo]').click();
     expect(element('[data-image-info]').textContent).toBe(editedSize);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     expect(annotationState(root).count).toBe(3);
     expect(element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(145);
     expect(element<HTMLInputElement>('[data-exposure-slider]').valueAsNumber).toBe(75);
     element('[data-redo]').click();
     expect(annotationState(root).count).toBe(0);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
     expect(element('[data-image-info]').textContent).toContain('400 × 280');
     expect(element('[data-message]').dataset.kind).not.toBe('error');
   });
@@ -157,9 +162,12 @@ describe('embeddable editor', () => {
     const revert = element<HTMLButtonElement>('[data-revert]');
     const brightness = element<HTMLInputElement>('[data-brightness-slider]');
     commitValue(brightness, '140');
+    expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     element('[data-undo]').click();
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
     element('[data-tool="crop"]').click();
     commitValue(element<HTMLInputElement>('[data-crop-field="width"]'), '60');
+    expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     await userEvent.click(revert);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
@@ -1172,7 +1180,11 @@ describe('embeddable editor', () => {
     const bounds = stage.getBoundingClientRect().toJSON();
     const tools = element('.tool-rail').getBoundingClientRect();
     expect(tools.bottom).toBeLessThan(stage.getBoundingClientRect().top);
-    expect(element('[data-tool="crop"]').getBoundingClientRect().left).toBe(stage.getBoundingClientRect().left);
+    expect(element('[data-tool="resize"]').getBoundingClientRect().right).toBe(stage.getBoundingClientRect().right);
+    const revert = element('[data-revert]').getBoundingClientRect();
+    const crop = element('[data-tool="crop"]').getBoundingClientRect();
+    expect(revert.left).toBe(stage.getBoundingClientRect().left);
+    expect(revert.top + revert.height / 2).toBe(crop.top + crop.height / 2);
     let previousRight = tools.left;
     for (const button of element('.tool-rail').querySelectorAll('button')) {
       const rect = button.getBoundingClientRect();

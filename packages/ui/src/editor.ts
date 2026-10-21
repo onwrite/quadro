@@ -169,6 +169,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
   }
 
+  function hasImageEdits(): boolean {
+    const document = active?.editor.state.document;
+    if (!document) return false;
+    const { source, geometry, adjustments, annotations } = document;
+    const { crop, rotation, flipX, flipY, outputSize } = geometry;
+    return annotations.length > 0 || rotation !== 0 || flipX || flipY || outputSize !== null ||
+      crop.x !== 0 || crop.y !== 0 || crop.width !== source.width || crop.height !== source.height ||
+      adjustmentControls.some(control => adjustments[control.key] !== control.neutral);
+  }
+
   function syncControls(): void {
     const state = active?.editor.state;
     const cropping = crop.rect !== null;
@@ -185,6 +195,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || cropChanged() || !state.canRedo;
     // Revert can cancel an unfinished interaction, including invalid field drafts.
     revert.disabled = state === undefined;
+    revert.toggleAttribute('data-unchanged', !hasImageEdits() && !cropChanged());
     rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));

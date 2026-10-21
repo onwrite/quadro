@@ -18,6 +18,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .open-button input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .revert-button { flex: 0 0 auto; width: 40px; height: 40px; padding: 9px; border: 1px solid #4d5353; border-radius: 50%; background: #353939; color: #e6ebea; }
 .revert-button:hover:enabled { background: #444a49; }
+.revert-button[data-unchanged] { opacity: .28; }
 .image-info { color: #858989; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-tools { display: flex; gap: 12px; align-items: center; }
 .segmented { display: flex; height: 38px; border: 1px solid #363939; border-radius: 22px; }
@@ -147,7 +148,10 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 .status-bar [data-kind="error"] { color: #f3a293; }
 @container (min-width: 900px) {
   .workbench { grid-template-columns: minmax(0, 1fr) clamp(280px, 23cqw, 320px); grid-template-rows: 76px 76px minmax(184px, 1fr) 24px; }
-  .workbench .tool-rail { grid-column: 1; grid-row: 2; flex-direction: row; justify-content: flex-start; gap: 6px; padding: 0 24px; border-bottom: 1px solid #383e3e80; }
+  .toolbar { position: relative; }
+  /* Center the 40px Revert button in the tool row's 75px interior. */
+  .toolbar .revert-button { position: absolute; left: 24px; top: calc(100% + 17.5px); }
+  .workbench .tool-rail { grid-column: 1; grid-row: 2; flex-direction: row; justify-content: flex-end; gap: 6px; padding: 0 24px; border-bottom: 1px solid #383e3e80; }
   .workbench .tool-rail button { width: 64px; height: 56px; gap: 5px; padding: 6px 1px; border-radius: 9px; font-size: 11px; }
   .workbench .tool-rail svg { width: 20px; height: 20px; }
   .workbench .stage { grid-column: 1; grid-row: 3; margin: 20px 24px 24px; }

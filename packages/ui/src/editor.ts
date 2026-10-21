@@ -71,6 +71,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const zoom = element<HTMLSelectElement>('[data-zoom]');
   const undo = element<HTMLButtonElement>('[data-undo]');
   const redo = element<HTMLButtonElement>('[data-redo]');
+  const revert = element<HTMLButtonElement>('[data-revert]');
   const rectangle = element<HTMLButtonElement>('[data-rectangle]');
   const line = element<HTMLButtonElement>('[data-line]');
   const text = element<HTMLButtonElement>('[data-text]');
@@ -182,6 +183,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     sizeControls.disabled = state === undefined || busy;
     undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation && !cropChanged());
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || cropChanged() || !state.canRedo;
+    // Revert can cancel an unfinished interaction, including invalid field drafts.
+    revert.disabled = state === undefined;
     rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
@@ -528,6 +531,29 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
   undo.addEventListener('click', () => history('undo'), listen);
   redo.addEventListener('click', () => history('redo'), listen);
+  revert.addEventListener('click', () => {
+    if (!active || disposed) return;
+    try {
+      active.pointers?.cancel();
+      active.handles?.cancel();
+      active.drawing?.setTool(null);
+      active.inlineText?.finish(false);
+      active.annotationControls?.finish(false);
+      finishAdjustment(false);
+      crop.end();
+      active.editor.revert();
+      activeTool = 'finetune';
+      selectedAdjustment = adjustmentControls[0]!;
+      zoom.value = 'fit';
+      const source = active.editor.state.document.source;
+      outputSize.update(source.id, source, true);
+      element<HTMLInputElement>('[data-aspect-lock]').checked = true;
+      for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
+      refreshViewport();
+      syncControls();
+      status('All changes reverted. Undo restores your previous edits.');
+    } catch (error) { report(error); }
+  }, listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
   for (const control of adjustmentControls) {
     control.reset.addEventListener('click', () => {

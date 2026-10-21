@@ -84,6 +84,56 @@ function box(id: string): RectangleAnnotation {
 }
 
 describe('Editor controller', () => {
+  it('reverts every document edit atomically and restores original pixels without losing undo', async () => {
+    const frames = animationFrames();
+    const { editor, bitmap } = await fixture();
+    const original = editor.state.document;
+    editor.addAnnotation(box('box'));
+    editor.selectAnnotation('box');
+    editor.updateGeometry({
+      crop: { x: 1, y: 0, width: 1, height: 1 },
+      rotation: Math.PI / 2, flipX: true, flipY: true,
+      outputSize: { width: 3, height: 4 },
+    });
+    editor.updateAdjustments({ brightness: 0.5, contrast: 1.5, saturation: 0.25, exposure: 1 });
+    const edited = editor.state.document;
+    const observed: EditorState[] = [];
+    editor.subscribe(state => observed.push(state));
+    const target = canvas();
+    editor.setPreview(target);
+    const reverted = editor.revert();
+    expect(observed).toEqual([reverted]);
+    expect(reverted.document).toEqual(original);
+    expect(reverted.selectedAnnotationId).toBeNull();
+    frames.flush();
+    expect(pixels(target)).toEqual([red, blue]);
+    expect(pixels(await decode(await editor.exportPng()))).toEqual([red, blue]);
+    expect([bitmap.width, bitmap.height]).toEqual([2, 1]);
+    expect(editor.undo().document).toBe(edited);
+    expect(editor.redo().document).toEqual(original);
+  });
+
+  it('preserves redo for an unchanged revert and lets a transaction cancel or commit the reset', async () => {
+    const { editor } = await fixture();
+    editor.updateGeometry({ flipX: true });
+    const edited = editor.state.document;
+    const original = editor.undo();
+    expect(editor.revert()).toBe(original);
+    expect(editor.state.canRedo).toBe(true);
+    editor.redo();
+    editor.beginTransaction();
+    editor.revert();
+    expect(editor.state.document).toEqual(original.document);
+    expect(editor.state.isTransactionActive).toBe(true);
+    expect(editor.cancelTransaction().document).toBe(edited);
+    editor.beginTransaction();
+    editor.revert();
+    editor.commitTransaction();
+    expect(editor.undo().document).toBe(edited);
+    editor.dispose();
+    expect(editor.revert).toThrow('disposed');
+  });
+
   it('coalesces adjustment drafts, captures export pixels, and commits or cancels one history step', async () => {
     const frames = animationFrames();
     const { editor } = await fixture();

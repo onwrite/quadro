@@ -249,6 +249,7 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | `commitTransaction()` | Records the final draft as one undo step and closes the transaction. Identical final values add no step and preserve redo. |
 | `cancelTransaction()` | Restores the starting document, preserves its history, and closes the transaction. |
 | `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops; calls during a transaction throw. |
+| `revert()` | Restores full source geometry, neutral adjustments, and no annotations as one undo step, or updates an active transaction. Clears selection. An unchanged document preserves redo. Resolve annotation drags before calling. |
 | `subscribe(listener)` | Synchronous change notifications with immutable snapshots; returns an idempotent unsubscribe function. Does not emit the initial state. |
 | `setPreview(target, renderOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported options and all six viewport coefficients, including from a native `DOMMatrix`. Pass `null` to detach and cancel pending work. |
 | `exportPng()` | Exports the document snapshot at invocation. Independent of viewport settings and pending preview frames. |

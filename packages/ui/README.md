@@ -132,6 +132,12 @@ tools and Done also flush valid input; invalid dimensions must be corrected or d
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
 contains Restore natural size. Unchanged edits preserve redo history.
 
+The circular Revert button beside Open image restores the loaded original: full
+crop, natural size, no rotation or flips, neutral adjustments, and no annotations.
+It cancels unfinished interactions, clears invalid field drafts, and returns the
+preview to Fit. Previously committed edits remain recoverable with one Undo.
+Reverting an unchanged document preserves redo history.
+
 Annotate draws rectangles and lines, or adds single-line text. New text opens a
 native editor directly on the image. Double-click existing text, or press Enter on
 the preview with text selected, to edit it again. Changes preview live. Blur, Enter,

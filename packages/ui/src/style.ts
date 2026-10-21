@@ -16,6 +16,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .open-button { display: flex; align-items: center; justify-content: center; position: relative; width: 40px; height: 40px; border: 1px solid #373a3a; border-radius: 50%; overflow: hidden; flex: 0 0 auto; cursor: pointer; }
 .open-button:hover { background: #303232; }
 .open-button input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.revert-button { flex: 0 0 auto; width: 40px; height: 40px; padding: 9px; border: 1px solid #4d5353; border-radius: 50%; background: #353939; color: #e6ebea; }
+.revert-button:hover:enabled { background: #444a49; }
 .image-info { color: #858989; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-tools { display: flex; gap: 12px; align-items: center; }
 .segmented { display: flex; height: 38px; border: 1px solid #363939; border-radius: 22px; }
@@ -227,10 +229,12 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 }
 @container (max-width: 560px) {
   .workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: 62px minmax(210px, 1fr) 160px 76px 20px; min-height: 620px; border-radius: 10px; }
-  .toolbar { grid-column: 1; grid-row: 1; padding: 0 12px; gap: 8px; }
+  .toolbar { grid-column: 1; grid-row: 1; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0 12px; gap: 8px; }
   .image-info { display: none; }
   .open-button { width: 34px; height: 34px; }
-  .view-tools { gap: 7px; }
+  .file-tools { gap: 6px; }
+  .revert-button { width: 34px; height: 34px; padding: 7px; }
+  .view-tools { gap: 7px; justify-self: center; }
   .segmented { height: 33px; }
   .segmented button { width: 30px; padding: 6px; }
   .segmented button svg { width: 17px; height: 17px; }
@@ -263,8 +267,11 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 }
 @container (max-width: 360px) {
   .toolbar { padding: 0 8px; gap: 4px; }
+  .file-tools { gap: 4px; }
+  .open-button, .revert-button { width: 32px; height: 32px; }
+  .revert-button { padding: 5px; }
   .view-tools { gap: 4px; }
-  .segmented button { width: 26px; }
+  .segmented button { width: 24px; }
   .zoom-tools select { width: 46px; }
 }
 `;

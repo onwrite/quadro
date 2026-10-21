@@ -1,5 +1,5 @@
 import {
-  addAnnotation, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
+  addAnnotation, createImageDocument, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
   reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageGeometry,
 } from '@image-editor/core';
 import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
@@ -52,6 +52,8 @@ export interface EditorController {
   readonly cancelTransaction: () => EditorState;
   readonly undo: () => EditorState;
   readonly redo: () => EditorState;
+  /** Restores the unedited source as one undo step, or updates an active transaction. */
+  readonly revert: () => EditorState;
   /** Synchronous change notifications; returns an idempotent unsubscribe function. */
   readonly subscribe: (listener: (state: EditorState) => void) => () => void;
   /** Sets/replaces the caller-sized preview and schedules a draw; null detaches it. */
@@ -400,6 +402,11 @@ export function createEditorController(
     redo(): EditorState {
       assertActive();
       return publish(history.redo());
+    },
+    revert(): EditorState {
+      assertActive();
+      assertNoDrag();
+      return commit(createImageDocument(history.document.source));
     },
     subscribe(listener: (state: EditorState) => void): () => void {
       assertActive();

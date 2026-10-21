@@ -91,6 +91,102 @@ function openColor(input: HTMLInputElement): void {
 }
 
 describe('embeddable editor', () => {
+  it.each([304, 1100])('reverts all edits to the original image with one recoverable undo at %spx', async width => {
+    const results: ImageEditorExport[] = [];
+    const { editor, root, element, drawLine } = fixture({ onExport(result) { results.push(result); } }, width);
+    const revert = element<HTMLButtonElement>('[data-revert]');
+    expect(revert.disabled).toBe(true);
+    await editor.loadImage(imageCanvas(400, 280), 'original.png');
+    expect(revert.getBoundingClientRect().right).toBeLessThan(element('.view-tools').getBoundingClientRect().left);
+    expect(element('.view-tools').getBoundingClientRect().right).toBeLessThan(element('[data-export]').getBoundingClientRect().left);
+    await drawRectangle(element);
+    await drawLine();
+    element('[data-text]').click();
+    await userEvent.keyboard('Caption{Enter}');
+    element('[data-tool="crop"]').click();
+    for (const [key, value] of [['width', '300'], ['height', '200'], ['x', '20'], ['y', '10']]) {
+      commitValue(element<HTMLInputElement>(`[data-crop-field="${key}"]`), value!);
+    }
+    element('[data-orientation="right"]').click();
+    element('[data-orientation="horizontal"]').click();
+    element('[data-orientation="vertical"]').click();
+    element('[data-tool="finetune"]').click();
+    for (const [key, value] of [['brightness', '145'], ['contrast', '135'], ['saturation', '140'], ['exposure', '75']]) {
+      commitValue(element<HTMLInputElement>(`[data-${key}-slider]`), value!);
+    }
+    element('[data-tool="resize"]').click();
+    commitValue(element<HTMLInputElement>('[data-output-width]'), '150');
+    const editedSize = element('[data-image-info]').textContent;
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    zoom.value = '1.5';
+    zoom.dispatchEvent(new Event('change'));
+    await userEvent.click(revert);
+    expect(element('[data-image-info]').textContent).toContain('original.png · 400 × 280');
+    expect(annotationState(root).count).toBe(0);
+    expect(element<HTMLSelectElement>('[data-zoom]').value).toBe('fit');
+    expect(element<HTMLInputElement>('[data-output-width]').valueAsNumber).toBe(400);
+    expect(element<HTMLInputElement>('[data-output-height]').valueAsNumber).toBe(280);
+    expect(element<HTMLInputElement>('[data-aspect-lock]').checked).toBe(true);
+    for (const key of ['brightness', 'contrast', 'saturation', 'exposure']) {
+      expect(element<HTMLInputElement>(`[data-${key}-slider]`).valueAsNumber).toBe(key === 'exposure' ? 0 : 100);
+    }
+    element('[data-export]').click();
+    await expect.poll(() => results.length, { timeout: 5000 }).toBe(1);
+    const bitmap = await createImageBitmap(results[0]!.blob);
+    try {
+      expect([bitmap.width, bitmap.height]).toEqual([400, 280]);
+      const target = imageCanvas(400, 280);
+      const context = target.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      expect(Array.from(context.getImageData(200, 140, 1, 1).data)).toEqual([80, 120, 160, 255]);
+    } finally { bitmap.close(); }
+    element('[data-undo]').click();
+    expect(element('[data-image-info]').textContent).toBe(editedSize);
+    expect(annotationState(root).count).toBe(3);
+    expect(element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(145);
+    expect(element<HTMLInputElement>('[data-exposure-slider]').valueAsNumber).toBe(75);
+    element('[data-redo]').click();
+    expect(annotationState(root).count).toBe(0);
+    expect(element('[data-image-info]').textContent).toContain('400 × 280');
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
+  it('reverts unfinished interactions and invalid fields, preserves redo, and uses the latest loaded source', async () => {
+    const { editor, element } = fixture();
+    await editor.loadImage(imageCanvas(120, 80));
+    const revert = element<HTMLButtonElement>('[data-revert]');
+    const brightness = element<HTMLInputElement>('[data-brightness-slider]');
+    commitValue(brightness, '140');
+    element('[data-undo]').click();
+    element('[data-tool="crop"]').click();
+    commitValue(element<HTMLInputElement>('[data-crop-field="width"]'), '60');
+    await userEvent.click(revert);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    expect(element('[data-crop-controls]').hidden).toBe(true);
+    element('[data-tool="resize"]').click();
+    const size = element<HTMLInputElement>('[data-output-width]');
+    previewValue(size, '0');
+    await userEvent.click(revert);
+    expect(size.valueAsNumber).toBe(120);
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    element('[data-redo]').click();
+    brightness.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    previewValue(brightness, '180');
+    // Revert must cancel a held gesture without allowing its late events to reapply it.
+    revert.click();
+    previewValue(brightness, '181');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
+    expect(brightness.valueAsNumber).toBe(100);
+    element('[data-undo]').click();
+    expect(brightness.valueAsNumber).toBe(140);
+    await editor.loadImage(imageCanvas(60, 90), 'replacement.png');
+    element('[data-orientation="right"]').click();
+    await userEvent.click(revert);
+    expect(element('[data-image-info]').textContent).toContain('replacement.png · 60 × 90');
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
   it.each([
     ['line', 360], ['line', 1100], ['rectangle', 360], ['rectangle', 1100], ['text', 360], ['text', 1100],
   ] as const)('floats a delete button beside selected %s at %spx and preserves undo and native text editing', async (kind, width) => {

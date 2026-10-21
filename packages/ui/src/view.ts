@@ -16,7 +16,16 @@ function toolHeading(label: string, title: string, symbol: string): string {
 
 export const view = `<section class="workbench" aria-label="Image editor">
   <header class="toolbar">
-    <div class="file-tools"><label class="open-button" title="Open image">${icon('folder-open')}<span class="sr-only">Open image</span><input data-file aria-label="Open image" type="file" accept="image/*" /></label><span data-image-info class="image-info">No image loaded</span></div>
+    <div class="file-tools">
+      <label class="open-button" title="Open image">${icon('folder-open')}<span class="sr-only">Open image</span><input data-file aria-label="Open image" type="file" accept="image/*" /></label>
+      <button data-revert class="revert-button" type="button" aria-label="Revert all changes" title="Revert" disabled>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2" />
+        </svg>
+      </button>
+      <span data-image-info class="image-info">No image loaded</span>
+    </div>
     <div class="view-tools">
       <div class="segmented history-tools" role="group" aria-label="History"><button data-undo type="button" aria-label="Undo" title="Undo" disabled>${icon('arrow-back-up')}</button><button data-redo type="button" aria-label="Redo" title="Redo" disabled>${icon('arrow-forward-up')}</button></div>
       <div class="segmented zoom-tools" role="group" aria-label="Preview zoom"><button data-zoom-step="-1" type="button" aria-label="Zoom out" title="Zoom out" disabled>${icon('minus')}</button><select data-zoom aria-label="Zoom" title="Zoom" disabled><option value="fit">Fit</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select><button data-zoom-step="1" type="button" aria-label="Zoom in" title="Zoom in" disabled>${icon('plus')}</button></div>

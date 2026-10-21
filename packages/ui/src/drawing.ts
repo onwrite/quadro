@@ -1,8 +1,9 @@
 import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@image-editor/core';
+import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@image-editor/core';
 import type { EditorController } from '@image-editor/browser';
 import { hitTestAnnotation } from '@image-editor/browser';
 import { defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
+import type { ShapeStyleChange } from './annotation-controls.js';
 
 export type DrawingTool = 'line' | 'rectangle';
 
@@ -16,6 +17,7 @@ type Gesture = {
   id: string;
   start: Point;
   stroke: AnnotationStroke;
+  fill: AnnotationColor | null;
   hasDraft: boolean;
   inverse: AffineMatrix;
   plan: ReturnType<typeof planImageTransform>;
@@ -33,6 +35,28 @@ export function bindShapeDrawing(
   let tool: DrawingTool | null = null;
   let disposed = false;
   let gesture: Gesture | null = null;
+  // Explicit choices survive selection, history, and tool changes within this image.
+  const styles: Record<DrawingTool, {
+    width: { factor: number } | { pixels: number };
+    stroke: AnnotationColor;
+    fill: AnnotationColor;
+    fillEnabled: boolean;
+  }> = {
+    line: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: false },
+    rectangle: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: true },
+  };
+
+  function setStyle(type: DrawingTool, change: ShapeStyleChange): void {
+    const style = styles[type];
+    switch (change.property) {
+      case 'width': style.width = { ...change.value }; break;
+      case 'strokeColor': style.stroke = { ...style.stroke, ...change.value }; break;
+      case 'strokeAlpha': style.stroke = { ...style.stroke, a: change.value }; break;
+      case 'fillColor': style.fill = { ...style.fill, ...change.value }; break;
+      case 'fillAlpha': style.fill = { ...style.fill, a: change.value }; break;
+      case 'fillEnabled': style.fillEnabled = change.value; break;
+    }
+  }
 
   function mapping(): AffineMatrix {
     const screen = svg.getScreenCTM();
@@ -101,8 +125,12 @@ export function bindShapeDrawing(
         // Use the controller's drag semantics and history, including zoom/density mapping.
         editor.beginAnnotationDrag(point, hitOptions);
       } else {
+        const style = styles[tool];
+        const width = 'factor' in style.width
+          ? Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * .008) * style.width.factor
+          : style.width.pixels;
         gesture = { ...common, action: 'draw', tool, id: crypto.randomUUID(), start,
-          stroke: { color: defaultShapeColor, width: Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * 0.008) },
+          stroke: { color: style.stroke, width }, fill: style.fillEnabled ? style.fill : null,
           hasDraft: false, inverse, plan };
         // A starting point has no area or length; wait for a valid drag to add it.
         editor.beginTransaction();
@@ -159,7 +187,7 @@ export function bindShapeDrawing(
         const common = { id: current.id, transform: identityMatrix(), opacity: 1, stroke: current.stroke };
         const shape: LineAnnotation | RectangleAnnotation = current.tool === 'line'
           ? { ...common, type: 'line', start: current.start, end }
-          : { ...common, type: 'rectangle', fill: defaultShapeFill, rect: {
+          : { ...common, type: 'rectangle', fill: current.fill, rect: {
             x: Math.min(current.start.x, end.x), y: Math.min(current.start.y, end.y),
             width: Math.abs(dx), height: Math.abs(dy),
           } };
@@ -198,6 +226,7 @@ export function bindShapeDrawing(
   return {
     get tool(): DrawingTool | null { return tool; },
     setTool,
+    setStyle,
     cancel,
     dispose(): void {
       if (disposed) return;

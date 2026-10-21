@@ -311,7 +311,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         syncControls();
         status(tool ? `Drag empty image space to draw a ${tool}, or drag annotations to move them. Escape stops drawing.` : 'Drawing tool off. Drag annotations to move them.');
       });
-      next.annotationControls = bindAnnotationControls(element('[data-panel="annotate"]'), editor, report);
+      const drawing = next.drawing;
+      next.annotationControls = bindAnnotationControls(element('[data-panel="annotate"]'), editor, report,
+        (tool, change) => drawing.setStyle(tool, change));
       refreshViewport();
       syncControls();
       status(`Opened ${name}. Choose a tool to start editing.`);

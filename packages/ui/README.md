@@ -141,9 +141,23 @@ image or selected through the scene list, and Remove selected deletes it. Empty
 text remains editable through that list. The initial font is built-in sans-serif;
 font selection and multiline text are outside this initial slice.
 
-Selected rectangles and lines expose stroke width and color. Rectangles also expose
-fill color and a No fill checkbox; switching fill off retains its chosen color for
-when it is enabled again. Color edits preserve existing paint alpha. Stroke widths
+Selected rectangles and lines expose named line-width presets sized relative to the
+image, with a Custom option for exact widths in local pixels. Color chips open a dark
+popup containing a saturation and brightness field, a hue slider, an opacity slider, a hex input, and palette
+swatches, including transparent. The same picker edits text, stroke, and fill colors.
+It supports pointer and keyboard input; each drag is one undo step. Escape cancels
+an unfinished color gesture and closes the popup; clicking outside closes it.
+Popups stay within the viewport, including on narrow embeds.
+
+Committed width, stroke color/opacity, and rectangle fill choices become that tool's
+defaults for the next shapes in the current image. Line and Rectangle retain separate
+styles. Selecting an older shape, undoing an edit, or canceling a draft does not replace
+these choices; only explicitly changing that setting does. Existing shapes keep their
+individual styles.
+
+Rectangles also expose fill color and a No fill checkbox; switching fill off retains its chosen color for
+when it is enabled again. RGB edits preserve existing paint alpha; the opacity slider
+changes that paint's alpha without changing the whole annotation's opacity. Stroke widths
 must be positive and use local image coordinates, so resizing the image scales its
 annotations together. Live styling uses the same field transactions as text: change,
 blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts.

@@ -52,6 +52,7 @@ describe('annotation paint controls', () => {
       fill: { r: 255, g: 0, b: 0, a: 0.4 } });
     change('[data-stroke-color]', '#0000ff');
     expect(noFill.disabled).toBe(false);
+    input('[data-fill-color]').closest('[data-color-picker]')!.querySelector<HTMLButtonElement>('[data-color-trigger]')!.click();
     noFill.click();
     expect(editor.state.document.annotations[0]).toMatchObject({ fill: null,
       stroke: { width: 1, color: { r: 0, g: 0, b: 255, a: 1 } } });
@@ -61,6 +62,22 @@ describe('annotation paint controls', () => {
     change('[data-stroke-width]', '2.5');
     expect(editor.state.document.annotations[1]).toMatchObject({ opacity: 0.8,
       stroke: { width: 2.5, color: { r: 170, g: 187, b: 204, a: 0.6 } } });
+    const styled = editor.state.document;
+    change('[data-stroke-alpha]', '25');
+    expect(editor.state.document.annotations[1]).toMatchObject({ opacity: 0.8,
+      stroke: { width: 2.5, color: { r: 170, g: 187, b: 204, a: 0.25 } } });
+    expect(editor.undo().document).toBe(styled);
+
+    const picker = input('[data-stroke-color]').closest('[data-color-picker]')!;
+    const hue = picker.querySelector<HTMLInputElement>('[data-color-hue]')!;
+    hue.value = '120';
+    hue.dispatchEvent(new Event('input'));
+    hue.dispatchEvent(new Event('change'));
+    expect(editor.state.document.annotations[1]).toMatchObject({ stroke: { color: { r: 170, g: 204, b: 170, a: 0.6 } } });
+    expect(editor.undo().document).toBe(styled);
+    picker.querySelector<HTMLButtonElement>('[data-color-transparent]')!.click();
+    expect(editor.state.document.annotations[1]).toMatchObject({ stroke: { color: { r: 170, g: 187, b: 204, a: 0 } } });
+    expect(editor.undo().document).toBe(styled);
     expect(errors).toEqual([]);
   });
 });

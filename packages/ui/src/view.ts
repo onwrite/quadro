@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { colorPicker } from './color-picker.js';
 
 function adjustment(key: string, label: string): string {
   return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" data-selected="false" role="group" aria-label="${label} adjustment">
@@ -74,23 +75,22 @@ export const view = `<section class="workbench" aria-label="Image editor">
         <label>Size
           <input data-text-size aria-label="Text size" type="number" min="1" step="any" required />
         </label>
-        <label>Color
-          <input data-text-color aria-label="Text color" type="color" value="#ffffff" />
-        </label>
+        ${colorPicker('text', 'Text color', '#ffffff')}
       </fieldset>
       <fieldset data-shape-controls class="annotation-controls shape-controls" hidden disabled>
         <legend class="sr-only">Selected shape style</legend>
-        <label>Width
-          <input data-stroke-width aria-label="Stroke width" type="number" min="0" step="any" required />
+        <label class="width-control">Line width
+          <select data-stroke-preset aria-label="Line width">
+            <option value="1">Extra small</option><option value="2">Small</option><option value="4">Medium small</option><option value="8">Medium</option><option value="12">Medium large</option><option value="16">Large</option><option value="24">Extra large</option><option value="custom">Custom</option>
+          </select>
         </label>
-        <label>Stroke
-          <input data-stroke-color aria-label="Stroke color" type="color" value="#1de0bc" />
+        ${colorPicker('stroke', 'Stroke color', '#1de0bc')}
+        <label data-custom-width class="custom-width" hidden>Width in pixels
+          <input data-stroke-width aria-label="Stroke width" type="number" min="0" step="any" required />
         </label>
         <div data-rectangle-fill-controls class="fill-controls">
           <label class="fill-toggle"><input data-no-fill aria-label="No fill" type="checkbox" /> No fill</label>
-          <label>Fill
-            <input data-fill-color aria-label="Fill color" type="color" value="#1de0bc" />
-          </label>
+          ${colorPicker('fill', 'Fill color', '#1de0bc')}
         </div>
       </fieldset>
       <p data-scene-empty class="tool-hint">Choose Rectangle or Line and drag on the image, or add text.</p>

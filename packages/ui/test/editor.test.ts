@@ -78,7 +78,180 @@ function commitValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('change'));
 }
 
+function customStrokeWidth(element: ReturnType<typeof fixture>['element']): HTMLInputElement {
+  const preset = element<HTMLSelectElement>('[data-stroke-preset]');
+  preset.value = 'custom';
+  preset.dispatchEvent(new Event('change'));
+  return element<HTMLInputElement>('[data-stroke-width]');
+}
+
+function openColor(input: HTMLInputElement): void {
+  input.closest('[data-color-picker]')!.querySelector<HTMLButtonElement>('[data-color-trigger]')!.click();
+}
+
 describe('embeddable editor', () => {
+  it.each(['line', 'rectangle'] as const)('keeps chosen %s styles for later shapes without adopting an old selection or a canceled edit', async tool => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    const button = element(`[data-${tool}]`);
+    button.click();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    async function draw(x: number, y: number): Promise<void> {
+      const left = canvas.width / 2 - 50, top = canvas.height / 2 - 40;
+      await commands.uiPointer('down', left + x, top + y);
+      await commands.uiPointer('up', left + x + 20, top + y + 10);
+    }
+    await draw(10, 10);
+    const list = element<HTMLSelectElement>('[data-annotations]');
+    const firstId = list.value;
+    await draw(60, 10);
+    const secondId = list.value;
+    const preset = element<HTMLSelectElement>('[data-stroke-preset]');
+    preset.value = [...preset.options].find(option => option.text === 'Large')!.value;
+    preset.dispatchEvent(new Event('change'));
+    commitValue(element<HTMLInputElement>('[data-stroke-color]'), '#087bdf');
+    commitValue(element<HTMLInputElement>('[data-stroke-alpha]'), '35');
+    if (tool === 'rectangle') {
+      commitValue(element<HTMLInputElement>('[data-fill-color]'), '#ff861b');
+      commitValue(element<HTMLInputElement>('[data-fill-alpha]'), '40');
+    }
+    await draw(60, 50);
+    expect(list.options).toHaveLength(3);
+    expect(preset.selectedOptions[0]!.text).toBe('Large');
+    expect(element<HTMLInputElement>('[data-stroke-width]').valueAsNumber).toBe(2);
+    expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#087bdf');
+    expect(element<HTMLInputElement>('[data-stroke-alpha]').valueAsNumber).toBe(35);
+    if (tool === 'rectangle') {
+      expect(element<HTMLInputElement>('[data-fill-color]').value).toBe('#ff861b');
+      expect(element<HTMLInputElement>('[data-fill-alpha]').valueAsNumber).toBe(40);
+    }
+    const width = customStrokeWidth(element);
+    previewValue(width, '9');
+    await userEvent.keyboard('{Escape}');
+    expect(width.valueAsNumber).toBe(2);
+    list.value = firstId;
+    list.dispatchEvent(new Event('change'));
+    expect(width.valueAsNumber).toBe(1);
+    // Choosing only a color on a thin older shape must keep the Large width preference.
+    commitValue(element<HTMLInputElement>('[data-stroke-color]'), '#ff4444');
+    if (tool === 'rectangle') commitValue(element<HTMLInputElement>('[data-fill-color]'), '#ffdf28');
+    button.click();
+    await draw(10, 50);
+    expect(list.options).toHaveLength(4);
+    expect(preset.selectedOptions[0]!.text).toBe('Large');
+    expect(width.valueAsNumber).toBe(2);
+    expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#ff4444');
+    expect(element<HTMLInputElement>('[data-stroke-alpha]').valueAsNumber).toBe(35);
+    if (tool === 'rectangle') {
+      expect(element<HTMLInputElement>('[data-fill-color]').value).toBe('#ffdf28');
+      expect(element<HTMLInputElement>('[data-fill-alpha]').valueAsNumber).toBe(40);
+    }
+    element('[data-undo]').click();
+    expect(list.options).toHaveLength(3);
+    list.value = secondId;
+    list.dispatchEvent(new Event('change'));
+    // Opacity alone must likewise preserve the most recently chosen RGB values.
+    commitValue(element<HTMLInputElement>('[data-stroke-alpha]'), '60');
+    if (tool === 'rectangle') {
+      commitValue(element<HTMLInputElement>('[data-fill-alpha]'), '65');
+      element<HTMLInputElement>('[data-no-fill]').click();
+    }
+    button.click();
+    await draw(10, 50);
+    expect(list.options).toHaveLength(4);
+    expect(preset.selectedOptions[0]!.text).toBe('Large');
+    expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#ff4444');
+    expect(element<HTMLInputElement>('[data-stroke-alpha]').valueAsNumber).toBe(60);
+    if (tool === 'rectangle') {
+      const noFill = element<HTMLInputElement>('[data-no-fill]');
+      expect(noFill.checked).toBe(true);
+      noFill.click();
+      expect(element<HTMLInputElement>('[data-fill-color]').value).toBe('#ffdf28');
+      expect(element<HTMLInputElement>('[data-fill-alpha]').valueAsNumber).toBe(65);
+    }
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
+  it.each([360, 1100])('uses palette colors and width presets, groups color drags, and cancels opacity at %spx', async width => {
+    const { editor, root, sibling, element } = fixture(undefined, width);
+    await editor.loadImage(imageCanvas(100, 80));
+    await drawRectangle(element);
+    const preset = element<HTMLSelectElement>('[data-stroke-preset]');
+    preset.value = [...preset.options].find(option => option.text === 'Large')!.value;
+    preset.dispatchEvent(new Event('change'));
+    expect(element<HTMLInputElement>('[data-stroke-width]').valueAsNumber).toBe(2);
+    expect(element('[data-custom-width]').hidden).toBe(true);
+    element('[data-undo]').click();
+    expect(preset.value).toBe('1');
+
+    const stroke = element<HTMLInputElement>('[data-stroke-color]');
+    const strokeControl = stroke.closest<HTMLElement>('[data-color-picker]')!;
+    await userEvent.click(strokeControl.querySelector<HTMLButtonElement>('[data-color-trigger]')!);
+    const strokePopup = strokeControl.querySelector<HTMLElement>('[data-color-popover]')!;
+    expect(strokePopup.matches(':popover-open')).toBe(true);
+    await userEvent.click(strokeControl.querySelector<HTMLButtonElement>('[aria-label="Blue"]')!);
+    expect(stroke.value).toBe('#087bdf');
+    element('[data-undo]').click();
+    expect(stroke.value).toBe('#1de0bc');
+    element('[data-redo]').click();
+    expect(stroke.value).toBe('#087bdf');
+
+    const fill = element<HTMLInputElement>('[data-fill-color]');
+    const fillControl = fill.closest<HTMLElement>('[data-color-picker]')!;
+    await userEvent.click(fillControl.querySelector<HTMLButtonElement>('[data-color-trigger]')!);
+    expect(strokePopup.matches(':popover-open')).toBe(false);
+    const popup = fillControl.querySelector<HTMLElement>('[data-color-popover]')!;
+    const bounds = popup.getBoundingClientRect();
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+    if (width >= 900) expect(bounds.right).toBeLessThanOrEqual(element('[data-panel="annotate"]').getBoundingClientRect().left);
+    const field = fillControl.querySelector<HTMLElement>('[data-color-field]')!.getBoundingClientRect();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const x = field.left - canvas.left, y = field.top - canvas.top;
+    const originalFill = fill.value;
+    await commands.uiPointer('down', x + field.width * .25, y + field.height * .25);
+    await commands.uiPointer('move', x + field.width * .75, y + field.height * .5);
+    expect(fill.value).not.toBe(originalFill);
+    await commands.uiPointer('up', x + field.width * .6, y + field.height * .4);
+    const changed = fill.value;
+    element('[data-undo]').click();
+    expect(fill.value).toBe(originalFill);
+    element('[data-redo]').click();
+    expect(fill.value).toBe(changed);
+
+    const alpha = element<HTMLInputElement>('[data-fill-alpha]');
+    const track = alpha.getBoundingClientRect();
+    const alphaX = track.left - canvas.left, alphaY = track.top - canvas.top + track.height / 2;
+    await commands.uiPointer('down', alphaX + track.width * .8, alphaY);
+    await commands.uiPointer('move', alphaX + track.width * .25, alphaY);
+    expect(alpha.valueAsNumber).not.toBe(18);
+    await userEvent.keyboard('{Escape}');
+    await commands.uiPointer('move', alphaX + track.width * .1, alphaY);
+    await commands.uiPointer('up', alphaX + track.width * .1, alphaY);
+    expect(alpha.valueAsNumber).toBe(18);
+    expect(popup.matches(':popover-open')).toBe(false);
+    expect(root.activeElement).toBe(fillControl.querySelector('[data-color-trigger]'));
+    expect(fill.value).toBe(changed);
+    await userEvent.click(fillControl.querySelector<HTMLButtonElement>('[data-color-trigger]')!);
+    const opacity = alpha.getBoundingClientRect();
+    const opacityX = opacity.left - canvas.left, opacityY = opacity.top - canvas.top + opacity.height / 2;
+    // Start on the thumb: WebKit track clicks jump without starting a drag.
+    await commands.uiPointer('down', opacityX + opacity.width * .18, opacityY);
+    await commands.uiPointer('move', opacityX + opacity.width * .6, opacityY);
+    await commands.uiPointer('up', opacityX + opacity.width * .65, opacityY);
+    const changedAlpha = alpha.valueAsNumber;
+    expect(changedAlpha).toBeGreaterThan(60);
+    element('[data-undo]').click();
+    expect(alpha.valueAsNumber).toBe(18);
+    element('[data-redo]').click();
+    expect(alpha.valueAsNumber).toBe(changedAlpha);
+    await userEvent.click(sibling);
+    expect(popup.matches(':popover-open')).toBe(false);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
   it.each([360, 1100])('draws multiple rectangles in either direction and keeps selection, resizing, and undo usable at %spx', async width => {
     const { editor, root, element } = fixture(undefined, width);
     await editor.loadImage(imageCanvas(100, 80));
@@ -272,7 +445,7 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     await drawLine();
-    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const width = customStrokeWidth(element);
     width.focus();
     previewValue(width, '4');
     const end = root.querySelector('[data-line-endpoint="end"] ellipse:last-child')!;
@@ -322,7 +495,7 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);
-    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const width = customStrokeWidth(element);
     const stroke = element<HTMLInputElement>('[data-stroke-color]');
     const fill = element<HTMLInputElement>('[data-fill-color]');
     const noFill = element<HTMLInputElement>('[data-no-fill]');
@@ -394,7 +567,7 @@ describe('embeddable editor', () => {
     const annotations = element<HTMLSelectElement>('[data-annotations]');
     const rectangleId = annotations.value;
     const stroke = element<HTMLInputElement>('[data-stroke-color]');
-    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const width = customStrokeWidth(element);
     const fill = element<HTMLInputElement>('[data-fill-color]');
     const noFill = element<HTMLInputElement>('[data-no-fill]');
     commitValue(fill, '#ffcc00');
@@ -433,7 +606,7 @@ describe('embeddable editor', () => {
     element('[data-rectangle]').click();
     expect(width.valueAsNumber).toBe(1);
     expect(stroke.value).toBe('#1de0bc');
-    expect(fill.value).toBe('#1de0bc');
+    expect(fill.value).toBe('#ffcc00');
     expect(noFill.checked).toBe(false);
   });
 
@@ -442,7 +615,7 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);
-    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const width = customStrokeWidth(element);
     const stroke = element<HTMLInputElement>('[data-stroke-color]');
     const fill = element<HTMLInputElement>('[data-fill-color]');
     const noFill = element<HTMLInputElement>('[data-no-fill]');
@@ -472,6 +645,7 @@ describe('embeddable editor', () => {
     expect(width.valueAsNumber).toBe(5);
     element('[data-undo]').click();
     expect(width.valueAsNumber).toBe(1);
+    openColor(fill);
     fill.focus();
     previewValue(fill, '#0000ff');
     await userEvent.keyboard('{Escape}');
@@ -484,14 +658,14 @@ describe('embeddable editor', () => {
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);
     const panel = element('[data-panel="annotate"]').getBoundingClientRect();
-    for (const input of element('[data-shape-controls]').querySelectorAll('input')) {
+    for (const input of element('[data-shape-controls]').querySelectorAll('[data-stroke-preset], [data-color-trigger], [data-no-fill]')) {
       const bounds = input.getBoundingClientRect();
       expect(bounds.width).toBeGreaterThan(0);
       expect(bounds.left).toBeGreaterThanOrEqual(panel.left);
       expect(bounds.right).toBeLessThanOrEqual(panel.right);
       expect(bounds.bottom).toBeLessThan(element('.tool-rail').getBoundingClientRect().top);
     }
-    const width = element<HTMLInputElement>('[data-stroke-width]');
+    const width = customStrokeWidth(element);
     width.focus();
     previewValue(width, '6');
     const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
@@ -552,6 +726,7 @@ describe('embeddable editor', () => {
     size.value = '48';
     size.dispatchEvent(new Event('input'));
     size.dispatchEvent(new Event('change'));
+    openColor(color);
     color.focus();
     color.value = '#efbd7f';
     color.dispatchEvent(new Event('input'));
@@ -669,7 +844,7 @@ describe('embeddable editor', () => {
     element('[data-tool="annotate"]').click();
     element('[data-text]').click();
     const panel = element('[data-panel="annotate"]').getBoundingClientRect();
-    for (const field of element('[data-text-controls]').querySelectorAll('input')) {
+    for (const field of element('[data-text-controls]').querySelectorAll('[data-text-content], [data-text-size], [data-color-trigger]')) {
       const bounds = field.getBoundingClientRect();
       expect(bounds.width).toBeGreaterThan(20);
       expect(bounds.left).toBeGreaterThanOrEqual(panel.left);

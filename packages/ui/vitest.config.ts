@@ -26,10 +26,11 @@ export default defineConfig({
         { browser: 'webkit' },
       ],
       commands: {
-        uiPointer: defineBrowserCommand(async ({ page, frame }, action: 'down' | 'move' | 'up' | 'release', x = 0, y = 0) => {
+        uiPointer: defineBrowserCommand(async ({ page, frame }, action: 'down' | 'move' | 'up' | 'release' | 'double', x = 0, y = 0) => {
           if (action === 'release') { await page.mouse.up(); return; }
           const box = await (await frame()).locator('[data-preview]').boundingBox();
           if (!box) throw new Error('Editor canvas must be visible.');
+          if (action === 'double') { await page.mouse.dblclick(box.x + x, box.y + y); return; }
           await page.mouse.move(box.x + x, box.y + y);
           if (action === 'down') await page.mouse.down();
           else if (action === 'up') await page.mouse.up();

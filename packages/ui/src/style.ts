@@ -34,6 +34,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .stage { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height: 0; overflow: hidden; margin: 0 20px 0 10px; }
 .stage canvas, .selection-overlay, .crop-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { cursor: crosshair; }
+.inline-text-layer { position: absolute; inset: 0; pointer-events: none; }
+.inline-text { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; appearance: none; box-sizing: content-box; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: white; font-family: sans-serif; font-weight: 400; letter-spacing: normal; text-align: left; }
+.inline-text:focus-visible { outline: none; }
+.inline-text::selection { background: #345ee866; color: transparent; }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
 .selection-overlay[data-drawing-shape] { pointer-events: all; cursor: crosshair; }
 .crop-overlay { touch-action: none; }

@@ -132,14 +132,19 @@ tools and Done also flush valid input; invalid dimensions must be corrected or d
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
 contains Restore natural size. Unchanged edits preserve redo history.
 
-Annotate draws rectangles and lines, or adds single-line text. Adding text selects
-its content field immediately. The selected text exposes content, local font size, and color;
-changes preview live without an Apply button. Blur, Enter, switching tools, or Done
-keeps each edit as one undo step; Escape restores the value before that edit. Native
-text-input undo and composition stay within the input. Text can be moved on the
-image or selected through the scene list, and Remove selected deletes it. Empty
-text remains editable through that list. The initial font is built-in sans-serif;
-font selection and multiline text are outside this initial slice.
+Annotate draws rectangles and lines, or adds single-line text. New text opens a
+native editor directly on the image. Double-click existing text, or press Enter on
+the preview with text selected, to edit it again. Changes preview live. Blur, Enter,
+switching tools, or Done keeps each edit as one undo step; Escape restores the value
+before that edit. Native text-input undo and composition stay within the input.
+Text can be moved on the image or selected through the scene list, and Remove
+selected deletes it. Empty text remains editable through that list.
+
+Canvas remains responsible for the text's paint; a transparent native input supplies the caret, selection,
+clipboard, and composition without storing browser resources in the document.
+The sidebar text field remains available for text outside the visible image.
+The selected text also exposes local font size and color. The initial font is
+built-in sans-serif; font selection and multiline text are outside this slice.
 
 Selected rectangles and lines expose named line-width presets sized relative to the
 image, with a Custom option for exact widths in local pixels. Color chips open a dark

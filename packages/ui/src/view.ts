@@ -30,8 +30,9 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
   </nav>
   <div data-stage class="stage">
-    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Escape cancels a gesture."></canvas>
+    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Escape cancels a gesture."></canvas>
     <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" hidden></svg>
+    <div data-inline-text-layer class="inline-text-layer" hidden><input data-inline-text class="inline-text" aria-label="Edit text on image" type="text" autocomplete="off" spellcheck="false" dir="ltr" /></div>
     <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>
   </div>
   <div class="tool-dock">

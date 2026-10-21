@@ -315,6 +315,10 @@ export function bindAnnotationControls(
   syncControls();
   return {
     get isEditing(): boolean { return editingField !== null; },
+    setText(value: string): void {
+      contentInput.value = value;
+      updateAnnotation(contentInput);
+    },
     finish: finishEdit,
     dispose(): void {
       events.abort();

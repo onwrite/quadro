@@ -8,6 +8,7 @@ import { bindShapeDrawing } from './drawing.js';
 import { createCropOverlay } from './crop.js';
 import { bindOutputSize } from './output-size.js';
 import { bindAnnotationControls } from './annotation-controls.js';
+import { bindInlineText } from './inline-text.js';
 import { view } from './view.js';
 import { styles } from './style.js';
 
@@ -36,6 +37,7 @@ interface Session {
   handles: ReturnType<typeof bindAnnotationHandles> | null;
   drawing: ReturnType<typeof bindShapeDrawing> | null;
   annotationControls: ReturnType<typeof bindAnnotationControls> | null;
+  inlineText: ReturnType<typeof bindInlineText> | null;
   unsubscribe: () => void;
   exports: number;
   retired: boolean;
@@ -185,7 +187,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
     element('[data-annotation-hint]').textContent = drawingTool
       ? `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
-      : 'Drag to move. Drag corners or line endpoints to reshape.';
+      : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.';
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
     for (const control of adjustmentControls) {
@@ -253,6 +255,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       f: (bitmapHeight - output.height * scale * bitmapHeight / height) / 2,
     };
     active.editor.setPreview(canvas, { outputToCanvas: viewport });
+    active.inlineText?.sync();
     crop.update(viewport, canvas);
     scheduleSelection();
   }
@@ -268,6 +271,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
 
   function retire(session: Session): void {
     if (active === session) { crop.end(); finishAdjustment(false); }
+    session.inlineText?.dispose();
     session.annotationControls?.dispose();
     session.unsubscribe();
     session.handles?.dispose();
@@ -294,7 +298,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
-      next = { editor, bitmap, name, pointers: null, handles: null, drawing: null, annotationControls: null, unsubscribe: () => {}, exports: 0, retired: false };
+      next = { editor, bitmap, name, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
       activeTool = 'finetune';
@@ -314,6 +318,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const drawing = next.drawing;
       next.annotationControls = bindAnnotationControls(element('[data-panel="annotate"]'), editor, report,
         (tool, change) => drawing.setStyle(tool, change));
+      next.inlineText = bindInlineText(element('[data-inline-text-layer]'), canvas, editor, () => viewport,
+        next.annotationControls, report);
       refreshViewport();
       syncControls();
       status(`Opened ${name}. Choose a tool to start editing.`);
@@ -354,6 +360,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active.pointers?.cancel();
       active.handles?.cancel();
       active.drawing?.cancel();
+      active.inlineText?.finish(true);
       active.annotationControls?.finish(true);
       finishAdjustment(true);
       finishCrop(true);
@@ -403,7 +410,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
 
   function addText(): void {
-    command(({ editor, drawing }) => {
+    command(({ editor, drawing, inlineText }) => {
       drawing?.setTool(null);
       const { width, height } = planImageTransform(editor.state.document).outputSize;
       const fontSize = Math.max(1, Math.min(width, height) * 0.12);
@@ -416,10 +423,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         fill: { r: 255, g: 255, b: 255, a: 1 },
       });
       editor.selectAnnotation(id);
-      const input = element<HTMLInputElement>('[data-text-content]');
-      input.focus({ preventScroll: true });
-      input.select();
-      status('Added text. Drag it on the image to move it.');
+      inlineText?.start();
+      status('Type on the image. Enter keeps your text; Escape cancels typing. Drag text to move it.');
     });
   }
 
@@ -448,6 +453,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (!active || disposed || active.exports > 0) return;
     if (activeTool === 'resize' && !outputSize.commit(true)) return;
     try {
+      active.inlineText?.finish(true);
       active.annotationControls?.finish(true);
       active.drawing?.setTool(null);
       finishAdjustment(true);

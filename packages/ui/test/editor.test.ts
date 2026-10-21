@@ -697,6 +697,124 @@ describe('embeddable editor', () => {
     expect(element<HTMLInputElement>('[data-no-fill]').checked).toBe(false);
   });
 
+  it.each([360, 1100])('edits text on the image without losing the caret, and keeps typing separate from dragging at %spx', async width => {
+    const { editor, root, element } = fixture(undefined, width);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-text]').click();
+    const inline = element<HTMLInputElement>('[data-inline-text]');
+    const layer = element('[data-inline-text-layer]');
+    const content = element<HTMLInputElement>('[data-text-content]');
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
+    expect(root.activeElement).toBe(inline);
+    await userEvent.keyboard('Hello');
+    inline.setSelectionRange(1, 4);
+    await userEvent.keyboard('i');
+    expect(inline.value).toBe('Hio');
+    expect(content.value).toBe('Hio');
+    expect(inline.selectionStart).toBe(2);
+    await userEvent.keyboard('{Enter}');
+    expect(layer.hidden).toBe(true);
+    element('[data-undo]').click();
+    expect(content.value).toBe('Your text');
+    element('[data-redo]').click();
+    expect(content.value).toBe('Hio');
+
+    // Capture the text's position while selected. Activating a drawing tool hides
+    // the outline, so its later client bounds cannot locate the text reliably.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
+    const textBounds = outline.getBoundingClientRect();
+    const canvasBounds = canvas.getBoundingClientRect();
+    const textX = textBounds.left + textBounds.width / 2 - canvasBounds.left;
+    const textY = textBounds.top + textBounds.height / 2 - canvasBounds.top;
+    async function doubleClickText(): Promise<void> {
+      await commands.uiPointer('double', textX, textY);
+      expect(root.activeElement).toBe(inline);
+    }
+    await doubleClickText();
+    await userEvent.keyboard('Discard');
+    await userEvent.keyboard('{Escape}');
+    expect(content.value).toBe('Hio');
+    expect(layer.hidden).toBe(true);
+    // Drawing uses an SVG surface above Canvas; existing text still needs to open.
+    element('[data-line]').click();
+    await doubleClickText();
+    // IME confirmation must not submit or close the native editor.
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, cancelable: true });
+    inline.dispatchEvent(composingEnter);
+    expect(composingEnter.defaultPrevented).toBe(false);
+    expect(layer.hidden).toBe(false);
+    await userEvent.keyboard('Move me');
+    const box = canvas.getBoundingClientRect();
+    await commands.uiPointer('down', 5, 5);
+    await commands.uiPointer('up', 5, 5);
+    expect(layer.hidden).toBe(true);
+    expect(content.value).toBe('Move me');
+    expect(element<HTMLSelectElement>('[data-annotations]').value).toBe('');
+    element<HTMLSelectElement>('[data-annotations]').selectedIndex = 0;
+    element('[data-annotations]').dispatchEvent(new Event('change'));
+    await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
+    const before = outline.getBoundingClientRect();
+    const x = before.left + before.width / 2 - box.left;
+    const y = before.top + before.height / 2 - box.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x + 20, y + 10);
+    await commands.uiPointer('up', x + 20, y + 10);
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(before.left + 20, 0);
+    element('[data-undo]').click();
+    await expect.poll(() => outline.getBoundingClientRect().left).toBeCloseTo(before.left, 0);
+    expect(content.value).toBe('Move me');
+    element('[data-undo]').click();
+    expect(content.value).toBe('Hio');
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
+  });
+
+  it('keeps on-image text aligned with zoom and rotation, and reopens empty text without leaking drafts to another image', async () => {
+    const { editor, root, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(400, 280));
+    element('[data-tool="annotate"]').click();
+    element('[data-text]').click();
+    const inline = element<HTMLInputElement>('[data-inline-text]');
+    const layer = element('[data-inline-text-layer]');
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
+    // Compare path geometry; browsers include non-scaling strokes differently in client bounds.
+    const outlineLeft = () => {
+      const bounds = outline.getBBox();
+      return new DOMPoint(bounds.x, bounds.y).matrixTransform(outline.getScreenCTM()!).x;
+    };
+    await expect.poll(outlineLeft).toBeCloseTo(inline.getBoundingClientRect().left, 0);
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    zoom.value = '0.5';
+    zoom.dispatchEvent(new Event('change'));
+    await expect.poll(outlineLeft).toBeCloseTo(inline.getBoundingClientRect().left, 0);
+    expect(new DOMMatrix(inline.style.transform).a).toBeCloseTo(.5);
+    await userEvent.keyboard('Turn me');
+    element('[data-tool="crop"]').click();
+    expect(layer.hidden).toBe(true);
+    element('[data-orientation="right"]').click();
+    element('[data-tool="annotate"]').click();
+    canvas.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(root.activeElement).toBe(inline);
+    expect(inline.value).toBe('Turn me');
+    const transform = new DOMMatrix(inline.style.transform);
+    expect(transform.a).toBeCloseTo(0);
+    expect(transform.b).toBeCloseTo(.5);
+    expect(transform.c).toBeCloseTo(-.5);
+    await userEvent.keyboard('{Backspace}{Enter}');
+    expect(element<HTMLInputElement>('[data-text-content]').value).toBe('');
+    await userEvent.keyboard('{Enter}');
+    expect(root.activeElement).toBe(inline);
+    await userEvent.keyboard('Recovered');
+    await editor.loadImage(imageCanvas());
+    expect(layer.hidden).toBe(true);
+    expect(element('[data-count]').textContent).toBe('0');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+  });
+
   it('edits text live as one undo step, cancels drafts, and exports pending text with its size and color', async () => {
     let exported: Blob | undefined;
     const { editor, root, element } = fixture({ onExport: result => { exported = result.blob; } }, 1100);
@@ -706,7 +824,7 @@ describe('embeddable editor', () => {
     const content = element<HTMLInputElement>('[data-text-content]');
     const size = element<HTMLInputElement>('[data-text-size]');
     const color = element<HTMLInputElement>('[data-text-color]');
-    expect(root.activeElement).toBe(content);
+    expect(root.activeElement).toBe(element('[data-inline-text]'));
     expect(content.value).toBe('Your text');
     await userEvent.keyboard('My caption');
     expect(content.value).toBe('My caption');
@@ -736,10 +854,12 @@ describe('embeddable editor', () => {
     element('[data-redo]').click();
     expect(color.value).toBe('#efbd7f');
     // Done must flush a live draft even when invoked without a native blur.
-    content.focus();
-    content.value = 'Final caption';
-    content.dispatchEvent(new Event('input'));
     const preview = element<HTMLCanvasElement>('[data-preview]');
+    preview.focus();
+    await userEvent.keyboard('{Enter}');
+    const inline = element<HTMLInputElement>('[data-inline-text]');
+    inline.value = 'Final caption';
+    inline.dispatchEvent(new Event('input'));
     const countCaptionPixels = (canvas: HTMLCanvasElement) => {
       const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
       let count = 0;
@@ -777,6 +897,7 @@ describe('embeddable editor', () => {
     element('[data-tool="annotate"]').click();
     element('[data-text]').click();
     const content = element<HTMLInputElement>('[data-text-content]');
+    content.focus();
     content.value = 'Drag me';
     content.dispatchEvent(new Event('input'));
     const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;

@@ -132,8 +132,8 @@ tools and Done also flush valid input; invalid dimensions must be corrected or d
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
 contains Restore natural size. Unchanged edits preserve redo history.
 
-Annotate adds rectangles, draws lines, or adds single-line text. Adding text selects its content
-field immediately. The selected text exposes content, local font size, and color;
+Annotate draws rectangles and lines, or adds single-line text. Adding text selects
+its content field immediately. The selected text exposes content, local font size, and color;
 changes preview live without an Apply button. Blur, Enter, switching tools, or Done
 keeps each edit as one undo step; Escape restores the value before that edit. Native
 text-input undo and composition stay within the input. Text can be moved on the
@@ -150,17 +150,21 @@ blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts
 Invalid widths restore the previous value without losing redo history. Geometry,
 annotation positions, and source pixels are unchanged by styling.
 
-Line activates a drawing tool rather than inserting a preset. Press and drag on the
-image to preview a line; release creates it as one undo step. The tool remains active
-for more lines. Escape cancels the current draft and exits drawing; pressing Line
-again, selecting another annotation, switching tools, or Done also leaves drawing
-mode. Clicks and drags shorter than three display pixels create nothing and preserve
-redo. Clicking empty image or canvas space clears selection; clicking an annotation
-selects it. Canceled gestures restore the selection from before the gesture.
+Rectangle and Line activate drawing tools. Press and drag empty image space
+to preview a shape; release creates it as one undo step. The tool remains active
+for more shapes. Rectangles can be drawn in any direction, with the press and release
+points defining opposite corners. Escape cancels the draft and exits drawing;
+pressing the active tool again, selecting an annotation from the list, switching
+editor tools, or Done also leaves drawing mode. Selecting the other shape tool
+switches directly to drawing that shape. Clicks create nothing and preserve redo;
+lines need three display pixels of length, and rectangles need three on each side.
+Clicking empty image or canvas space clears selection; clicking an annotation
+selects it. Dragging an existing annotation moves it as one undo step, while
+the drawing tool stays active. Corner and endpoint handles still reshape it.
+Canceled gestures restore the selection from before the gesture.
 Drawing starts inside the image footprint and clamps to its edges, including
 rotated crops. Lost capture, window blur, a viewport change, or image replacement
-discards an unfinished line. Selecting Rectangle or Text retains their existing
-insertion behavior.
+discards an unfinished shape. Text remains an insertion action.
 
 Selected lines expose handles at both endpoints. Dragging one changes its length
 and direction while keeping the other anchored, including after crop, rotation,

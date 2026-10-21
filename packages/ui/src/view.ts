@@ -29,7 +29,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
   </nav>
   <div data-stage class="stage">
-    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Drag annotations to move them, rectangle corners to resize, or line endpoints to reshape. Escape cancels a gesture."></canvas>
+    <canvas data-preview tabindex="0" role="img" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Escape cancels a gesture."></canvas>
     <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" hidden></svg>
     <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>
   </div>
@@ -51,7 +51,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
       ${toolHeading('Annotate', 'Text &amp; shapes', icon('pencil'))}
       <div class="add-tools">
-        <button data-rectangle class="pill-button" type="button" disabled>${icon('rectangle')} Rectangle</button>
+        <button data-rectangle class="pill-button" type="button" aria-pressed="false" disabled>${icon('rectangle')} Rectangle</button>
         <button data-line class="pill-button" type="button" aria-pressed="false" disabled>${icon('line')} Line</button>
         <button data-text class="pill-button" type="button" disabled>
           <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -93,7 +93,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
           </label>
         </div>
       </fieldset>
-      <p data-scene-empty class="tool-hint">Add text or a shape, then drag it into place.</p>
+      <p data-scene-empty class="tool-hint">Choose Rectangle or Line and drag on the image, or add text.</p>
       <p data-annotation-hint class="annotation-hint">Drag to move. Drag corners or line endpoints to reshape.</p>
     </aside>
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>

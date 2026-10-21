@@ -1,30 +1,38 @@
 import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, LineAnnotation, Point } from '@image-editor/core';
+import type { AffineMatrix, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@image-editor/core';
 import type { EditorController } from '@image-editor/browser';
 import { hitTestAnnotation } from '@image-editor/browser';
-import { defaultShapeColor } from './annotation-controls.js';
+import { defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 
-/** Drawing mode is UI state; only valid line drafts enter the document. */
-export function bindLineDrawing(
+export type DrawingTool = 'line' | 'rectangle';
+
+type Gesture = {
+  pointerId: number;
+  previousSelection: string | null;
+  mapping: AffineMatrix;
+} & ({ action: 'move' } | {
+  action: 'draw';
+  tool: DrawingTool;
+  id: string;
+  start: Point;
+  stroke: AnnotationStroke;
+  hasDraft: boolean;
+  inverse: AffineMatrix;
+  plan: ReturnType<typeof planImageTransform>;
+});
+
+/** Drags on visible annotations move them; empty image space starts a shape. */
+export function bindShapeDrawing(
   svg: SVGSVGElement,
   editor: EditorController,
   getViewport: () => AffineMatrix,
   onError: (error: unknown) => void,
-  onModeChange: (enabled: boolean) => void,
+  onToolChange: (tool: DrawingTool | null) => void,
 ) {
   const events = new AbortController();
-  let enabled = false;
+  let tool: DrawingTool | null = null;
   let disposed = false;
-  let gesture: {
-    pointerId: number;
-    previousSelection: string | null;
-    clickSelection: string | null;
-    line: LineAnnotation;
-    hasDraft: boolean;
-    mapping: AffineMatrix;
-    inverse: AffineMatrix;
-    plan: ReturnType<typeof planImageTransform>;
-  } | null = null;
+  let gesture: Gesture | null = null;
 
   function mapping(): AffineMatrix {
     const screen = svg.getScreenCTM();
@@ -41,10 +49,10 @@ export function bindLineDrawing(
     if (!current) return;
     gesture = null;
     try {
-      if (commit && current.hasDraft) editor.commitTransaction();
+      if (commit && (current.action === 'move' || current.hasDraft)) editor.commitTransaction();
       else {
         editor.cancelTransaction();
-        editor.selectAnnotation(commit ? current.clickSelection : current.previousSelection);
+        editor.selectAnnotation(commit ? null : current.previousSelection);
       }
     } finally { release(current.pointerId); }
   }
@@ -53,17 +61,18 @@ export function bindLineDrawing(
     try { finish(false); } catch (error) { onError(error); }
   }
 
-  function setEnabled(value: boolean): void {
-    if (disposed || enabled === value) return;
+  function setTool(value: DrawingTool | null): void {
+    if (disposed || tool === value) return;
     cancel();
-    enabled = value;
-    svg.toggleAttribute('data-drawing-line', enabled);
-    if (enabled) editor.selectAnnotation(null);
-    onModeChange(enabled);
+    tool = value;
+    if (tool) svg.setAttribute('data-drawing-shape', tool);
+    else svg.removeAttribute('data-drawing-shape');
+    if (tool) editor.selectAnnotation(null);
+    onToolChange(tool);
   }
 
   const unsubscribe = editor.subscribe(state => {
-    // Never finish a replacement transaction after someone cancels this draft.
+    // Never finish a replacement transaction after someone cancels this gesture.
     if (gesture && !state.isTransactionActive) {
       const { pointerId } = gesture;
       gesture = null;
@@ -72,11 +81,12 @@ export function bindLineDrawing(
   });
 
   function down(event: PointerEvent): void {
-    if (disposed || !enabled || gesture || event.defaultPrevented || !event.isPrimary || event.button !== 0 || editor.state.isTransactionActive) return;
+    if (disposed || tool === null || gesture || event.defaultPrevented || !event.isPrimary || event.button !== 0 || editor.state.isTransactionActive) return;
     try {
       const matrix = mapping();
       const inverse = invertMatrix(matrix);
-      const start = transformPoint({ x: event.clientX, y: event.clientY }, inverse);
+      const point = { x: event.clientX, y: event.clientY };
+      const start = transformPoint(point, inverse);
       const plan = planImageTransform(editor.state.document);
       const source = transformPoint(start, plan.outputToSource);
       const crop = plan.sourceRect;
@@ -84,27 +94,27 @@ export function bindLineDrawing(
         editor.selectAnnotation(null);
         return;
       }
-      gesture = {
-        pointerId: event.pointerId, previousSelection: editor.state.selectedAnnotationId,
-        // A click picks visible paint; only a canceled gesture restores selection.
-        clickSelection: hitTestAnnotation(editor.state.document, { x: event.clientX, y: event.clientY }, {
-          outputToCanvas: matrix, tolerance: 6,
-        }),
-        line: { type: 'line', id: crypto.randomUUID(), transform: identityMatrix(), opacity: 1,
-          start, end: start, stroke: { color: defaultShapeColor,
-            width: Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * 0.008) } },
-        hasDraft: false, mapping: matrix, inverse, plan,
-      };
-      // Keep the zero-length starting point out of the serializable document.
-      editor.beginTransaction();
+      const hitOptions = { outputToCanvas: matrix, tolerance: 6 };
+      const common = { pointerId: event.pointerId, previousSelection: editor.state.selectedAnnotationId, mapping: matrix };
+      if (hitTestAnnotation(editor.state.document, point, hitOptions) !== null) {
+        gesture = { ...common, action: 'move' };
+        // Use the controller's drag semantics and history, including zoom/density mapping.
+        editor.beginAnnotationDrag(point, hitOptions);
+      } else {
+        gesture = { ...common, action: 'draw', tool, id: crypto.randomUUID(), start,
+          stroke: { color: defaultShapeColor, width: Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * 0.008) },
+          hasDraft: false, inverse, plan };
+        // A starting point has no area or length; wait for a valid drag to add it.
+        editor.beginTransaction();
+        if (gesture) editor.selectAnnotation(null);
+      }
       if (!gesture) return;
-      editor.selectAnnotation(null);
       svg.setPointerCapture(event.pointerId);
       event.preventDefault();
     } catch (error) { cancel(); onError(error); }
   }
 
-  function endpoint(event: PointerEvent, current: NonNullable<typeof gesture>): Point {
+  function endpoint(event: PointerEvent, current: Extract<Gesture, { action: 'draw' }>): Point {
     const output = transformPoint({ x: event.clientX, y: event.clientY }, current.inverse);
     const source = transformPoint(output, current.plan.outputToSource);
     const crop = current.plan.sourceRect;
@@ -125,24 +135,41 @@ export function bindLineDrawing(
         cancel();
         return;
       }
+      if (current.action === 'move') {
+        editor.updateAnnotationDrag({ x: event.clientX, y: event.clientY });
+        event.preventDefault();
+        if (commit && gesture === current) finish(true);
+        return;
+      }
       const end = endpoint(event, current);
-      const startScreen = transformPoint(current.line.start, matrix);
+      const startScreen = transformPoint(current.start, matrix);
       const endScreen = transformPoint(end, matrix);
+      const dx = end.x - current.start.x;
+      const dy = end.y - current.start.y;
       // Ignore click jitter consistently across zoom and display density.
-      if (Math.hypot(endScreen.x - startScreen.x, endScreen.y - startScreen.y) < 3) {
+      const largeEnough = current.tool === 'line'
+        ? Math.hypot(endScreen.x - startScreen.x, endScreen.y - startScreen.y) >= 3
+        : Math.hypot(matrix.a * dx, matrix.b * dx) >= 3 && Math.hypot(matrix.c * dy, matrix.d * dy) >= 3;
+      if (!largeEnough) {
         if (current.hasDraft) {
           current.hasDraft = false;
-          editor.removeAnnotation(current.line.id);
+          editor.removeAnnotation(current.id);
         }
       } else {
-        const line = { ...current.line, end };
-        if (current.hasDraft) editor.updateAnnotation(line);
+        const common = { id: current.id, transform: identityMatrix(), opacity: 1, stroke: current.stroke };
+        const shape: LineAnnotation | RectangleAnnotation = current.tool === 'line'
+          ? { ...common, type: 'line', start: current.start, end }
+          : { ...common, type: 'rectangle', fill: defaultShapeFill, rect: {
+            x: Math.min(current.start.x, end.x), y: Math.min(current.start.y, end.y),
+            width: Math.abs(dx), height: Math.abs(dy),
+          } };
+        if (current.hasDraft) editor.updateAnnotation(shape);
         else {
           current.hasDraft = true;
-          editor.addAnnotation(line);
+          editor.addAnnotation(shape);
         }
         if (gesture !== current) return;
-        editor.selectAnnotation(line.id);
+        editor.selectAnnotation(shape.id);
       }
       event.preventDefault();
       if (commit && gesture === current) finish(true);
@@ -162,15 +189,15 @@ export function bindLineDrawing(
   svg.ownerDocument.defaultView?.addEventListener('blur', cancel, listen);
   svg.getRootNode().addEventListener('keydown', event => {
     const key = event as KeyboardEvent;
-    if (key.key === 'Escape' && enabled && !key.defaultPrevented && !key.isComposing) {
+    if (key.key === 'Escape' && tool !== null && !key.defaultPrevented && !key.isComposing) {
       key.preventDefault();
-      setEnabled(false);
+      setTool(null);
     }
   }, listen);
 
   return {
-    get isEnabled(): boolean { return enabled; },
-    setEnabled,
+    get tool(): DrawingTool | null { return tool; },
+    setTool,
     cancel,
     dispose(): void {
       if (disposed) return;
@@ -178,8 +205,8 @@ export function bindLineDrawing(
       events.abort();
       unsubscribe();
       cancel();
-      enabled = false;
-      svg.removeAttribute('data-drawing-line');
+      tool = null;
+      svg.removeAttribute('data-drawing-shape');
     },
   };
 }

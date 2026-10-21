@@ -35,7 +35,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .stage canvas, .selection-overlay, .crop-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { cursor: crosshair; }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
-.selection-overlay[data-drawing-line] { pointer-events: all; cursor: crosshair; }
+.selection-overlay[data-drawing-shape] { pointer-events: all; cursor: crosshair; }
 .crop-overlay { touch-action: none; }
 [data-resize-corner], [data-line-endpoint] { cursor: crosshair; }
 [data-crop-frame] { cursor: move; }

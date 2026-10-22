@@ -1,4 +1,4 @@
-import type { ImageDocument } from '@image-editor/core';
+import type { ImageDocument } from '@onwrite/quadro-core';
 import type { CanvasRenderOptions } from './renderer.js';
 import type { RenderWorkerRequest, RenderWorkerResponse } from './render-worker-protocol.js';
 

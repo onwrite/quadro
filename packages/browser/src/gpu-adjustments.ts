@@ -1,5 +1,5 @@
 import { adjustmentTables } from './adjustments.js';
-import type { ImageAdjustments } from '@image-editor/core';
+import type { ImageAdjustments } from '@onwrite/quadro-core';
 
 const vertex = `#version 300 es
 void main() {

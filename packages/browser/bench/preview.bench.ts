@@ -1,6 +1,6 @@
 import { inject, it } from 'vitest';
 import { commands } from 'vitest/browser';
-import { createImageDocument, updateImageAdjustments } from '@image-editor/core';
+import { createImageDocument, updateImageAdjustments } from '@onwrite/quadro-core';
 import { createEditorController } from '../src/controller.js';
 import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer.js';
 import { applyAdjustments } from '../src/adjustments.js';

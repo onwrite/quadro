@@ -1,5 +1,5 @@
-import { transformPoint } from '@image-editor/core';
-import type { Annotation, AnnotationColor, Point, Rect, TextAnnotation } from '@image-editor/core';
+import { transformPoint } from '@onwrite/quadro-core';
+import type { Annotation, AnnotationColor, Point, Rect, TextAnnotation } from '@onwrite/quadro-core';
 import { textAnnotationBounds } from './text.js';
 
 interface AnnotationPaint {

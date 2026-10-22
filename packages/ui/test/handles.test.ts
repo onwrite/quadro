@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from './browser-commands.js';
-import { createImageDocument, identityMatrix, multiplyMatrices } from '@image-editor/core';
-import type { AffineMatrix, Annotation } from '@image-editor/core';
-import { createEditorController } from '@image-editor/browser';
+import { createImageDocument, identityMatrix, multiplyMatrices } from '@onwrite/quadro-core';
+import type { AffineMatrix, Annotation } from '@onwrite/quadro-core';
+import { createEditorController } from '@onwrite/quadro-browser';
 import { createSelectionOverlay } from '../src/selection.js';
 import { bindAnnotationHandles } from '../src/handles.js';
 

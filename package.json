@@ -1,19 +1,21 @@
 {
-  "name": "image-editor",
+  "name": "quadro",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.3.0",
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "demo": "pnpm --filter @image-editor/ui... build && pnpm --filter @image-editor/vanilla-demo dev",
+    "demo": "pnpm --filter @onwrite/quadro... build && pnpm --filter @onwrite/quadro-demo dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm build && pnpm -r typecheck",
     "test": "pnpm build && pnpm -r test",
     "check": "pnpm typecheck && pnpm -r test",
-    "benchmark:preview": "pnpm --filter @image-editor/browser... build && pnpm --filter @image-editor/browser benchmark:preview",
-    "test:watch": "pnpm --filter @image-editor/core test:watch",
+    "check:packages": "node scripts/check-packages.mjs",
+    "benchmark:preview": "pnpm --filter @onwrite/quadro-browser... build && pnpm --filter @onwrite/quadro-browser benchmark:preview",
+    "test:watch": "pnpm --filter @onwrite/quadro-core test:watch",
     "test:browser:install": "playwright install chromium firefox webkit --only-shell"
   },
   "devDependencies": {

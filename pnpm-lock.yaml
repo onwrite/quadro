@@ -26,7 +26,7 @@ importers:
 
   examples/vanilla:
     dependencies:
-      '@image-editor/ui':
+      '@onwrite/quadro':
         specifier: workspace:*
         version: link:../../packages/ui
     devDependencies:
@@ -36,7 +36,7 @@ importers:
 
   packages/browser:
     dependencies:
-      '@image-editor/core':
+      '@onwrite/quadro-core':
         specifier: workspace:*
         version: link:../core
 
@@ -44,10 +44,10 @@ importers:
 
   packages/ui:
     dependencies:
-      '@image-editor/browser':
+      '@onwrite/quadro-browser':
         specifier: workspace:*
         version: link:../browser
-      '@image-editor/core':
+      '@onwrite/quadro-core':
         specifier: workspace:*
         version: link:../core
 

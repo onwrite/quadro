@@ -1,5 +1,5 @@
-import { identityMatrix, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, ImageDocument, Point } from '@image-editor/core';
+import { identityMatrix, planImageTransform, transformPoint } from '@onwrite/quadro-core';
+import type { AffineMatrix, ImageDocument, Point } from '@onwrite/quadro-core';
 import { prepareAnnotationPaints } from './annotations.js';
 
 export interface AnnotationHitTestOptions {

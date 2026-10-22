@@ -10,7 +10,7 @@ import {
   translationMatrix,
   updateImageGeometry,
   updateImageAdjustments,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 import { createCanvasRenderer } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
 

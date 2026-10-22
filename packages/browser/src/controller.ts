@@ -1,8 +1,8 @@
 import {
   addAnnotation, createImageDocument, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
   reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageGeometry,
-} from '@image-editor/core';
-import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@image-editor/core';
+} from '@onwrite/quadro-core';
+import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@onwrite/quadro-core';
 import { hitTestAnnotation } from './hit-test.js';
 import type { AnnotationHitTestOptions } from './hit-test.js';
 import { createCanvasRenderer, createInteractiveRenderer, presentFrame } from './renderer.js';

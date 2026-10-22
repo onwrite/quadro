@@ -1,5 +1,5 @@
-import { identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect } from '@image-editor/core';
-import type { AffineMatrix, ImageDocument, Rect, Size } from '@image-editor/core';
+import { identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect } from '@onwrite/quadro-core';
+import type { AffineMatrix, ImageDocument, Rect, Size } from '@onwrite/quadro-core';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));

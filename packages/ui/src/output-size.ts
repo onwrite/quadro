@@ -1,4 +1,4 @@
-import type { Size } from '@image-editor/core';
+import type { Size } from '@onwrite/quadro-core';
 
 /** Native change/Enter commits a complete size; unfinished numeric input stays local. */
 export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null) => void) {

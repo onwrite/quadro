@@ -1,7 +1,7 @@
-import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@image-editor/core';
-import type { EditorController } from '@image-editor/browser';
-import { hitTestAnnotation } from '@image-editor/browser';
+import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@onwrite/quadro-core';
+import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@onwrite/quadro-core';
+import type { EditorController } from '@onwrite/quadro-browser';
+import { hitTestAnnotation } from '@onwrite/quadro-browser';
 import { defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 import type { ShapeStyleChange } from './annotation-controls.js';
 

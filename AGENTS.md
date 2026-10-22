@@ -1,12 +1,13 @@
-# Project: Open Source Image Editor
+# Project: Quadro by Onwrite
 
 ## Overview
 
 We are building a lightweight, performant, open-source
 alternative to Pintura.js.
 
-The project is an embeddable image-editing SDK with a
-polished, ready-to-use interface.
+Quadro is an embeddable image-editing SDK by Onwrite with a
+polished, ready-to-use interface. Onwrite is the organization and npm scope;
+Quadro is the product.
 
 The core must be framework-agnostic, allowing integration
 with React, Vue, Svelte, and vanilla JavaScript.
@@ -124,15 +125,18 @@ The core must have no runtime dependencies initially.
 
 ## Current Milestone
 
-Implement the foundational geometry module.
+Prepare the first public release. The feature scope is frozen.
 
 Scope:
 
-- Points
-- Rectangles
-- 2D affine matrices
-- Coordinate transformations
-- Focused unit tests
+- Fix verified correctness, reliability, and integration issues.
+- Validate the core, browser adapter, UI, and complete editing flows.
+- Verify installed package archives and emitted worker assets.
+- Keep API, integration, browser-support, and release documentation accurate.
+- Preserve the MIT project license and third-party notices.
+- Keep the first-release editor at `@onwrite/quadro` version `0.1.0`, with
+  `@onwrite/quadro-core` and `@onwrite/quadro-browser` as lower-level packages.
 
-Do not implement rendering, UI components, plugins,
-or image-editing features yet.
+Do not add editing features, framework adapters, or new dependencies without an
+explicit request and justification. Publishing and release tagging require the
+maintainer's explicit instruction.

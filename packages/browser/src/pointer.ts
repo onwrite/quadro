@@ -1,5 +1,5 @@
-import { identityMatrix } from '@image-editor/core';
-import type { AffineMatrix, Point } from '@image-editor/core';
+import { identityMatrix } from '@onwrite/quadro-core';
+import type { AffineMatrix, Point } from '@onwrite/quadro-core';
 import type { EditorController } from './controller.js';
 
 export interface AnnotationPointerOptions {

@@ -1,0 +1,121 @@
+# Integrating Quadro
+
+The UI is an ES module with no framework dependency or separate stylesheet. Use a
+modern browser application and a bundler that supports module workers expressed as
+`new Worker(new URL('./render.worker.js', import.meta.url), { type: 'module' })`.
+The repository validates Vite using installed package archives as well as workspace
+dependencies. Other bundlers need their own worker-asset check.
+
+Quadro is the editor; Onwrite is the organization behind it. The complete editor is
+`@onwrite/quadro`, starting at version `0.1.0`. After the first registry release,
+install it with `pnpm add @onwrite/quadro`. Until then, try `pnpm demo` from this
+repository. `pnpm check:packages --keep` creates an isolated installed consumer and
+production bundle for local inspection.
+
+## Mount and export
+
+Create a container with an explicit height. Layout follows its width, including
+when embedded in a narrow panel on a wide page; the minimum editor height is 620px.
+
+```html
+<div id="editor" style="height: 720px"></div>
+```
+
+In an application with `@onwrite/quadro` installed:
+
+```ts
+import { mountEditor } from '@onwrite/quadro';
+
+const container = document.querySelector<HTMLElement>('#editor');
+if (!container) throw new Error('Editor container is missing.');
+
+const pendingDownloads = new Map<string, number>();
+const editor = mountEditor(container, {
+  onExport({ blob, filename }) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Keep the URL alive while the browser starts the download.
+    pendingDownloads.set(url, window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      pendingDownloads.delete(url);
+    }, 60_000));
+  },
+});
+
+// Call from your host's unmount/dispose lifecycle.
+function disposeEditor() {
+  editor.destroy();
+  for (const [url, timer] of pendingDownloads) {
+    clearTimeout(timer);
+    URL.revokeObjectURL(url);
+  }
+  pendingDownloads.clear();
+}
+```
+
+Open image works immediately. The required `onExport` callback receives a PNG Blob
+and a suggested filename. It may instead upload/store the Blob and return a
+promise; Done remains busy until the promise settles. Rejections are shown in the
+editor, which permits retry. The SDK does not upload files or start downloads itself.
+The repository's `examples/vanilla/src/app.ts` is a working download example.
+
+## Load an image from the host
+
+```ts
+// file is a File selected by your application; a Blob or HTMLCanvasElement also works.
+await editor.loadImage(file);
+```
+
+`loadImage` snapshots a canvas and does not modify the supplied source. A decode
+failure rejects while retaining the existing image and edits. Only the latest
+overlapping request may replace the image. Superseded requests resolve without
+installation. A name can be supplied as the second argument for Blob/canvas sources.
+
+For remote images, fetch a Blob under your application's normal CORS permissions
+before calling `loadImage`. URL strings are not accepted. The UI owns its decoded
+bitmaps; the host owns its original inputs and any URLs it creates.
+
+Destroy the editor when its host is removed. Destruction is idempotent and preserves
+the container's other children. It closes resources and suppresses unfinished export
+callbacks; a callback already invoked belongs to the host and can finish normally.
+An editor must be mounted in the browser. Importing its entry point is safe without
+a DOM, but mounting and calling the browser rendering APIs require browser globals.
+
+## Browser requirements and limits
+
+Use HTTPS or localhost: the UI uses `crypto.randomUUID`, which requires a secure
+context. It also requires Canvas 2D, `createImageBitmap`, Shadow DOM, ResizeObserver,
+Pointer Events, CSS container queries and container units, and the native Popover API.
+No polyfills are bundled. The current automated SDK/UI matrix is the desktop
+Chromium, Firefox, and WebKit builds pinned by Playwright in the lockfile. It does
+not establish a minimum supported browser version or real-device mobile support.
+
+Workers, OffscreenCanvas, and WebGL2 are optional accelerations. If the worker cannot
+initialize or a GPU context is unavailable/lost, rendering uses Canvas 2D/CPU. Permit
+the bundled worker asset under the host's worker CSP to use background processing.
+The UI injects a native style element into its Shadow DOM; a CSP that rejects inline
+styles needs separate integration validation. There is currently no style nonce API.
+
+The first release exports a single PNG, with transparency. Original file metadata
+and animation are not preserved. The adjustment pipeline uses 8-bit sRGB pixels;
+RAW/HDR processing and color-profile-preserving export are outside this release.
+Supported input formats and maximum image/output sizes depend on the browser's
+decoder and canvas/memory limits. Very large images can exhaust browser resources.
+Text is single-line built-in sans-serif, so font metrics can differ across systems.
+
+## Lower-level APIs
+
+Use `@onwrite/quadro-core` for immutable, serializable documents, geometry, and history;
+it has no DOM or runtime dependencies. Use `@onwrite/quadro-browser` for your own UI,
+Canvas rendering, controllers, selection, and pointer bindings. Original bitmaps are
+caller-owned at this layer, unlike `mountEditor`'s internally decoded bitmaps.
+Import public package entry points; internal source/dist paths are not exports.
+
+See the [UI API](README.md) and the READMEs included in `@onwrite/quadro-browser`
+and `@onwrite/quadro-core` for full contracts and coordinate conventions.

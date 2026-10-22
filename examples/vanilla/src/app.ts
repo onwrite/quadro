@@ -1,4 +1,4 @@
-import { mountEditor } from '@image-editor/ui';
+import { mountEditor } from '@onwrite/quadro';
 import { sampleImage } from './sample.js';
 import view from './view.html?raw';
 import './style.css';

@@ -1,4 +1,4 @@
-# @image-editor/core
+# @onwrite/quadro-core
 
 Dependency-free geometry, image documents, and a minimal rectangle/line/text annotation
 scene model. Values are readonly structural objects, and operations return new
@@ -47,7 +47,7 @@ import {
   scaleMatrix,
   transformPoint,
   translationMatrix,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 
 // Zoom an image by 2×, then place it at viewport position (100, 50).
 const imageToViewport = multiplyMatrices(
@@ -125,8 +125,8 @@ Brightness describes a bounded linear-light tone curve before image geometry and
 resampling. It darkens using luminance and brightens using channel headroom, applying
 one gain to all three linear RGB channels. Its range is
 0–2, with 1 unchanged; 0 is the darkest adjustment, and 2 is the brightest. Black and
-white stay anchored. See the [browser pipeline](../browser/README.md#pixel-adjustments)
-for the exact curve and sRGB conversion behavior.
+white stay anchored. See the Pixel adjustments section of the
+`@onwrite/quadro-browser` README for the exact curve and sRGB conversion behavior.
 
 Contrast follows brightness using a bounded curve on cube-root linear luminance.
 It preserves linear RGB proportions and rolls highlights into available headroom.
@@ -156,7 +156,7 @@ import {
   planImageTransform,
   transformPoint,
   updateImageGeometry,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 
 const original = createImageDocument({ id: 'uploaded-image', width: 400, height: 300 });
 const edited = updateImageGeometry(original, {
@@ -196,7 +196,7 @@ document or export plan.
 When geometry changes, output points can stay anchored to their source content:
 
 ```ts
-import { coordinateTransform, transformPoint } from '@image-editor/core';
+import { coordinateTransform, transformPoint } from '@onwrite/quadro-core';
 
 // Both output spaces map into the same reference space: the original source.
 const oldOutputToNewOutput = coordinateTransform(
@@ -251,7 +251,7 @@ passed directly to `history.commit` for one undo step. Complete replacement keep
 updates explicit; spread an existing node to retain its other fields.
 
 ```ts
-import { addAnnotation, createImageDocument, createImageHistory, translationMatrix } from '@image-editor/core';
+import { addAnnotation, createImageDocument, createImageHistory, translationMatrix } from '@onwrite/quadro-core';
 
 const history = createImageHistory(createImageDocument({ id: 'image', width: 400, height: 300 }));
 history.commit(addAnnotation(history.document, {
@@ -324,7 +324,7 @@ import {
   createImageDocument,
   createImageHistory,
   updateImageGeometry,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 
 const history = createImageHistory(
   createImageDocument({ id: 'uploaded-image', width: 400, height: 300 }),

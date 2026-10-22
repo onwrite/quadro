@@ -1,7 +1,7 @@
-import { createImageDocument, identityMatrix, planImageTransform } from '@image-editor/core';
-import type { AffineMatrix, Annotation, Rect } from '@image-editor/core';
-import { bindAnnotationPointerEvents, createEditorController, measureAnnotationText } from '@image-editor/browser';
-import type { AnnotationPointerBinding, EditorController } from '@image-editor/browser';
+import { createImageDocument, identityMatrix, planImageTransform } from '@onwrite/quadro-core';
+import type { AffineMatrix, Annotation, Rect } from '@onwrite/quadro-core';
+import { bindAnnotationPointerEvents, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
+import type { AnnotationPointerBinding, EditorController } from '@onwrite/quadro-browser';
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
 import { bindShapeDrawing } from './drawing.js';

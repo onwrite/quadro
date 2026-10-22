@@ -1,11 +1,16 @@
-# Embeddable editor UI
+# Quadro — embeddable image editor
 
-`@image-editor/ui` mounts a ready-to-use image editor in an existing HTML element.
+`@onwrite/quadro` mounts a ready-to-use image editor in an existing HTML element.
 It uses the browser SDK for document edits, history, rendering, and PNG encoding.
 Its only runtime dependencies are the workspace browser and core packages.
+See the [integration guide](INTEGRATION.md) for host sizing, browser
+requirements, source loading, and export ownership.
+
+Give the editor a container with an explicit height, for example
+`<div id="editor" style="height: 720px"></div>`. Its minimum height is 620px.
 
 ```ts
-import { mountEditor } from '@image-editor/ui';
+import { mountEditor } from '@onwrite/quadro';
 
 const container = document.querySelector<HTMLElement>('#editor')!;
 const editor = mountEditor(container, {
@@ -20,8 +25,8 @@ const editor = mountEditor(container, {
 // editor.destroy();
 ```
 
-The [vanilla example](../../examples/vanilla/src/app.ts) demonstrates loading a
-bundled sample photograph and downloading exports through this callback.
+The repository's `examples/vanilla/src/app.ts` demonstrates loading a bundled
+sample photograph and downloading exports through this callback.
 
 ## Public API
 
@@ -185,7 +190,7 @@ Rectangle and Line activate drawing tools. Press and drag empty image space
 to preview a shape; release creates it as one undo step. The tool remains active
 for more shapes. Rectangles can be drawn in any direction, with the press and release
 points defining opposite corners. Escape cancels the draft and exits drawing;
-pressing the active tool again, selecting an annotation from the list, switching
+pressing the active tool again, selecting an annotation with the keyboard, switching
 editor tools, or Done also leaves drawing mode. Selecting the other shape tool
 switches directly to drawing that shape. Clicks create nothing and preserve redo;
 lines need three display pixels of length, and rectangles need three on each side.

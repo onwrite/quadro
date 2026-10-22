@@ -1,4 +1,4 @@
-import type { Rect, TextAnnotation } from '@image-editor/core';
+import type { Rect, TextAnnotation } from '@onwrite/quadro-core';
 
 type TextContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 let measurementContext: TextContext | undefined;

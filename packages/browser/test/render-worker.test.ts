@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createImageDocument, identityMatrix, updateImageAdjustments, updateImageGeometry } from '@image-editor/core';
-import type { ImageDocument } from '@image-editor/core';
+import { createImageDocument, identityMatrix, updateImageAdjustments, updateImageGeometry } from '@onwrite/quadro-core';
+import type { ImageDocument } from '@onwrite/quadro-core';
 import { createCanvasRenderer, createEditorController } from '../src/index.js';
 import { createRenderWorker } from '../src/render-worker.js';
 import type { RenderWorkerRequest, RenderWorkerResponse } from '../src/render-worker-protocol.js';

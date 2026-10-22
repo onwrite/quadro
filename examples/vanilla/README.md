@@ -1,6 +1,6 @@
 # Vanilla TypeScript demo
 
-A small host for the framework-independent `@image-editor/ui` package. The editor
+A small host for the framework-independent `@onwrite/quadro` package. The editor
 controls and lifecycle live in that reusable package; this private example supplies
 page content, a bundled sample photograph, and PNG downloads.
 
@@ -34,8 +34,9 @@ in 90° steps or flip it horizontally/vertically as currently displayed. Each ac
 is one undo step. Annotations stay anchored to image content through these edits.
 Choose Annotate to add a rectangle or line and drag it on the preview.
 Use Escape to cancel a move; undo/redo treats a completed move as one edit. Pick an
-annotation in the list to select or remove it. A contrasting outline identifies the
-selected rectangle or line on the preview. Drag a rectangle's corner handles to resize
+annotation on the image to select it, or use Left/Right with the preview focused.
+A floating Remove button deletes the selection. A contrasting outline identifies the
+selected object. Text is edited directly on the image. Drag a rectangle's corner handles to resize
 it; Escape cancels the gesture. A completed resize is one undo step.
 
 Choose Crop to show its handles immediately. Drag a corner to resize, or drag inside
@@ -67,8 +68,9 @@ tones smoothly toward white. Reset exposure returns to 0.
 Source adjustments apply in exposure/brightness/contrast/saturation order, retaining
 floating-point intermediates and encoding/rounding to 8 bits once at the end.
 Annotation paint and alpha are unchanged.
-Slider gestures use a temporary smaller preview for responsive feedback, followed
-by source-quality refinement when the gesture finishes. Done exports from the original.
+Slider gestures retain the display resolution, including display density, for
+responsive feedback without stretching a smaller image. Source-quality colors are
+refined when the gesture finishes. Done exports from the original.
 
 Resize uses positive whole-pixel dimensions. Aspect ratio is locked by default;
 changing either field calculates the other, rounded to the nearest pixel with a
@@ -160,14 +162,14 @@ visible handles receive resize gestures. Updates follow controller selection, li
 history, zoom, resizing, and display density, coalescing into animation frames alongside
 the canvas preview. The overlay never edits the document or enters PNG rendering.
 
-`packages/ui/src/resize.ts` maps corner pointer displacement through the captured inverse viewport
+`packages/ui/src/handles.ts` maps corner pointer displacement through the captured inverse viewport
 and annotation transform. It updates local rectangle geometry from the starting node,
 keeps the opposite corner anchored, and preserves stroke styling and the node transform.
 Dimensions clamp at one local unit (or the starting dimension if smaller), keeping them
 positive when a corner crosses its opposite. A normal controller transaction groups the
 drafts. Cancellation, lost capture, Escape, blur, replacement, and teardown restore the
 starting document and preserve redo. Zoom/layout/density changes cancel before remapping.
-The UI supports free corner resizing; lines retain selection and movement controls.
+The UI supports free corner resizing; lines also have endpoint handles for reshaping.
 
 The current editor stays usable if a file cannot decode. When multiple loads
 overlap, only the latest requested image can replace it. Reopening a file starts a

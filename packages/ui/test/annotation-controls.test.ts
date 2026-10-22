@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createImageDocument, identityMatrix } from '@image-editor/core';
-import { createEditorController } from '@image-editor/browser';
+import { createImageDocument, identityMatrix } from '@onwrite/quadro-core';
+import { createEditorController } from '@onwrite/quadro-browser';
 import { bindAnnotationControls } from '../src/annotation-controls.js';
 import { view } from '../src/view.js';
 

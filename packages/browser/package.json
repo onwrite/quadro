@@ -1,7 +1,9 @@
 {
-  "name": "@image-editor/browser",
-  "version": "0.0.0",
-  "description": "Canvas 2D rendering, PNG export, and editor control for the image-editing SDK.",
+  "name": "@onwrite/quadro-browser",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publishConfig": { "access": "public" },
+  "description": "Quadro's Canvas 2D rendering, PNG export, and browser editor controller.",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -14,14 +16,14 @@
   },
   "files": ["dist"],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "prepack": "pnpm --filter @image-editor/core build && pnpm run build",
+    "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.json",
+    "prepack": "pnpm --filter @onwrite/quadro-core build && pnpm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "benchmark:preview": "vitest run --config vitest.performance.config.ts",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@image-editor/core": "workspace:*"
+    "@onwrite/quadro-core": "workspace:*"
   }
 }

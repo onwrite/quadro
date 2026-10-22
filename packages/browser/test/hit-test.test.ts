@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   createImageDocument, identityMatrix, multiplyMatrices, planImageTransform,
   rotationMatrix, scaleMatrix, transformPoint, translationMatrix, updateImageGeometry,
-} from '@image-editor/core';
-import type { Annotation, AffineMatrix, ImageDocument, LineAnnotation, RectangleAnnotation } from '@image-editor/core';
+} from '@onwrite/quadro-core';
+import type { Annotation, AffineMatrix, ImageDocument, LineAnnotation, RectangleAnnotation } from '@onwrite/quadro-core';
 import { hitTestAnnotation } from '../src/index.js';
 
 const source = { id: 'original', width: 100, height: 100 };

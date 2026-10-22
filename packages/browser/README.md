@@ -1,7 +1,7 @@
-# @image-editor/browser
+# @onwrite/quadro-browser
 
 Canvas 2D rendering, PNG export, and editor control over the shared core transform plan. Its only
-runtime dependency is `@image-editor/core`; browser resources stay outside document
+runtime dependency is `@onwrite/quadro-core`; browser resources stay outside document
 state and history. Importing the module does not access browser globals. Rendering
 requires native Canvas 2D and a decoded `ImageBitmap`.
 
@@ -169,7 +169,7 @@ non-uniform scale, rotation, reflection, and shear. Convert CSS pointer coordina
 to canvas bitmap coordinates before calling, accounting for the canvas display size.
 
 ```ts
-import { hitTestAnnotation } from '@image-editor/browser';
+import { hitTestAnnotation } from '@onwrite/quadro-browser';
 
 const id = hitTestAnnotation(editor.state.document, canvasPoint, {
   outputToCanvas: viewport,
@@ -311,7 +311,8 @@ Context loss is checked on every update, and that update recomputes from the
 unadjusted pixels. GPU resources are released on cache replacement or disposal;
 failed contexts are not repeatedly recreated by the same renderer. Small canvases
 use CPU directly. No runtime dependency, document field, or public API is added.
-See [the measured rationale and benchmark](bench/README.md).
+See `packages/browser/bench/README.md` in the repository for the measured rationale
+and benchmark instructions; benchmarks are excluded from the published SDK.
 
 The worker and latest-value coalescing keep adjustment work off the UI thread.
 Intermediate colors remain approximate: resampling before a nonlinear color
@@ -415,10 +416,10 @@ Subscribers may finish a drag, with the existing ordered notification behavior.
 Disposal cancels an unfinished move and clears the drag flag; the starting document
 and its surviving selected id remain readable. The controller stays headless.
 The optional binding below supplies pointer events; selection outlines and
-resize/rotation handles belong to the host UI. The [UI package](../ui/README.md)
-provides selection outlines and rectangle resizing; the [vanilla demo](../../examples/vanilla/README.md)
-shows a separate SVG selection overlay and rectangle corner resizing through ordinary
-controller transactions. Handles stay outside rendering and export.
+resize/rotation handles belong to the host UI. The `@onwrite/quadro` package
+provides selection outlines, rectangle corner handles, and line endpoint handles
+through ordinary controller transactions. The repository's `examples/vanilla`
+demonstrates embedding that UI. Handles stay outside rendering and export.
 
 ### Native pointer bindings
 
@@ -430,7 +431,7 @@ idempotent `dispose()` methods; both cancel only the binding's current gesture.
 An idle binding leaves application-owned transactions alone.
 
 ```ts
-import { bindAnnotationPointerEvents } from '@image-editor/browser';
+import { bindAnnotationPointerEvents } from '@onwrite/quadro-browser';
 
 editor.setPreview(preview, { outputToCanvas: viewport });
 const pointers = bindAnnotationPointerEvents(preview, editor, {
@@ -497,8 +498,8 @@ In this example, `sourceFile`, `preview`, `undoButton`, and `redoButton` are pro
 by the application.
 
 ```ts
-import { createImageDocument, identityMatrix } from '@image-editor/core';
-import { createEditorController } from '@image-editor/browser';
+import { createImageDocument, identityMatrix } from '@onwrite/quadro-core';
+import { createEditorController } from '@onwrite/quadro-browser';
 
 const bitmap = await createImageBitmap(sourceFile);
 const document = createImageDocument({
@@ -540,8 +541,8 @@ import {
   scaleMatrix,
   translationMatrix,
   updateImageGeometry,
-} from '@image-editor/core';
-import { createCanvasRenderer } from '@image-editor/browser';
+} from '@onwrite/quadro-core';
+import { createCanvasRenderer } from '@onwrite/quadro-browser';
 
 // sourceFile is a File/Blob supplied by the application; preview is its HTML canvas.
 const bitmap = await createImageBitmap(sourceFile);

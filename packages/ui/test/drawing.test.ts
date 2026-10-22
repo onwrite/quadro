@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createImageDocument, identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, Point } from '@image-editor/core';
-import { createEditorController } from '@image-editor/browser';
+import { createImageDocument, identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@onwrite/quadro-core';
+import type { AffineMatrix, Point } from '@onwrite/quadro-core';
+import { createEditorController } from '@onwrite/quadro-browser';
 import { commands } from './browser-commands.js';
 import { bindShapeDrawing } from '../src/drawing.js';
 import type { DrawingTool } from '../src/drawing.js';

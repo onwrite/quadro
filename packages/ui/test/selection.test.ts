@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createImageDocument } from '@image-editor/core';
+import { createImageDocument } from '@onwrite/quadro-core';
 import { createSelectionOverlay, positionSelectionDelete } from '../src/selection.js';
 
 const cleanup: Element[] = [];

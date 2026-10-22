@@ -1,6 +1,7 @@
 {
-  "name": "@image-editor/vanilla-demo",
+  "name": "@onwrite/quadro-demo",
   "private": true,
+  "license": "MIT",
   "version": "0.0.0",
   "type": "module",
   "scripts": {
@@ -10,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@image-editor/ui": "workspace:*"
+    "@onwrite/quadro": "workspace:*"
   },
   "devDependencies": {
     "vite": "8.3.4"

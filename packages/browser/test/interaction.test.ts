@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createImageDocument, identityMatrix, multiplyMatrices, rotationMatrix, scaleMatrix,
   transformPoint, translationMatrix,
-} from '@image-editor/core';
-import type { AffineMatrix, Annotation, RectangleAnnotation } from '@image-editor/core';
+} from '@onwrite/quadro-core';
+import type { AffineMatrix, Annotation, RectangleAnnotation } from '@onwrite/quadro-core';
 import { createEditorController } from '../src/index.js';
 import type { EditorState } from '../src/index.js';
 

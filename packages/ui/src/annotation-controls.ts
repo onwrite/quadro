@@ -1,9 +1,9 @@
 import type {
   Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, TextAnnotation,
-} from '@image-editor/core';
-import { planImageTransform } from '@image-editor/core';
-import { measureAnnotationText } from '@image-editor/browser';
-import type { EditorController } from '@image-editor/browser';
+} from '@onwrite/quadro-core';
+import { planImageTransform } from '@onwrite/quadro-core';
+import { measureAnnotationText } from '@onwrite/quadro-browser';
+import type { EditorController } from '@onwrite/quadro-browser';
 import { bindColorPicker } from './color-picker.js';
 
 export const defaultShapeColor: AnnotationColor = { r: 29, g: 224, b: 188, a: 1 };

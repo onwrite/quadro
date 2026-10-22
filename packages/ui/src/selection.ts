@@ -1,6 +1,6 @@
-import { multiplyMatrices, planImageTransform, transformPoint, transformRect } from '@image-editor/core';
-import type { AffineMatrix, ImageDocument, Rect, Size } from '@image-editor/core';
-import { measureAnnotationText } from '@image-editor/browser';
+import { multiplyMatrices, planImageTransform, transformPoint, transformRect } from '@onwrite/quadro-core';
+import type { AffineMatrix, ImageDocument, Rect, Size } from '@onwrite/quadro-core';
+import { measureAnnotationText } from '@onwrite/quadro-browser';
 
 /** Position a native button in CSS pixels, independently of image zoom or density. */
 export function positionSelectionDelete(

@@ -1,6 +1,6 @@
-import { invertMatrix, multiplyMatrices, transformPoint } from '@image-editor/core';
-import type { AffineMatrix, LineAnnotation, RectangleAnnotation } from '@image-editor/core';
-import type { EditorController } from '@image-editor/browser';
+import { invertMatrix, multiplyMatrices, transformPoint } from '@onwrite/quadro-core';
+import type { AffineMatrix, LineAnnotation, RectangleAnnotation } from '@onwrite/quadro-core';
+import type { EditorController } from '@onwrite/quadro-browser';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 type Handle =

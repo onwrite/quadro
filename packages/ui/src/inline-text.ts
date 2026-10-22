@@ -1,7 +1,7 @@
-import { multiplyMatrices, planImageTransform, transformPoint } from '@image-editor/core';
-import type { AffineMatrix } from '@image-editor/core';
-import { hitTestAnnotation, measureAnnotationText } from '@image-editor/browser';
-import type { EditorController } from '@image-editor/browser';
+import { multiplyMatrices, planImageTransform, transformPoint } from '@onwrite/quadro-core';
+import type { AffineMatrix } from '@onwrite/quadro-core';
+import { hitTestAnnotation, measureAnnotationText } from '@onwrite/quadro-browser';
+import type { EditorController } from '@onwrite/quadro-browser';
 import type { bindAnnotationControls } from './annotation-controls.js';
 
 /** Native caret and selection over Canvas paint, sharing the text control's history. */

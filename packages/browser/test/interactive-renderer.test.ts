@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments, updateImageGeometry } from '@image-editor/core';
+import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments, updateImageGeometry } from '@onwrite/quadro-core';
 import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer.js';
 
 const cleanup: (() => void)[] = [];

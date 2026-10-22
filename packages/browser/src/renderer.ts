@@ -3,10 +3,10 @@ import {
   multiplyMatrices,
   planImageTransform,
   transformPoint,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 import type {
   AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect, TextAnnotation,
-} from '@image-editor/core';
+} from '@onwrite/quadro-core';
 import { prepareAnnotationPaints } from './annotations.js';
 import { setAnnotationFont, textAnnotationBounds } from './text.js';
 import { applyAdjustments } from './adjustments.js';

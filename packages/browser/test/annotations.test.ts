@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createImageDocument, identityMatrix, multiplyMatrices, rotationMatrix, scaleMatrix,
   translationMatrix, updateImageGeometry,
-} from '@image-editor/core';
-import type { Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, Rect } from '@image-editor/core';
+} from '@onwrite/quadro-core';
+import type { Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, Rect } from '@onwrite/quadro-core';
 import { createCanvasRenderer, hitTestAnnotation } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
 

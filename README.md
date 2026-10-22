@@ -1,17 +1,35 @@
-# Image Editor
+# Quadro
 
-An open-source, framework-agnostic image-editing SDK in its foundational stage.
-The intended architecture combines an image-processing pipeline for transformations
-and adjustments with a lightweight scene graph for annotations. Shared geometry,
-serializable image documents, bounded undo/redo with transactions, pure image transform planning,
-rectangle/line/text annotation drawing and hit-testing, Canvas 2D preview/PNG export,
-and a framework-agnostic editor controller with annotation commands, selection,
-transactional dragging, native pointer bindings, and source-image exposure, brightness, contrast, and saturation adjustments are implemented.
-The controller processes adjusted previews and PNG exports in a Web Worker when supported.
-Adjustment gestures can use a native WebGL2 color pass after Canvas 2D geometry,
-with a CPU fallback. Source-quality rendering and PNG export remain Canvas 2D.
-A ready-to-use interface is available in `@image-editor/ui`, with isolated styles,
-per-instance lifecycle, and a PNG export callback.
+Quadro is an open-source, framework-independent image-editing SDK by Onwrite, with
+an embeddable interface. The first release's feature scope is frozen: load images,
+crop, rotate, flip, resize, adjust
+brightness/contrast/saturation/exposure, draw rectangles and lines, edit text on the
+image, undo/redo, revert, and export PNGs. The original image remains unchanged.
+
+`@onwrite/quadro` provides the complete editor through `mountEditor`, `loadImage`,
+and `destroy`. It uses Shadow DOM for isolated styles and gives the host a PNG export
+callback. The core document model is serializable and has no runtime dependencies;
+rendering and interaction stay in the browser adapter. Canvas 2D defines preview and
+export semantics. Workers and an optional native WebGL2 color pass improve adjustment
+feedback with CPU fallbacks.
+
+See [integration and browser requirements](packages/ui/INTEGRATION.md) and
+[release readiness](RELEASE_READINESS.md). The SDK packages are prepared at version
+`0.1.0` under MIT. They have not yet been published to the registry.
+
+Once published, install the complete editor with:
+
+```sh
+pnpm add @onwrite/quadro
+```
+
+```ts
+import { mountEditor } from '@onwrite/quadro';
+```
+
+Onwrite is the organization and npm scope; Quadro is the product. The complete
+editor lives in `@onwrite/quadro`. Its lower-level document and browser APIs are
+available separately as `@onwrite/quadro-core` and `@onwrite/quadro-browser`.
 
 ## Development
 
@@ -22,6 +40,7 @@ Use pnpm 10.3.0 (pinned in `packageManager`) and Node.js 22 (22.12 or later),
 pnpm install
 pnpm test:browser:install
 pnpm check
+pnpm check:packages
 pnpm build
 pnpm test:watch
 pnpm demo
@@ -33,11 +52,12 @@ pnpm benchmark:preview
 - `packages/core`: pure TypeScript geometry, immutable image documents and annotation scenes, history, and transform planning; no runtime dependencies, DOM, or framework imports.
 - `packages/browser`: Canvas 2D rendering, PNG export, and editor control with scheduled previews and background pixel processing; depends only on the workspace core package at runtime.
 - `packages/ui`: an embeddable, framework-free editor with a small mount/load/destroy API, native Shadow DOM isolation, and existing editing controls. Depends only on the browser and core packages. See [the UI guide](packages/ui/README.md).
-- `examples/vanilla`: a private host for the UI package, adding page content, a generated sample, and PNG downloads. See [the demo guide](examples/vanilla/README.md).
+- `examples/vanilla`: a private host for the UI package, adding page content, a bundled sample photograph, and PNG downloads. See [the demo guide](examples/vanilla/README.md).
 - `tsconfig.base.json`: shared strict compiler settings; the core compiles against ES2022 without DOM types.
 - `pnpm-workspace.yaml`: package discovery and one root lockfile.
 
-TypeScript emits the SDK's ES modules and declarations directly. The example uses
+SDK builds clean their generated output before TypeScript emits ES modules and
+declarations, so removed modules do not remain in package archives. The example uses
 Vite for its development server and production bundle; the SDK has no bundler dependency.
 TypeScript, Vite, Vitest, its Playwright browser provider, Playwright, and Node type
 definitions for the test launchers are development dependencies. Core tests run in Node; SDK browser tests
@@ -61,16 +81,29 @@ The opt-in preview benchmark records timings separately from correctness tests.
 See [the benchmark guide](packages/browser/bench/README.md) for workloads, graphics
 backend selection, CPU comparisons, and measurement limits.
 
-The public entry points are `@image-editor/core`, `@image-editor/browser`, and `@image-editor/ui`;
-internal modules are not package exports. See [the core API](packages/core/README.md)
+The public entry points are `@onwrite/quadro`, `@onwrite/quadro-core`, and
+`@onwrite/quadro-browser`; internal modules are not package exports.
+See [the core API](packages/core/README.md)
 and [the Canvas adapter](packages/browser/README.md) for conventions and examples.
 Build before importing a package from another workspace package.
 
-Packing the core package runs its build automatically, so a fresh checkout produces
-an archive containing the exported JavaScript and declarations:
+Every SDK's prepack hook builds its dependencies and generated output. To validate
+the actual archives from a clean consumer outside the workspace:
 
 ```sh
-pnpm --dir packages/core pack --pack-destination ../../artifacts
+pnpm check:packages
+# Keep the isolated consumer and tarballs for inspection:
+pnpm check:packages --keep
 ```
 
-Rotation handles, further pixel adjustments, theming, and framework adapters are future work.
+This uses only local tarballs and an offline install. It checks transitive dependency
+versions, missing/stale files, public imports without a DOM, declarations with both
+NodeNext and Bundler resolution, MIT license inclusion, third-party notices, and a
+Vite production build that emits the rendering worker. It also serves that production consumer and checks
+text editing, rotation, adjustments, PNG export, Revert, and Undo in Chromium,
+Firefox, and WebKit. It does not publish anything.
+
+## License
+
+The project uses the [MIT license](LICENSE), with `MIT` package metadata. The UI's
+Tabler Icons attribution is preserved in its [third-party notices](packages/ui/THIRD_PARTY_NOTICES.md).

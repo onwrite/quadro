@@ -103,6 +103,26 @@ Vite production build that emits the rendering worker. It also serves that produ
 text editing, rotation, adjustments, PNG export, Revert, and Undo in Chromium,
 Firefox, and WebKit. It does not publish anything.
 
+## Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests, pushes to `main`,
+and manual dispatch. One Ubuntu 24.04 job uses Node.js 24 and the pnpm version in
+`package.json`, installs the frozen lockfile and Playwright's browsers/system
+dependencies, then runs `pnpm check` and `pnpm check:packages` in sequence.
+The pnpm store is cached against the lockfile; generated builds are always fresh.
+Actions are pinned to release commits, and the workflow has read-only repository
+permissions. Older runs for the same pull request or branch are canceled.
+
+The browser and UI suites cover Chromium, Firefox, and WebKit; the demo suite uses
+Chromium. Native GPU tests may skip on runners without suitable graphics support;
+CPU rendering and fallback checks still run. Keep the native GPU checks on a
+machine with supported graphics before release. Browser installation follows
+[Playwright's CI guidance](https://playwright.dev/docs/ci).
+
+After the repository is connected to GitHub and the first run passes, require the
+`Checks` status in its branch protection/ruleset. This workflow validates changes;
+publishing remains an explicit maintainer action.
+
 ## License
 
 The project uses the [MIT license](LICENSE), with `MIT` package metadata. The UI's

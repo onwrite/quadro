@@ -89,6 +89,18 @@ consumer. It is a demo optimization, rather than a failure of the release checks
 
 ## Repeat before publishing
 
+The [CI workflow](.github/workflows/ci.yml) runs the build, type, test, and installed
+archive checks on Ubuntu 24.04 with Node.js 24 for pull requests and pushes to
+`main`. It can also be started manually. Its first hosted run and the required
+`Checks` branch rule remain pending until the repository is connected to GitHub.
+Linux runners may skip native GPU cases; retain the separate native graphics
+validation described below before publishing.
+
+The workflow passes actionlint 1.7.12. Its commands also passed in an isolated
+Ubuntu 24.04 arm64 container with Node.js 24.21.0, pnpm 10.3.0, and the matching
+Playwright 1.64.1 image: 827 tests passed, eight GPU-specific cases skipped, and
+installed-package editing/export checks passed in Chromium, Firefox, and WebKit.
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm test:browser:install

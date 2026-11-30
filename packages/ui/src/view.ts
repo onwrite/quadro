@@ -10,8 +10,8 @@ function adjustment(key: string, label: string): string {
   </div>`;
 }
 
-function toolHeading(label: string, title: string, symbol: string): string {
-  return `<header class="tool-heading"><span class="tool-symbol">${symbol}</span><div><p>${label}</p><h2>${title}</h2></div></header>`;
+function toolHeading(title: string): string {
+  return `<header class="tool-heading"><h2>${title}</h2></header>`;
 }
 
 export const view = `<section class="workbench" aria-label="Image editor">
@@ -48,13 +48,13 @@ export const view = `<section class="workbench" aria-label="Image editor">
   </div>
   <div class="tool-dock">
     <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls">
-      ${toolHeading('Finetune', 'Light &amp; color', icon('adjustments-horizontal'))}
+      ${toolHeading('Light &amp; color')}
       <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
       <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>Exposure</button></div>
       <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation" hidden>
-      ${toolHeading('Crop', 'Crop &amp; orient', icon('crop'))}
+      ${toolHeading('Crop &amp; orient')}
       <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}<span class="orientation-label">Rotate left</span></button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}<span class="orientation-label">Rotate right</span></button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}<span class="orientation-label">Flip horizontal</span></button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}<span class="orientation-label">Flip vertical</span></button></div>
       <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
         <div class="crop-fields"><label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label><label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label><label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label><label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label></div>
@@ -62,7 +62,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
       </div>
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
-      ${toolHeading('Annotate', 'Text &amp; shapes', icon('pencil'))}
+      ${toolHeading('Text &amp; shapes')}
       <div class="add-tools">
         <button data-rectangle class="pill-button" type="button" aria-pressed="false" disabled>${icon('rectangle')} Rectangle</button>
         <button data-line class="pill-button" type="button" aria-pressed="false" disabled>${icon('line')} Line</button>
@@ -104,7 +104,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
       <p data-annotation-hint class="annotation-hint">Drag to move. Drag corners or line endpoints to reshape.</p>
     </aside>
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
-      ${toolHeading('Resize', 'Image size', icon('resize'))}
+      ${toolHeading('Image size')}
       <form data-output-size class="output-size" aria-label="Output size"><fieldset data-size-controls disabled><legend class="sr-only">Output size in pixels</legend><div class="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div><details class="tool-options"><summary aria-label="More resize options">More</summary><div class="tool-menu"><button data-output-reset type="button">Restore natural size</button></div></details></fieldset></form>
     </section>
   </div>

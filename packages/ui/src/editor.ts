@@ -200,7 +200,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
-    element('[data-annotation-hint]').textContent = drawingTool
+    const annotationHint = element('[data-annotation-hint]');
+    annotationHint.textContent = drawingTool
       ? `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
       : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.';
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
@@ -239,7 +240,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     element('[data-selected-description]').textContent = selected
       ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.';
     element('[data-count]').textContent = String(nodes.length);
-    element('[data-scene-empty]').hidden = nodes.length > 0;
+    // Show one annotation hint: getting started, drawing, or editing.
+    element('[data-scene-empty]').hidden = nodes.length > 0 || drawingTool !== null;
+    annotationHint.hidden = nodes.length === 0 && drawingTool === null;
     if (state === undefined) imageInfo.textContent = 'No image loaded';
     scheduleSelection();
   }

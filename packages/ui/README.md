@@ -93,7 +93,7 @@ content, meeting the vertical divider between the image area and options.
 The stage keeps its dimensions when switching tools.
 Crop groups orientation buttons and crop fields; Annotate groups shape creation,
 selection, and removal; Resize groups dimensions and aspect locking. Finetune keeps
-all four labeled sliders visible, with distinct color accents, signed value readouts,
+all four labeled sliders visible, with signed value readouts,
 and individual undoable reset buttons. Neutral values disable their reset.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
 to reveal a slider, with More containing its reset.

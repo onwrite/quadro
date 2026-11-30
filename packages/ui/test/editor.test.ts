@@ -97,7 +97,7 @@ describe('embeddable editor', () => {
     const revert = element<HTMLButtonElement>('[data-revert]');
     expect(revert.disabled).toBe(true);
     await editor.loadImage(imageCanvas(400, 280), 'original.png');
-    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.38);
     expect(revert.getBoundingClientRect().right).toBeLessThan(element('.view-tools').getBoundingClientRect().left);
     expect(element('.view-tools').getBoundingClientRect().right).toBeLessThan(element('[data-export]').getBoundingClientRect().left);
     await drawRectangle(element);
@@ -123,7 +123,7 @@ describe('embeddable editor', () => {
     zoom.dispatchEvent(new Event('change'));
     expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     await userEvent.click(revert);
-    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.38);
     expect(element('[data-image-info]').textContent).toContain('original.png · 400 × 280');
     expect(annotationState(root).count).toBe(0);
     expect(element<HTMLSelectElement>('[data-zoom]').value).toBe('fit');
@@ -151,7 +151,7 @@ describe('embeddable editor', () => {
     expect(element<HTMLInputElement>('[data-exposure-slider]').valueAsNumber).toBe(75);
     element('[data-redo]').click();
     expect(annotationState(root).count).toBe(0);
-    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.38);
     expect(element('[data-image-info]').textContent).toContain('400 × 280');
     expect(element('[data-message]').dataset.kind).not.toBe('error');
   });
@@ -164,7 +164,7 @@ describe('embeddable editor', () => {
     commitValue(brightness, '140');
     expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     element('[data-undo]').click();
-    expect(Number(getComputedStyle(revert).opacity)).toBe(.28);
+    expect(Number(getComputedStyle(revert).opacity)).toBe(.38);
     element('[data-tool="crop"]').click();
     commitValue(element<HTMLInputElement>('[data-crop-field="width"]'), '60');
     expect(Number(getComputedStyle(revert).opacity)).toBe(1);

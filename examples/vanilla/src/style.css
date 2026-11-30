@@ -3,8 +3,8 @@
 body { margin: 0; }
 .demo { padding: 14px 14px 0; }
 .editor-container { height: calc(100dvh - 40px); min-height: 620px; }
-.demo-footer { height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; color: #747e7e; font-size: 10px; letter-spacing: .2px; }
-.demo-label { color: #586464; }
+.demo-footer { height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; color: #a6adad; font-size: 11px; letter-spacing: .2px; }
+.demo-label { color: #8d9393; }
 .sample-button { border: 0; padding: 5px 0 5px 12px; background: transparent; font: inherit; color: #939e9e; cursor: pointer; }
 .sample-button:hover { color: #e1e6e6; }
 .sample-button:focus-visible { outline: 2px solid #ffdf49; outline-offset: 3px; }

@@ -1,6 +1,6 @@
 const palette = [
   ['White', '#ffffff'], ['Silver', '#d4d4d4'], ['Gray', '#888888'], ['Black', '#000000'],
-  ['Navy', '#153858'], ['Blue', '#087bdf'], ['Sky', '#7ddcf7'], ['Turquoise', '#31c2c4'],
+  ['Navy', '#153858'], ['Blue', '#087bdf'], ['Sky', '#7ddcf7'], ['Turquoise', '#31c2c4'], ['Teal', '#1de0bc'],
   ['Green', '#3f9974'], ['Lime', '#31c844'], ['Yellow', '#ffdf28'], ['Orange', '#ff861b'],
   ['Red', '#ff4444'], ['Rose', '#9f205a'], ['Pink', '#f210ad'], ['Purple', '#ac18d3'],
 ] as const;
@@ -79,6 +79,7 @@ export function bindColorPicker(control: HTMLElement, finish: (commit: boolean) 
     const opaque = hsvToHex(hsv.hue, hsv.saturation, hsv.brightness);
     const color = `rgb(${parseInt(opaque.slice(1, 3), 16)} ${parseInt(opaque.slice(3, 5), 16)} ${parseInt(opaque.slice(5, 7), 16)} / ${Number(alpha.value) / 100})`;
     trigger.style.setProperty('--picked-color', color);
+    trigger.style.setProperty('--opaque-color', opaque);
     control.querySelector('[data-color-label]')!.textContent = hex.value.toUpperCase();
     field.style.setProperty('--pure-hue', `hsl(${hsv.hue} 100% 50%)`);
     handle.style.left = `clamp(9px, ${hsv.saturation * 100}%, calc(100% - 9px))`;

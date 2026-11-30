@@ -12,13 +12,25 @@ function fixture() {
   cleanup.push(svg);
   const update = createSelectionOverlay(svg);
   const path = svg.querySelector<SVGPathElement>('path:last-child')!;
-  function pointAt(length: number): number[] {
-    const local = path.getPointAtLength(length);
-    const screen = new DOMPoint(local.x, local.y).matrixTransform(path.getScreenCTM()!);
+  function toSvg(x: number, y: number): number[] {
+    const screen = new DOMPoint(x, y).matrixTransform(path.getScreenCTM()!);
     const bounds = svg.getBoundingClientRect();
     return [screen.x - bounds.left, screen.y - bounds.top];
   }
-  return { svg, update, path, pointAt };
+  /** Outline corners (nw, ne, se, sw) from the path's local bounds, in SVG CSS pixels. */
+  function corners(): number[][] {
+    const { x, y, width, height } = path.getBBox();
+    return [toSvg(x, y), toSvg(x + width, y), toSvg(x + width, y + height), toSvg(x, y + height)];
+  }
+  return { svg, update, path, corners, toSvg };
+}
+
+function expectPoints(actual: number[][], expected: number[][]): void {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((point, index) => {
+    expect(point[0]).toBeCloseTo(expected[index]![0]!, 2);
+    expect(point[1]).toBeCloseTo(expected[index]![1]!, 2);
+  });
 }
 
 describe('selection overlay coordinates', () => {
@@ -62,7 +74,7 @@ describe('selection overlay coordinates', () => {
   });
 
   it('composes annotation, viewport, and CSS scaling and clips to the transformed source crop', () => {
-    const { svg, update, pointAt } = fixture();
+    const { svg, update, corners } = fixture();
     const document = createImageDocument({ id: 'source', width: 320, height: 200 }, {
       crop: { x: 20, y: 10, width: 100, height: 80 }, rotation: Math.PI / 2, outputSize: { width: 160, height: 200 },
     }, [{
@@ -71,17 +83,38 @@ describe('selection overlay coordinates', () => {
       fill: { r: 20, g: 30, b: 40, a: 1 }, stroke: null,
     }]);
     update(document, 'rectangle', { a: 1.5, b: 0.25, c: 0.5, d: 2, e: 10, f: 20 }, { width: 600, height: 400 });
-    expect(pointAt(0)).toEqual([71.25, 45]);
-    expect(pointAt(30)).toEqual([86.25, 105]);
-    expect(pointAt(45)).toEqual([75, 103.125]);
-    expect(pointAt(75)).toEqual([60, 43.125]);
+    // The rectangle maps to [71.25, 45], [86.25, 105], [75, 103.125], [60, 43.125].
+    // Its outline sits 4 CSS pixels farther out along each mapped local axis.
+    expectPoints(corners(), [[74.225, 41.777], [91.166, 109.538], [72.025, 106.348], [55.084, 38.587]]);
     expect(Array.from(svg.querySelector('polygon')!.points, (point) => [point.x, point.y])).toEqual([
       [250, 60], [350, 460], [110, 420], [10, 20],
     ]);
   });
 
+  it('keeps shape outlines and rectangle handles clear of the painted stroke', () => {
+    const { svg, update, corners } = fixture();
+    const color = { r: 20, g: 30, b: 40, a: 1 };
+    const document = createImageDocument({ id: 'source', width: 150, height: 100 }, {}, [
+      { type: 'rectangle', id: 'rectangle', rect: { x: 20, y: 20, width: 40, height: 30 },
+        transform: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, opacity: 1, fill: null, stroke: { width: 6, color } },
+      { type: 'line', id: 'line', start: { x: 20, y: 80 }, end: { x: 70, y: 80 },
+        transform: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, opacity: 1, stroke: { width: 4, color } },
+    ]);
+    // One output unit spans 2 CSS pixels.
+    const viewport = { a: 4, b: 0, c: 0, d: 4, e: 0, f: 0 };
+    const size = { width: 600, height: 400 };
+    // Rectangle (40, 40)-(120, 100) with a 6px half stroke, plus the 4px gap.
+    update(document, 'rectangle', viewport, size);
+    expectPoints(corners(), [[30, 30], [130, 30], [130, 110], [30, 110]]);
+    const handle = svg.querySelector('[data-resize-corner="se"] ellipse:last-child')!.getBoundingClientRect();
+    expectPoints([[handle.left + handle.width / 2, handle.top + handle.height / 2]], [[130, 110]]);
+    // Line (40, 160)-(140, 160): the gap past each end, half stroke plus gap across.
+    update(document, 'line', viewport, size);
+    expectPoints(corners(), [[36, 152], [144, 152], [144, 168], [36, 168]]);
+  });
+
   it('follows transformed line endpoints and hides when selection is cleared or absent', () => {
-    const { svg, update, path, pointAt } = fixture();
+    const { svg, update, path, toSvg } = fixture();
     const document = createImageDocument({ id: 'source', width: 100, height: 100 }, {}, [{
       type: 'line', id: 'line', start: { x: 20, y: 10 }, end: { x: 60, y: 30 },
       transform: { a: 1, b: 0.5, c: -0.25, d: 2, e: 8, f: -4 }, opacity: 1,
@@ -91,8 +124,9 @@ describe('selection overlay coordinates', () => {
     const size = { width: 600, height: 400 };
     const outline = svg.querySelector('[data-outline]')!;
     update(document, 'line', viewport, size);
-    expect(pointAt(0)).toEqual([35.5, 31]);
-    expect(pointAt(path.getTotalLength())).toEqual([70.5, 91]);
+    // The outline box is centered on the transformed line.
+    const box = path.getBBox();
+    expectPoints([toSvg(box.x + box.width / 2, box.y + box.height / 2)], [[53, 61]]);
     const handles = svg.querySelector('[data-line-handles]')!;
     expect(handles.getAttribute('visibility')).toBe('visible');
     expect(svg.querySelector('[data-resize-handles]')!.getAttribute('visibility')).toBe('hidden');

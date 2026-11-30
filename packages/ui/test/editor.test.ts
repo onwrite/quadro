@@ -448,7 +448,9 @@ describe('embeddable editor', () => {
     expect(list.count).toBe(2);
     const selectedId = list.selectedId;
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    const empty = position(50, 35);
+    // Stay clear of the selected rectangle's handles, which sit outside its stroke,
+    // and of its delete button above it.
+    const empty = position(20, 60);
     await commands.uiPointer('down', empty.x, empty.y);
     await commands.uiPointer('up', empty.x, empty.y);
     expect(list.selectedId).toBe('');
@@ -842,9 +844,12 @@ describe('embeddable editor', () => {
     previewValue(width, '6');
     const outline = root.querySelector<SVGGraphicsElement>('[data-outline]')!;
     await expect.poll(() => outline.getBoundingClientRect().width).toBeGreaterThan(0);
+    // The outline clears the stroke; measure after it redraws for the new width.
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const bounds = outline.getBoundingClientRect();
     const canvas = element('[data-preview]').getBoundingClientRect();
-    const x = bounds.left - canvas.left;
+    // The outline sits outside the stroke, so grab the filled center.
+    const x = bounds.left + bounds.width / 2 - canvas.left;
     const y = bounds.top + bounds.height / 2 - canvas.top;
     await commands.uiPointer('down', x, y);
     await commands.uiPointer('move', x + 12, y + 8);
@@ -1181,10 +1186,12 @@ describe('embeddable editor', () => {
     const tools = element('.tool-rail').getBoundingClientRect();
     expect(tools.bottom).toBeLessThan(stage.getBoundingClientRect().top);
     expect(element('[data-tool="resize"]').getBoundingClientRect().right).toBe(stage.getBoundingClientRect().right);
+    // Revert stays beside Open in the top bar, as in narrower layouts.
     const revert = element('[data-revert]').getBoundingClientRect();
-    const crop = element('[data-tool="crop"]').getBoundingClientRect();
-    expect(revert.left).toBe(stage.getBoundingClientRect().left);
-    expect(revert.top + revert.height / 2).toBe(crop.top + crop.height / 2);
+    const open = element('.open-button').getBoundingClientRect();
+    expect(revert.left).toBeGreaterThan(open.right);
+    expect(revert.top + revert.height / 2).toBeCloseTo(open.top + open.height / 2);
+    expect(revert.bottom).toBeLessThanOrEqual(tools.top);
     let previousRight = tools.left;
     for (const button of element('.tool-rail').querySelectorAll('button')) {
       const rect = button.getBoundingClientRect();

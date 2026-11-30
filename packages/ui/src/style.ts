@@ -134,7 +134,7 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 .color-palette button { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid #fff3; border-radius: 5px; background-color: var(--swatch); }
 .color-palette button[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: 2px; }
 .color-palette button:hover:enabled { background-color: var(--swatch); transform: scale(1.08); }
-.tool-hint, .annotation-hint { grid-column: 1 / -1; margin: 0; text-align: center; color: #7f8989; font-size: 11px; }
+.tool-hint, .annotation-hint { grid-column: 1 / -1; margin: 0; text-align: center; color: #8d9393; font-size: 11px; }
 .annotation-hint { color: #9ba3a3; }
 .count { display: none; }
 .output-size fieldset { display: flex; align-items: end; justify-content: center; flex-wrap: wrap; gap: 22px; border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -142,15 +142,17 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
 .size-fields input[type="number"] { width: 88px; }
 .aspect-lock { display: flex; align-items: center; align-self: end; gap: 6px; min-height: 30px; font-size: 11px; color: #b2baba; }
 .aspect-lock input { accent-color: #ffdf49; }
-.status-bar { grid-column: 2; grid-row: 4; display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding: 0 26px 6px 12px; color: #626c6c; font-size: 10px; }
-.status-bar p { margin: 0 auto 0 0; font-size: 11px; }
+.status-bar { grid-column: 2; grid-row: 4; display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding: 0 26px 6px 12px; color: #8d9393; font-size: 11px; }
+.status-bar p { margin: 0 auto 0 0; }
 .status-bar [data-kind="info"], .status-bar p:not([data-kind]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .status-bar [data-kind="error"] { color: #f3a293; }
+.keyboard-hint { display: none; }
+@container (width > 560px) {
+  /* Escape only matters while a drawing tool is armed or text is typed on the image. */
+  .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
+}
 @container (min-width: 900px) {
   .workbench { grid-template-columns: minmax(0, 1fr) clamp(280px, 23cqw, 320px); grid-template-rows: 76px 76px minmax(184px, 1fr) 24px; }
-  .toolbar { position: relative; }
-  /* Center the 40px Revert button in the tool row's 75px interior. */
-  .toolbar .revert-button { position: absolute; left: 24px; top: calc(100% + 17.5px); }
   .workbench .tool-rail { grid-column: 1; grid-row: 2; flex-direction: row; justify-content: flex-end; gap: 6px; padding: 0 24px; border-bottom: 1px solid #383e3e80; }
   .workbench .tool-rail button { width: 64px; height: 56px; gap: 5px; padding: 6px 1px; border-radius: 9px; font-size: 11px; }
   .workbench .tool-rail svg { width: 20px; height: 20px; }
@@ -250,7 +252,6 @@ input[type="number"] { width: 72px; min-width: 0; padding: 5px 7px; background: 
   .tool-rail button { width: min(74px, 22%); height: 62px; gap: 4px; font-size: 11px; border-radius: 10px; }
   .tool-rail svg { width: 22px; height: 22px; }
   .status-bar { grid-column: 1; grid-row: 5; padding: 0 14px 4px; }
-  .keyboard-hint { display: none; }
   .tune-tabs { gap: 2px; }
   .tune-tabs button { padding: 7px 11px; font-size: 12px; }
   .adjustment-slider { width: 88%; }

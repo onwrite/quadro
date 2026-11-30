@@ -430,7 +430,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     command(({ editor, drawing, inlineText }) => {
       drawing?.setTool(null);
       const { width, height } = planImageTransform(editor.state.document).outputSize;
-      const fontSize = Math.max(1, Math.min(width, height) * 0.12);
+      // Whole pixels keep the Size field readable.
+      const fontSize = Math.max(1, Math.round(Math.min(width, height) * 0.12));
       const bounds = measureAnnotationText('Your text', fontSize);
       const id = crypto.randomUUID();
       editor.addAnnotation({

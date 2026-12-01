@@ -182,22 +182,22 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
 }
 @container (min-width: 900px) {
-  /* One top bar; tool tabs head the options panel, so the image gets the full height below. */
+  /* Tool tabs keep a row above the image so more tools fit; the panel title shares that row. */
   .workbench { --panel-w: clamp(280px, 23cqw, 320px); grid-template-columns: minmax(0, 1fr) var(--panel-w); grid-template-rows: 64px 64px minmax(184px, 1fr) 24px; }
   .toolbar { grid-template-columns: minmax(0, 1fr) auto var(--panel-w); gap: 0; padding: 0; border-bottom: 1px solid var(--line-faint); }
   .toolbar::after { content: ''; grid-column: 3; grid-row: 1; justify-self: start; align-self: stretch; width: 1px; background: var(--line-faint); }
   .file-tools { grid-column: 1; margin-left: 24px; padding-right: 16px; }
   .view-tools { grid-column: 2; margin-right: 24px; }
   .done-button { grid-column: 3; grid-row: 1; margin-right: 24px; }
-  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; gap: 4px; padding: 8px 12px; border-left: 1px solid var(--line-faint); border-bottom: 1px solid var(--line-faint); }
-  .workbench .tool-rail button { flex: 1 1 0; width: auto; height: 48px; gap: 4px; padding: 4px 0; border-color: transparent; font-size: var(--fs-xs); }
+  .workbench .tool-rail { grid-column: 1; grid-row: 2; flex-direction: row; justify-content: flex-end; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--line-faint); }
+  .workbench .tool-rail button { width: 64px; height: 48px; gap: 4px; padding: 4px 0; border-color: transparent; font-size: var(--fs-xs); }
   .workbench .tool-rail button[aria-pressed="true"] { border-color: var(--line-selected); }
   .workbench .tool-rail svg { width: 20px; height: 20px; }
-  .workbench .stage { grid-column: 1; grid-row: 2 / 4; margin: 24px 24px 0; }
-  .workbench .tool-dock { grid-column: 2; grid-row: 3 / 5; display: block; min-height: 0; contain: size; overflow-y: auto; padding: 0; border-left: 1px solid var(--line-faint); background: transparent; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  .workbench .stage { grid-column: 1; grid-row: 3; margin: 24px 24px 0; }
+  .workbench .tool-dock { grid-column: 2; grid-row: 2 / 5; display: block; min-height: 0; contain: size; overflow-y: auto; padding: 0; border-left: 1px solid var(--line-faint); background: transparent; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   .workbench .status-bar { grid-column: 1; grid-row: 4; }
-  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding: 24px; max-width: none; }
-  .tool-heading { display: block; }
+  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding: 0 24px 24px; max-width: none; }
+  .tool-heading { display: flex; align-items: center; flex: 0 0 64px; margin: 0 -24px; padding: 0 24px; border-bottom: 1px solid var(--line-faint); }
   .tool-heading h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.3; font-weight: 600; color: var(--text-strong); }
   .tune-controls { display: grid; gap: 24px; }
   .adjustment-controls[data-selected] { display: flex; }

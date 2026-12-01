@@ -87,9 +87,9 @@ output dimensions. The selected tool uses `aria-pressed`; only its panel is visi
 There are no per-tool Apply or Cancel buttons.
 
 At container widths of 900px and above, every tool occupies the same transparent,
-right-hand panel. Its tool buttons sit at the top of the panel, above the options,
-so the image uses the full height below the top bar. Thin dividers separate the top
-bar, the tool buttons, and the image area from the options.
+right-hand panel. Horizontal tool buttons sit above the image, aligned with the
+options header. A continuous horizontal divider separates the headers from their
+content, meeting the vertical divider between the image area and options.
 The stage keeps its dimensions when switching tools.
 Crop groups orientation buttons and crop fields; Annotate groups shape creation,
 selection, and removal; Resize groups dimensions and aspect locking. Finetune keeps

@@ -1185,10 +1185,9 @@ describe('embeddable editor', () => {
     const stage = element('[data-stage]');
     const bounds = stage.getBoundingClientRect().toJSON();
     const tools = element('.tool-rail').getBoundingClientRect();
-    // Tool tabs head the options panel; the image keeps the full height below the top bar.
-    expect(tools.left).toBeGreaterThanOrEqual(stage.getBoundingClientRect().right);
     expect(tools.top).toBe(element('.toolbar').getBoundingClientRect().bottom);
-    expect(stage.getBoundingClientRect().top).toBeLessThan(tools.bottom);
+    expect(tools.bottom).toBeLessThan(stage.getBoundingClientRect().top);
+    expect(element('[data-tool="resize"]').getBoundingClientRect().right).toBe(stage.getBoundingClientRect().right);
     // Revert stays beside Open in the top bar, as in narrower layouts.
     const revert = element('[data-revert]').getBoundingClientRect();
     const open = element('.open-button').getBoundingClientRect();
@@ -1214,8 +1213,9 @@ describe('embeddable editor', () => {
       expect(stage.getBoundingClientRect().toJSON()).toEqual(bounds);
       const panelBounds = panel.getBoundingClientRect();
       const heading = panel.querySelector<HTMLElement>('.tool-heading')!.getBoundingClientRect();
-      expect(heading.top).toBeGreaterThanOrEqual(tools.bottom);
-      expect(element('.tool-dock').getBoundingClientRect().left).toBe(tools.left);
+      expect(heading.top).toBe(tools.top);
+      expect(heading.bottom).toBe(tools.bottom);
+      expect(element('.tool-dock').getBoundingClientRect().left).toBe(tools.right);
       for (const control of panel.querySelectorAll<HTMLElement>('input, select, .geometry-tools button, .add-tools button')) {
         if (control.closest('[hidden]')) continue;
         const rect = control.getBoundingClientRect();
@@ -1408,7 +1408,7 @@ describe('embeddable editor', () => {
     expect(getComputedStyle(first.sibling).fontSize).toBe('37px');
     expect(getComputedStyle(first.element('[data-export]')).fontSize).not.toBe('37px');
     expect(first.element('.tool-rail').getBoundingClientRect().top).toBeGreaterThanOrEqual(first.element('.tool-dock').getBoundingClientRect().bottom);
-    expect(second.element('.tool-rail').getBoundingClientRect().left).toBeGreaterThanOrEqual(second.element('[data-stage]').getBoundingClientRect().right);
+    expect(second.element('.tool-rail').getBoundingClientRect().bottom).toBeLessThan(second.element('[data-stage]').getBoundingClientRect().top);
     await first.editor.loadImage(await imageFile('first.png'));
     await second.editor.loadImage(imageCanvas(16, 32), 'second.png');
     first.element('[data-text]').click();

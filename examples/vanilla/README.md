@@ -16,17 +16,15 @@ builds the core, browser, and UI packages first. Changes to the demo reload auto
 the command after changing SDK source to rebuild its package exports.
 
 The original sample photograph is bundled locally, with no external image requests.
-Its [provenance and generation prompt](src/assets/README.md) are included in the repo.
-The charcoal editor uses horizontal tool buttons above the image on desktop,
-a left rail on medium containers, and a bottom rail on narrow containers.
-Choose Crop, Finetune, Annotate, or Resize to reveal that tool's controls.
-On desktop, every tool uses the same transparent right-hand panel. Its header aligns
-with the tool buttons; horizontal and vertical dividers separate the image and options.
-Finetune shows all four sliders with colored tracks, value readouts, and individual
-resets. Crop, annotation, and resize controls stay in that panel too, keeping the
-image area steady when switching tools. Smaller containers keep compact bottom
+Its [provenance and license](src/assets/README.md) are recorded in the repo.
+On desktop, tool buttons stack in a rail left of the image, and each tool's options
+form a matching rail on the right whose items act directly or slide a control out
+over the image's edge. Medium containers put the tools in a column left of the image
+with options below it; narrow containers put a bar of tools at the bottom.
+Choose Crop, Finetune, Filters, Annotate, or Resize to reveal that tool's controls.
+The image area keeps one size when switching tools. Smaller containers use compact
 controls and adjustment tabs.
-The centered toolbar holds history and preview zoom; the yellow Done button downloads
+The top bar centers history and preview zoom over the image; the Done button downloads
 the edited PNG. Open image is the folder button at the top left.
 
 Open a local image and choose Crop to rotate it left/right
@@ -65,7 +63,11 @@ sRGB headroom gradually, so vivid colors do not hit an early hard plateau. All t
 Exposure uses a −2.00 to +2.00 EV scale, with 0.00 unchanged. Each stop doubles
 or halves linear light below the highlight shoulder; positive values roll bright
 tones and colours smoothly toward white. Reset exposure returns to 0.
-Source adjustments apply in exposure/brightness/contrast/saturation order, retaining
+Filters shows a thumbnail of the image in each look: Original, Vivid, Warm, Cool, Fade,
+Film, Mono, Noir, and Dramatic. Choosing a look is one undo step and keeps the current
+strength, starting at 100% when the strength was 0%. Strength, from 0% to 100%, blends the look in with the same slider gestures
+as Finetune. Original removes the look.
+A filter look and then the source adjustments apply in exposure/brightness/contrast/saturation order, retaining
 floating-point intermediates and encoding/rounding to 8 bits once at the end.
 Annotation paint and alpha are unchanged.
 Slider gestures retain the display resolution, including display density, for
@@ -132,7 +134,7 @@ dimensions use `editor.updateGeometry({ outputSize })`; Reset passes `null`. The
 remaps annotation transforms, including their stroke scale. Preview and PNG export
 continue to render from the original bitmap. Size controls are disabled during annotation gestures. This uses the existing controller API without extra dependencies.
 
-Brightness, contrast, and saturation use `editor.updateAdjustments` inside ordinary controller transactions,
+Brightness, contrast, and saturation use `editor.updateAdjustments`, and filter strength uses `editor.updateFilter`, inside ordinary controller transactions,
 with source pixels processed before annotation paint. The controller prepares adjusted
 preview frames and PNG exports in a worker when supported, retaining only the latest
 pending preview request. Its neutral path redraws without waiting for an older job.

@@ -1,4 +1,4 @@
-import type { AffineMatrix } from '@onwrite/quadro-core';
+import type { AffineMatrix, ImageAdjustments, ImageFilter, ImageFilterName } from '@onwrite/quadro-core';
 
 // Canvas ImageData uses encoded sRGB. Decode its byte values once for adjustment.
 const linear = Float64Array.from({ length: 256 }, (_, value) => {
@@ -194,13 +194,140 @@ function boostChroma(lightness: number, a: number, b: number, amount: number, rg
 
 const identity: AffineMatrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 
-/** @internal Adjusts pixels in place, in rows of `width`; alpha is untouched and RGB is quantized
- * only on write. The ordered dither follows the source image's pixel grid: `toSource` maps a
- * buffer pixel's centre to source coordinates, so a preview and an export dither each image
- * pixel the same way. */
-export function applyAdjustments(data: Uint8ClampedArray, brightness: number, contrast: number, saturation: number,
-  exposure: number, width: number, toSource: AffineMatrix = identity): void {
-  if (brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return;
+/** @internal A filter look as colour operations applied, in order, to linear source RGB. */
+export interface FilterRecipe {
+  /** White balance: positive warms (more red, less blue), negative cools. Luminance is kept. */
+  readonly warmth: number;
+  /** Brightness and contrast curve amounts, as Finetune uses them: −1 to 1 and −6 to 6. */
+  readonly brightness: number;
+  readonly contrast: number;
+  /** Oklab chroma factor: 0 is black and white, 1 unchanged; above 1 boosts within headroom. */
+  readonly chroma: number;
+  /** Oklab a/b offsets that tint shadows and highlights, fading toward the other end. */
+  readonly shadows: readonly [number, number];
+  readonly highlights: readonly [number, number];
+  /** Linear-light black point: 0 keeps black, higher values lift it for a faded look. */
+  readonly fade: number;
+}
+
+const plain: FilterRecipe = { warmth: 0, brightness: 0, contrast: 0, chroma: 1, shadows: [0, 0], highlights: [0, 0], fade: 0 };
+const look = (recipe: Partial<FilterRecipe>): FilterRecipe => Object.freeze({ ...plain, ...recipe });
+
+/** @internal The built-in looks. Strength blends each from the unfiltered pixel to the full look. */
+export const filterRecipes: Readonly<Record<ImageFilterName, FilterRecipe>> = Object.freeze({
+  vivid: look({ brightness: 0.05, contrast: 1.2, chroma: 1.35 }),
+  warm: look({ warmth: 0.75, brightness: 0.05, chroma: 1.08 }),
+  cool: look({ warmth: -0.5, contrast: 0.3, chroma: 0.95 }),
+  fade: look({ warmth: 0.05, brightness: 0.08, contrast: -1.2, chroma: 0.8, fade: 0.016 }),
+  film: look({ warmth: 0.2, contrast: 0.6, chroma: 0.85, shadows: [-0.015, -0.01], highlights: [0.008, 0.02], fade: 0.015 }),
+  mono: look({ contrast: 0.6, chroma: 0 }),
+  noir: look({ brightness: -0.25, contrast: 3, chroma: 0 }),
+  dramatic: look({ warmth: -0.1, brightness: -0.15, contrast: 2.4, chroma: 0.8 }),
+});
+
+interface PreparedFilter {
+  readonly recipe: FilterRecipe;
+  readonly strength: number;
+  /** Luminance-normalised white balance gains, or null for neutral warmth. */
+  readonly gains: readonly [number, number, number] | null;
+  readonly brightnessTones: ToneTables | null;
+  readonly contrastTones: ToneTables | null;
+  /** Whether the Oklab chroma or tint step changes anything. */
+  readonly colour: boolean;
+  readonly tinted: boolean;
+}
+
+/** @internal The white balance gains for a warmth: red and blue move apart, luminance stays. */
+export function warmthGains(warmth: number): [number, number, number] {
+  const red = 1 + 0.2 * warmth;
+  const blue = 1 - 0.25 * warmth;
+  const scale = 1 / (0.2126 * red + 0.7152 + 0.0722 * blue);
+  return [red * scale, scale, blue * scale];
+}
+
+function prepareFilter(filter: ImageFilter | null): PreparedFilter | null {
+  if (filter === null || filter.strength === 0) return null;
+  const recipe = filterRecipes[filter.name];
+  const tinted = recipe.shadows[0] !== 0 || recipe.shadows[1] !== 0 || recipe.highlights[0] !== 0 || recipe.highlights[1] !== 0;
+  return {
+    recipe,
+    strength: filter.strength,
+    gains: recipe.warmth === 0 ? null : warmthGains(recipe.warmth),
+    brightnessTones: recipe.brightness === 0 ? null : toneTables(recipe.brightness, brightnessRatio),
+    contrastTones: recipe.contrast === 0 ? null : toneTables(recipe.contrast, contrastRatio),
+    colour: recipe.chroma !== 1 || tinted,
+    tinted,
+  };
+}
+
+/** Applies a prepared look to one linear RGB pixel in place, then blends it in by strength. */
+function filterPixel(filter: PreparedFilter, rgb: Float64Array): void {
+  const { recipe } = filter;
+  const red0 = rgb[0]!; const green0 = rgb[1]!; const blue0 = rgb[2]!;
+  let red = red0; let green = green0; let blue = blue0;
+  if (filter.gains) {
+    red *= filter.gains[0]; green *= filter.gains[1]; blue *= filter.gains[2];
+    // As with exposure, a colour pushed past white fades toward white at the same luminance.
+    const peak = Math.max(red, green, blue);
+    if (peak > 1) {
+      const target = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      const keep = (1 - target) / (peak - target);
+      red = target + (red - target) * keep; green = target + (green - target) * keep; blue = target + (blue - target) * keep;
+    }
+  }
+  if (filter.brightnessTones) {
+    const gain = toneGain(filter.brightnessTones, red, green, blue);
+    red *= gain; green *= gain; blue *= gain;
+  }
+  if (filter.contrastTones) {
+    const gain = toneGain(filter.contrastTones, red, green, blue);
+    red *= gain; green *= gain; blue *= gain;
+  }
+  if (filter.colour && (filter.tinted || !(red === green && green === blue))) {
+    const l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+    const m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+    const s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+    const lightness = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+    const a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    const b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    rgb[0] = red; rgb[1] = green; rgb[2] = blue;
+    if (recipe.chroma > 1) {
+      boostChroma(lightness, a, b, recipe.chroma - 1, rgb);
+    } else {
+      // Tints fade from shadows to highlights by lightness, so neither end gets a cast.
+      const shade = (1 - lightness) ** 2;
+      const light = lightness * lightness;
+      fromOklab(lightness, a * recipe.chroma + recipe.shadows[0] * shade + recipe.highlights[0] * light,
+        b * recipe.chroma + recipe.shadows[1] * shade + recipe.highlights[1] * light, rgb);
+      fitReducedChroma(lightness, rgb);
+    }
+    red = rgb[0]!; green = rgb[1]!; blue = rgb[2]!;
+  }
+  if (recipe.fade !== 0) {
+    red = recipe.fade + (1 - recipe.fade) * red;
+    green = recipe.fade + (1 - recipe.fade) * green;
+    blue = recipe.fade + (1 - recipe.fade) * blue;
+  }
+  rgb[0] = red0 + (red - red0) * filter.strength;
+  rgb[1] = green0 + (green - green0) * filter.strength;
+  rgb[2] = blue0 + (blue - blue0) * filter.strength;
+}
+
+/** @internal Whether these edits leave every pixel unchanged. */
+export function neutralEdits(adjustments: ImageAdjustments, filter: ImageFilter | null): boolean {
+  return adjustments.brightness === 1 && adjustments.contrast === 1 && adjustments.saturation === 1 &&
+    adjustments.exposure === 0 && (filter === null || filter.strength === 0);
+}
+
+/** @internal Applies the filter, then the adjustments, to pixels in place, in rows of `width`; alpha
+ * is untouched and RGB is quantized only on write. The ordered dither follows the source image's
+ * pixel grid: `toSource` maps a buffer pixel's centre to source coordinates, so a preview and an
+ * export dither each image pixel the same way. */
+export function applyAdjustments(data: Uint8ClampedArray, adjustments: ImageAdjustments, filter: ImageFilter | null,
+  width: number, toSource: AffineMatrix = identity): void {
+  if (neutralEdits(adjustments, filter)) return;
+  const { brightness, contrast, saturation, exposure } = adjustments;
+  const prepared = prepareFilter(filter);
   const exposureGain = 2 ** exposure;
   // Positive stops follow a rational shoulder on luminance that joins the linear response with
   // matching slope at 0.75, tends to zero strength at neutral, and maps exposed source white to
@@ -224,6 +351,11 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
     let red = linear[data[offset]!]!;
     let green = linear[data[offset + 1]!]!;
     let blue = linear[data[offset + 2]!]!;
+    if (prepared) {
+      rgb[0] = red; rgb[1] = green; rgb[2] = blue;
+      filterPixel(prepared, rgb);
+      red = rgb[0]!; green = rgb[1]!; blue = rgb[2]!;
+    }
     if (exposure !== 0) {
       let gain = exposureGain;
       const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;

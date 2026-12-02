@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createImageDocument, planImageTransform, updateImageAdjustments, updateImageGeometry } from '../src/index.js';
+import {
+  createImageDocument, imageFilterNames, planImageTransform, updateImageAdjustments, updateImageFilter, updateImageGeometry,
+} from '../src/index.js';
 import type { ImageDocument, ImageGeometry, ImageSource, Rect } from '../src/index.js';
 
 const source: ImageSource = { id: 'original', width: 400, height: 300 };
@@ -50,6 +52,42 @@ describe('image documents', () => {
     Reflect.deleteProperty(restored.adjustments, 'brightness');
     expect(() => planImageTransform(restored)).toThrow(RangeError);
     expect(before.adjustments.brightness).toBe(1);
+  });
+
+  it('applies, serializes, and removes a frozen filter without touching other edits, and reads legacy snapshots as unfiltered', () => {
+    const before = updateImageAdjustments(createImageDocument(source, { rotation: Math.PI / 2 }), { brightness: 1.2 });
+    expect(before.filter).toBeNull();
+    const look = { name: 'film' as const, strength: 0.4 };
+    const after = updateImageFilter(before, look);
+    look.strength = 1;
+    expect(after.filter).toEqual({ name: 'film', strength: 0.4 });
+    expect(Reflect.set(after.filter!, 'strength', 1)).toBe(false);
+    expect(after.adjustments).toEqual(before.adjustments);
+    expect(planImageTransform(after)).toEqual(planImageTransform(before));
+    expect(before.filter).toBeNull();
+    const restored = JSON.parse(JSON.stringify(after)) as ImageDocument;
+    expect(updateImageAdjustments(restored, {})).toEqual(after);
+    expect(updateImageFilter(after, null)).toEqual(before);
+    for (const name of imageFilterNames) {
+      for (const strength of [0, 1]) expect(updateImageFilter(before, { name, strength }).filter).toEqual({ name, strength });
+    }
+    Reflect.deleteProperty(restored, 'filter');
+    expect(updateImageAdjustments(restored, {}).filter).toBeNull();
+  });
+
+  it('rejects unknown filter looks and out-of-range strengths without changing a snapshot', () => {
+    const before = createImageDocument(source);
+    for (const name of ['sepia', '', 'Film', undefined]) {
+      expect(() => updateImageFilter(before, { name, strength: 1 } as never)).toThrow(TypeError);
+    }
+    expect(() => updateImageFilter(before, 'film' as never)).toThrow(TypeError);
+    for (const strength of [-0.01, 1.01, NaN, Infinity, '1']) {
+      expect(() => updateImageFilter(before, { name: 'mono', strength } as never)).toThrow(RangeError);
+    }
+    const restored = JSON.parse(JSON.stringify(updateImageFilter(before, { name: 'noir', strength: 1 }))) as ImageDocument;
+    Reflect.set(restored.filter!, 'name', 'sepia');
+    expect(() => planImageTransform(restored)).toThrow(TypeError);
+    expect(before.filter).toBeNull();
   });
 
   it('creates a full-image default and retains prior snapshots across updates', () => {

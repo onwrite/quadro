@@ -10,6 +10,14 @@ const firefoxLaunchOptions = process.platform === 'darwin'
   ? { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome } } : {};
 
 export default defineConfig({
+  // Test the workspace packages' source, not their last build, so a change to the core or
+  // browser SDK is always what these tests exercise.
+  resolve: {
+    alias: [
+      { find: /^@onwrite\/quadro-core$/, replacement: fileURLToPath(new URL('../core/src/index.ts', import.meta.url)) },
+      { find: /^@onwrite\/quadro-browser$/, replacement: fileURLToPath(new URL('../browser/src/index.ts', import.meta.url)) },
+    ],
+  },
   test: {
     // Files using native mouse/keyboard input must not interrupt each other's capture.
     fileParallelism: false,

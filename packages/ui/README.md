@@ -74,7 +74,7 @@ remains owned by the caller. Original image pixels, document state, viewport map
 and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop, quarter-turn rotation, flips, output size,
-exposure/brightness/contrast/saturation, rectangle/line/text annotations, selection, dragging,
+exposure/brightness/contrast/saturation, filter looks with strength, rectangle/line/text annotations, selection, dragging,
 rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
@@ -82,8 +82,8 @@ are outside this first UI package.
 ## Tool layout
 
 An opened image starts in Crop, with its handles ready; Finetune contains brightness, contrast,
-saturation, and exposure; Annotate contains shape and selection controls; Resize contains
-output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
+saturation, and exposure; Filters contains the looks and their strength; Annotate contains
+shape and selection controls; Resize contains output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
 At container widths of 900px and above, tool buttons stack in a vertically centered
@@ -101,11 +101,14 @@ selected object's fields: line width and colors for shapes, or text, size, and c
 for text. Style is disabled while nothing is selected, and its card stays while one of
 its color pickers is open. In Resize, Natural size acts straight from the rail, and
 Size slides out the width, height, and aspect lock; Escape there discards an unsent
-value, and an invalid value opens the fields when you leave Resize or press Done. The
-image area keeps one size across tools. The top
+value, and an invalid value opens the fields when you leave Resize or press Done. In
+Filters, Strength shows the current look's strength and slides out its slider; it is
+disabled, showing a dash, while no look is applied. The looks follow below it as thumbnails and scroll
+when they do not fit. The image area keeps one size across tools. The top
 bar centers history and zoom over the image and ends Done over the options.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
-to reveal a slider, with More containing its reset.
+to reveal a slider, with More containing its reset. Filters shows the strength slider
+beside or above a horizontally scrolling strip of looks.
 The same inputs and document state persist when the container crosses the breakpoint.
 
 Moving a slider previews immediately.
@@ -115,6 +118,14 @@ tools, leaving a slider, or pressing Done also finishes a pending adjustment. Es
 lost capture, window blur, or a layout/density change during a drag cancel the unfinished
 gesture. A canceled gesture stays canceled until its pointer or held key is released.
 Resets change only their own adjustment and are undoable.
+
+Filters offers Original plus eight looks: Vivid, Warm, Cool, Fade, Film, Mono, Noir, and
+Dramatic. Each thumbnail shows its look at full strength on the image as currently
+cropped, oriented, and finetuned, without annotations; thumbnails redraw only when those
+change. Choosing a look is one undo step, and a new look keeps the current strength so
+looks compare like with like; after 0% it starts at 100%, since a look at 0% shows nothing. Original removes the filter. Strength runs from 0% to
+100% and follows the same slider gestures as Finetune. A look applies before Finetune,
+so Finetune adjusts the filtered image.
 
 Exposure uses a −2.00 to +2.00 EV (stops) scale, with 0.00 unchanged and 0.01-stop
 steps. Positive values use smooth highlight roll-off, with bright colours fading toward

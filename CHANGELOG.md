@@ -6,6 +6,8 @@
 - Immutable image documents, affine geometry, coordinate conversion, and bounded undo/redo.
 - Crop, quarter-turn rotation, displayed-axis flips, and output resizing with aspect locking.
 - Exposure, brightness, contrast, and saturation adjustments with source-quality PNG export.
+- Eight filter looks (Vivid, Warm, Cool, Fade, Film, Mono, Noir, Dramatic) with adjustable
+  strength and live thumbnails, applied before the adjustments.
 - Repeated rectangle/line drawing, selection, movement, corner/endpoint editing, and removal.
 - Direct text editing on the image, single-line text sizing, and paint controls.
 - Color picker with opacity, palette colors, and persistent shape style choices.

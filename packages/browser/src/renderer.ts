@@ -6,11 +6,11 @@ import {
   transformPoint,
 } from '@onwrite/quadro-core';
 import type {
-  AffineMatrix, AnnotationColor, ImageDocument, ImageTransformPlan, Point, Rect, TextAnnotation,
+  AffineMatrix, AnnotationColor, ImageAdjustments, ImageDocument, ImageFilter, ImageTransformPlan, Point, Rect, TextAnnotation,
 } from '@onwrite/quadro-core';
 import { prepareAnnotationPaints } from './annotations.js';
 import { setAnnotationFont, textAnnotationBounds } from './text.js';
-import { applyAdjustments } from './adjustments.js';
+import { applyAdjustments, neutralEdits } from './adjustments.js';
 import { createGpuAdjustments } from './gpu-adjustments.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
@@ -147,6 +147,20 @@ export function createInteractiveRenderer(sourceId: string, image: ImageBitmap):
   return createRenderer(sourceId, image, true);
 }
 
+const neutralAdjustments: ImageAdjustments = { brightness: 1, contrast: 1, saturation: 1, exposure: 0 };
+
+/** A document's pixel edits, with older snapshots' missing values restored to neutral. */
+function pixelEdits(document: ImageDocument): { adjustments: ImageAdjustments; filter: ImageFilter | null } {
+  const { brightness = 1, contrast = 1, saturation = 1, exposure = 0 } = document.adjustments ?? {};
+  return { adjustments: { brightness, contrast, saturation, exposure }, filter: document.filter ?? null };
+}
+
+/** Identifies pixel edits for cache reuse. */
+function editsKey(adjustments: ImageAdjustments, filter: ImageFilter | null): string {
+  const { brightness, contrast, saturation, exposure } = adjustments;
+  return `${brightness},${contrast},${saturation},${exposure},${filter?.name ?? ''},${filter?.strength ?? 0}`;
+}
+
 function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean): CanvasRenderer {
   if (typeof sourceId !== 'string' || sourceId.trim().length === 0) {
     throw new TypeError('Source id must be a non-empty string.');
@@ -156,12 +170,11 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
   }
   let disposed = false;
   let gpuDisabled = false;
-  let cached: { rect: Rect; brightness: number; contrast: number; saturation: number; exposure: number; canvas: CanvasTarget } | null = null;
+  let cached: { rect: Rect; edits: string; canvas: CanvasTarget } | null = null;
   let interactive: {
     rect: Rect; matrix: AffineMatrix; canvas: CanvasTarget;
     original: ImageData; working: ImageData | null; gpu: ReturnType<typeof createGpuAdjustments>;
-    brightness: number; contrast: number; saturation: number; exposure: number;
-    smoothing: boolean; quality: ImageSmoothingQuality;
+    edits: string; smoothing: boolean; quality: ImageSmoothingQuality;
   } | null = null;
 
   function validate(document: ImageDocument): ImageTransformPlan {
@@ -179,10 +192,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
   }
 
   function croppedImage(
-    rect: Rect, brightness: number, contrast: number, saturation: number, exposure: number,
+    rect: Rect, adjustments: ImageAdjustments, filter: ImageFilter | null,
   ): { image: ImageBitmap | CanvasTarget; x: number; y: number } {
     if (
-      brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0 &&
+      neutralEdits(adjustments, filter) &&
       rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height
     ) {
       return { image, x: 0, y: 0 };
@@ -196,7 +209,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     if (
       cached !== null && cached.rect.x === region.x && cached.rect.y === region.y &&
       cached.rect.width === region.width && cached.rect.height === region.height &&
-      cached.brightness === brightness && cached.contrast === contrast && cached.saturation === saturation && cached.exposure === exposure
+      cached.edits === editsKey(adjustments, filter)
     ) {
       return { image: cached.canvas, x: region.x - 1, y: region.y - 1 };
     }
@@ -218,10 +231,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       context.drawImage(image, right, region.y, 1, 1, w + 1, 0, 1, 1);
       context.drawImage(image, region.x, bottom, 1, 1, 0, h + 1, 1, 1);
       context.drawImage(image, right, bottom, 1, 1, w + 1, h + 1, 1, 1);
-      if (brightness !== 1 || contrast !== 1 || saturation !== 1 || exposure !== 0) {
+      if (!neutralEdits(adjustments, filter)) {
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
         // The copy starts one texel above and left of the region, at those source coordinates.
-        applyAdjustments(pixels.data, brightness, contrast, saturation, exposure, pixels.width,
+        applyAdjustments(pixels.data, adjustments, filter, pixels.width,
           { a: 1, b: 0, c: 0, d: 1, e: region.x - 1, f: region.y - 1 });
         context.putImageData(pixels, 0, 0);
       }
@@ -232,7 +245,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     if (cached !== null) {
       release(cached.canvas);
     }
-    cached = { rect: region, brightness, contrast, saturation, exposure, canvas };
+    cached = { rect: region, edits: editsKey(adjustments, filter), canvas };
     return { image: canvas, x: region.x - 1, y: region.y - 1 };
   }
 
@@ -251,7 +264,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         // Rasterize the original once at the actual destination density. Sampling
         // only visible pixels keeps zoomed previews bounded without stretching a
         // small proxy over fine detail. Annotations are composited afterward.
-        render(canvas, { ...document, adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 }, annotations: [] }, {
+        render(canvas, { ...document, adjustments: neutralAdjustments, filter: null, annotations: [] }, {
           outputToCanvas: viewport, imageSmoothingEnabled: smoothing, imageSmoothingQuality: quality,
         }, false);
         const context = context2d(canvas);
@@ -265,7 +278,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         }
         if (interactive) { interactive.gpu?.dispose(); release(interactive.canvas); }
         interactive = { rect, matrix: { ...matrix }, canvas, original, working: null, gpu, smoothing, quality,
-          brightness: NaN, contrast: NaN, saturation: NaN, exposure: NaN };
+          edits: '' };
       } catch (error) {
         release(canvas);
         throw error;
@@ -274,20 +287,23 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         if (cached) { release(cached.canvas); cached = null; }
       }
     }
-    const { brightness = 1, contrast = 1, saturation = 1, exposure = 0 } = document.adjustments ?? {};
-    if (interactive.gpu && !interactive.gpu.render({ brightness, contrast, saturation, exposure })) {
+    const { adjustments, filter } = pixelEdits(document);
+    const edits = editsKey(adjustments, filter);
+    if (interactive.gpu && !interactive.gpu.render(adjustments, filter)) {
       interactive.gpu.dispose(); interactive.gpu = null; gpuDisabled = true;
     }
-    if (!interactive.gpu && (!interactive.working || interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation || interactive.exposure !== exposure)) {
+    if (!interactive.gpu && (!interactive.working || interactive.edits !== edits)) {
       interactive.working ??= context2d(interactive.canvas).createImageData(interactive.canvas.width, interactive.canvas.height);
       interactive.working.data.set(interactive.original.data);
-      applyAdjustments(interactive.working.data, brightness, contrast, saturation, exposure, interactive.working.width,
+      applyAdjustments(interactive.working.data, adjustments, filter, interactive.working.width,
         invertMatrix(interactive.matrix));
-      context2d(interactive.canvas).putImageData(interactive.working, 0, 0);
-      interactive.brightness = brightness;
-      interactive.contrast = contrast;
-      interactive.saturation = saturation;
-      interactive.exposure = exposure;
+      const context = context2d(interactive.canvas);
+      // WebKit can resolve an earlier drawImage from this canvas lazily, and putImageData alone
+      // then changes what that draw shows; a drawing call first makes it keep the old pixels.
+      // Filter thumbnails draw this canvas once per look, so each would show the next look.
+      context.clearRect(0, 0, interactive.canvas.width, interactive.canvas.height);
+      context.putImageData(interactive.working, 0, 0);
+      interactive.edits = edits;
     }
     return interactive.gpu?.canvas ?? interactive.canvas;
   }
@@ -334,10 +350,10 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     if (target.width <= 0 || target.height <= 0) {
       throw new RangeError('Destination canvas must have positive dimensions.');
     }
-    const { brightness = 1, contrast = 1, saturation = 1, exposure = 0 } = document.adjustments ?? {};
+    const edits = pixelEdits(document);
     const sampled = interactivePreview
       ? { image: interactiveImage(target, document, sourceToCanvas, viewport, smoothing, quality), x: 0, y: 0 }
-      : croppedImage(plan.sourceRect, brightness, contrast, saturation, exposure);
+      : croppedImage(plan.sourceRect, edits.adjustments, edits.filter);
     const placement = interactivePreview ? identityMatrix()
       : multiplyMatrices(sourceToCanvas, { a: 1, b: 0, c: 0, d: 1, e: sampled.x, f: sampled.y });
     finiteMatrix(placement);

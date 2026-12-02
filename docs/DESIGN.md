@@ -29,7 +29,7 @@ layout, visual style, or assets.
 5. **Calm and precise.** A small set of values, repeated everywhere. Edges align
    across regions. Each state has one appearance. Motion is short and only
    confirms what changed.
-6. **Room to grow.** Layouts must accept more tools, such as filters or stickers,
+6. **Room to grow.** Layouts must accept more tools, such as stickers or frames,
    without redesign. A new tool reuses existing patterns before introducing new
    ones.
 7. **Open by default.** The editor isolates its styles, keeps a small and
@@ -112,8 +112,8 @@ use tabular numerals. The font is the platform's system interface font.
 
 Icons come from Tabler Icons (outline) with a 1.75 stroke. Buttons use 20px
 icons; the desktop rails use 22px, and the tablet and phone tool bars use 24px and
-22px. Finetune's adjustment icons and the crop area, Style, Size, and Natural size items
-appear only in the desktop rails; narrower layouts keep text tabs, inline fields, and
+22px. Finetune's adjustment icons and the crop area, Style, Size, Natural size, and Strength
+items appear only in the desktop rails; narrower layouts keep text tabs, inline fields, and
 menus. Add icons through
 [`icons.ts`](../packages/ui/src/icons.ts) and record their license in the third-party
 notices.
@@ -137,15 +137,18 @@ The editor responds to its container's width, not the page's:
   rail on the right with 80px icon items, so the image keeps one size across tools.
   Items are 64px tall; Crop's are 72px with two-line captions. Groups sit 16px
   apart: rotate, flip, and crop area in Crop; the drawing tools and Text, then
-  Style, in Annotate; Size, then Natural size, in Resize. Each slide-out sits level
+  Style, in Annotate; Size, then Natural size, in Resize; Strength, then the looks,
+  in Filters. Strength's item shows its percentage in place of an icon, and the looks
+  are 80px thumbnail items that scroll when they do not fit. Each slide-out sits level
   with its item, 12px from it, over the image's edge. A 64px top bar holds
   file actions, undo and zoom centered over the image, and Done ending at the right
   edge of the options. The Open button's left edge lines up with the tool tabs, and
   Done's right edge with the option items.
 - **561 to 899px:** tool buttons form a column left of the image; options sit
-  below it.
+  below it. Filters puts its strength slider beside a scrolling strip of looks.
 - **560px and narrower:** tool buttons form a bar at the bottom; options sit
-  between it and the image. The top bar keeps every action within reach.
+  between it and the image. The top bar keeps every action within reach. Filters
+  stacks its strength slider above the strip of looks.
 
 **Continuity.** Regions are separated by surface and spacing, not divider lines.
 Tools sit on the left and their options on the right, balancing the image between
@@ -154,8 +157,10 @@ use the editor background, so they read as set into them.
 
 The desktop tool rail fits about 8 labeled tools at typical desktop heights and 6
 at the editor's 620px minimum height.
-The phone bar fits 4 and the tablet column about 6; adding tools there needs a
-scrolling or "More" pattern, decided before the fifth tool ships.
+The tablet column fits about 6. The phone bar fits the five current tools by sharing
+its width equally, up to 76px per button with 6px gaps; at 320px each button stays
+wider than a 44px touch target. A sixth tool there needs a scrolling or "More" pattern,
+decided before it ships.
 
 ## Interaction patterns
 

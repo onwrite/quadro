@@ -1,5 +1,21 @@
 import { icon } from './icons.js';
 import { colorPicker } from './color-picker.js';
+import { imageFilterNames } from '@onwrite/quadro-core';
+import type { ImageFilterName } from '@onwrite/quadro-core';
+
+type Look = 'original' | ImageFilterName;
+
+// Typed by look, so a filter added to the core without a label fails the typecheck.
+const lookLabels: Record<Look, string> = {
+  original: 'Original', vivid: 'Vivid', warm: 'Warm', cool: 'Cool', fade: 'Fade', film: 'Film', mono: 'Mono', noir: 'Noir', dramatic: 'Dramatic',
+};
+
+// Thumbnails are drawn at twice their 64 × 44 CSS size for sharp high-density screens.
+function lookItem(look: Look): string {
+  return `<button data-look="${look}" class="look-item" type="button" aria-pressed="${look === 'original'}" disabled><canvas data-look-thumb class="look-thumb" width="128" height="88" aria-hidden="true"></canvas><span>${lookLabels[look]}</span></button>`;
+}
+
+const looks: readonly Look[] = ['original', ...imageFilterNames];
 
 function adjustment(key: string, label: string): string {
   return `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" data-selected="false" role="group" aria-label="${label} adjustment">
@@ -31,6 +47,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
   <nav class="tool-rail" aria-label="Editing tools">
     <button data-tool="crop" type="button" aria-pressed="true" aria-controls="crop-panel" disabled>${icon('crop')}<span>Crop</span></button>
     <button data-tool="finetune" type="button" aria-pressed="false" aria-controls="finetune-panel" disabled>${icon('adjustments-horizontal')}<span>Finetune</span></button>
+    <button data-tool="filter" type="button" aria-pressed="false" aria-controls="filter-panel" disabled>${icon('filters')}<span>Filters</span></button>
     <button data-tool="annotate" type="button" aria-pressed="false" aria-controls="annotate-panel" disabled>${icon('pencil')}<span>Annotate</span></button>
     <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
   </nav>
@@ -47,6 +64,18 @@ export const view = `<section class="workbench" aria-label="Image editor">
       <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
       <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>${icon('sun')}<span>Brightness</span></button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>${icon('contrast')}<span>Contrast</span></button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>${icon('droplet')}<span>Saturation</span></button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>${icon('exposure')}<span>Exposure</span></button></div>
       <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
+    </section>
+    <section data-panel="filter" id="filter-panel" class="filter-panel" aria-label="Filters" hidden>
+      <div data-strength-area class="strength-area">
+        <button data-strength-item class="strength-item" type="button" aria-controls="filter-strength" disabled><span data-strength-figure class="strength-figure">—</span><span>Strength</span></button>
+        <div data-strength-controls id="filter-strength" class="strength-card" role="group" aria-label="Filter strength">
+          <div class="adjustment-slider">
+            <div class="adjustment-heading"><label class="adjustment-label" for="filter-strength-slider">Strength</label><div class="adjustment-readout"><span data-strength-value class="adjustment-value">—</span></div></div>
+            <input data-strength-slider id="filter-strength-slider" aria-label="Filter strength" type="range" min="0" max="100" step="1" value="0" disabled />
+          </div>
+        </div>
+      </div>
+      <div class="filter-looks" role="group" aria-label="Filter looks">${looks.map(lookItem).join('')}</div>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation">
       <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}<span class="orientation-label">Rotate left</span></button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}<span class="orientation-label">Rotate right</span></button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}<span class="orientation-label">Flip horizontal</span></button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}<span class="orientation-label">Flip vertical</span></button></div>

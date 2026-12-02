@@ -1,5 +1,5 @@
 import { createImageDocument, identityMatrix, planImageTransform } from '@onwrite/quadro-core';
-import type { AffineMatrix, Annotation, Rect, Size } from '@onwrite/quadro-core';
+import type { AffineMatrix, Annotation, ImageDocument, ImageFilterName, Rect, Size } from '@onwrite/quadro-core';
 import { bindAnnotationPointerEvents, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
 import type { AnnotationPointerBinding, EditorController } from '@onwrite/quadro-browser';
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
@@ -96,19 +96,45 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const zoomButtons = root.querySelectorAll<HTMLButtonElement>('[data-zoom-step]');
   const zoomLevels = Array.from(zoom.options).slice(1).map(option => Number(option.value));
   const resetAdjustment = element<HTMLButtonElement>('[data-adjustment-reset]');
+  /** A slider that edits the document in one undoable gesture: an adjustment or filter strength. */
+  interface SliderGesture {
+    readonly label: string;
+    readonly tool: string;
+    readonly slider: HTMLInputElement;
+    readonly read: (document: ImageDocument) => number;
+    readonly write: (editor: EditorController, value: number) => void;
+  }
   const adjustmentControls = ([
     ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
     ['exposure', 'Exposure'],
   ] as const).map(([key, label]) => ({
     key,
     label,
+    tool: 'finetune',
     neutral: key === 'exposure' ? 0 : 1,
     button: element<HTMLButtonElement>(`[data-${key}]`),
     panel: element(`[data-${key}-controls]`),
     slider: element<HTMLInputElement>(`[data-${key}-slider]`),
     value: element(`[data-${key}-value]`),
     reset: element<HTMLButtonElement>(`[data-reset-${key}]`),
+    read: (document: ImageDocument) => document.adjustments[key],
+    write: (editor: EditorController, value: number) => { editor.updateAdjustments({ [key]: value }); },
   }));
+  const strengthArea = element('[data-strength-area]');
+  const strengthItem = element<HTMLButtonElement>('[data-strength-item]');
+  const strengthFigure = element('[data-strength-figure]');
+  const strengthValue = element('[data-strength-value]');
+  const strength: SliderGesture = {
+    label: 'Filter strength',
+    tool: 'filter',
+    slider: element<HTMLInputElement>('[data-strength-slider]'),
+    read: document => document.filter?.strength ?? 0,
+    write: (editor, value) => {
+      const filter = editor.state.document.filter;
+      if (filter) editor.updateFilter({ name: filter.name, strength: value });
+    },
+  };
+  const lookButtons = root.querySelectorAll<HTMLButtonElement>('[data-look]');
   const events = new AbortController();
   let active: Session | null = null;
   let viewport: AffineMatrix = identityMatrix();
@@ -126,10 +152,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const cropSlideOut: SlideOut = { button: cropArea, panel: cropControls };
   const styleSlideOut: SlideOut = { button: styleItem, panel: styleControls };
   const sizeSlideOut: SlideOut = { button: sizeItem, panel: sizeArea };
+  const strengthSlideOut: SlideOut = { button: strengthItem, panel: strengthArea };
+  // Filter thumbnails redraw only when what they show changes: the image, its geometry or adjustments.
+  let thumbnailsKey = '';
+  let thumbnailFrame: number | null = null;
   let openSlideOut: SlideOut | null = null;
   let previewScale = 1;
   let previewBounds = { width: 0, height: 0, density: 0 };
-  let adjusting: (typeof adjustmentControls)[number] | null = null;
+  let adjusting: SliderGesture | null = null;
   let adjustmentPointer: { id: number; slider: HTMLInputElement } | null = null;
   const adjustmentKeys = new Set<string>();
   let ignoreAdjustmentInput = false;
@@ -207,7 +237,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const { crop, rotation, flipX, flipY, outputSize } = geometry;
     return annotations.length > 0 || rotation !== 0 || flipX || flipY || outputSize !== null ||
       crop.x !== 0 || crop.y !== 0 || crop.width !== source.width || crop.height !== source.height ||
-      adjustmentControls.some(control => adjustments[control.key] !== control.neutral);
+      adjustmentControls.some(control => adjustments[control.key] !== control.neutral) || document.filter !== null;
   }
 
   function syncControls(): void {
@@ -257,6 +287,21 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       control.slider.setAttribute('aria-valuetext', `${control.value.textContent} ${control.key}`);
       control.reset.disabled = state === undefined || busy || state.document.adjustments[control.key] === control.neutral;
     }
+    const filter = state?.document.filter ?? null;
+    for (const button of lookButtons) {
+      button.disabled = state === undefined || busy;
+      button.setAttribute('aria-pressed', String((filter?.name ?? 'original') === button.dataset.look));
+    }
+    strengthItem.disabled = strength.slider.disabled = state === undefined || busy || filter === null;
+    if (strengthItem.disabled && openSlideOut === strengthSlideOut) openSlideOut = null;
+    strengthArea.toggleAttribute('data-open', openSlideOut === strengthSlideOut);
+    // Without a look there is no strength: the disabled slider rests at zero and shows a dash.
+    const percent = filter === null ? 0 : Math.round(filter.strength * 100);
+    strength.slider.value = String(percent);
+    strength.slider.style.setProperty('--range-fill', `${percent}%`);
+    strength.slider.setAttribute('aria-valuetext', filter === null ? 'No look applied' : `${percent}% strength`);
+    strengthValue.textContent = strengthFigure.textContent = filter === null ? '—' : `${percent}%`;
+    scheduleThumbnails();
     resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
     resetAdjustment.disabled = state === undefined || busy;
     selection.toggleAttribute('hidden', cropping || adjusting !== null);
@@ -286,6 +331,32 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
     if (state === undefined) imageInfo.textContent = 'No image loaded';
     scheduleSelection();
+  }
+
+  // Thumbnails show each look at full strength on the image as it currently stands: same crop,
+  // orientation and adjustments, without annotations.
+  function scheduleThumbnails(): void {
+    if (!active || disposed || activeTool !== 'filter' || thumbnailFrame !== null) return;
+    if (thumbnailKey(active.editor.state.document) === thumbnailsKey) return;
+    thumbnailFrame = requestAnimationFrame(() => {
+      thumbnailFrame = null;
+      if (!active || disposed || activeTool !== 'filter') return;
+      const { editor } = active;
+      const key = thumbnailKey(editor.state.document);
+      try {
+        for (const button of lookButtons) {
+          const look = button.dataset.look!;
+          editor.renderFilterThumbnail(button.querySelector('canvas')!,
+            look === 'original' ? null : { name: look as ImageFilterName, strength: 1 });
+        }
+        // Only a complete pass counts as drawn, so a failed one is tried again on the next change.
+        thumbnailsKey = key;
+      } catch (error) { report(error); }
+    });
+  }
+
+  function thumbnailKey(document: ImageDocument): string {
+    return JSON.stringify([document.source, document.geometry, document.adjustments]);
   }
 
   function refreshViewport(): void {
@@ -452,24 +523,25 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     } catch (error) { report(error); }
   }
 
-  function updateAdjustment(control: (typeof adjustmentControls)[number], value: number): void {
+  function updateAdjustment(gesture: SliderGesture, value: number): void {
     if (!active || disposed) return;
     // Cropping and canceled gestures ignore slider input; show the document's value again.
     if (crop.rect || ignoreAdjustmentInput) { syncControls(); return; }
-    if (adjusting && adjusting !== control) finishAdjustment(true);
+    if (adjusting && adjusting !== gesture) finishAdjustment(true);
     if (adjusting === null) {
-      if (active.editor.state.document.adjustments[control.key] === value) return;
+      if (gesture.read(active.editor.state.document) === value) return;
       active.pointers?.cancel();
       active.handles?.cancel();
-      adjusting = selectedAdjustment = control;
-      activeTool = 'finetune';
+      adjusting = gesture;
+      selectedAdjustment = adjustmentControls.find(control => control === gesture) ?? selectedAdjustment;
+      activeTool = gesture.tool;
       // The controller publishes synchronously. Mark ownership first so that
       // notification cannot briefly disable the range and release its pointer.
       try { active.editor.beginTransaction(); }
       catch (error) { adjusting = null; syncControls(); report(error); return; }
       syncControls();
     }
-    try { active.editor.updateAdjustments({ [control.key]: value }); }
+    try { gesture.write(active.editor, value); }
     catch (error) { report(error); }
   }
 
@@ -632,14 +704,20 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       syncControls();
       control.slider.focus({ preventScroll: true });
     }), listen);
-    control.slider.addEventListener('pointerdown', event => {
+    bindSlider(control);
+  }
+  bindSlider(strength);
+  // Pointer drags and held keys each become one undo step; Escape cancels the gesture.
+  function bindSlider(gesture: SliderGesture): void {
+    const { slider } = gesture;
+    slider.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button !== 0) return;
       ignoreAdjustmentInput = false;
       canceledAdjustmentPointer = null;
       canceledAdjustmentKeys.clear();
-      adjustmentPointer = { id: event.pointerId, slider: control.slider };
+      adjustmentPointer = { id: event.pointerId, slider };
     }, listen);
-    control.slider.addEventListener('keydown', event => {
+    slider.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
       if (!event.repeat && adjustmentKeys.size === 0) {
         ignoreAdjustmentInput = false;
@@ -648,14 +726,28 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       }
       adjustmentKeys.add(event.key);
     }, listen);
-    control.slider.addEventListener('input', () => updateAdjustment(control, control.slider.valueAsNumber / 100), listen);
-    control.slider.addEventListener('change', () => {
+    slider.addEventListener('input', () => updateAdjustment(gesture, slider.valueAsNumber / 100), listen);
+    slider.addEventListener('change', () => {
       if (!adjustmentPointer && adjustmentKeys.size === 0) finishAdjustment(true);
     }, listen);
-    control.slider.addEventListener('blur', () => {
-      if (adjustmentPointer?.slider !== control.slider) finishAdjustment(true);
+    slider.addEventListener('blur', () => {
+      if (adjustmentPointer?.slider !== slider) finishAdjustment(true);
     }, listen);
   }
+  for (const button of lookButtons) button.addEventListener('click', () => command(({ editor }) => {
+    activeTool = 'filter';
+    const look = button.dataset.look!;
+    const label = button.textContent!.trim();
+    // A new look keeps the current strength, so trying looks compares like with like. A look at
+    // 0% shows nothing, so the next one starts at full strength instead.
+    editor.updateFilter(look === 'original' ? null : { name: look as ImageFilterName, strength: editor.state.document.filter?.strength || 1 });
+    status(look === 'original' ? 'Filter removed.' : `${label} filter applied.`);
+  }), listen);
+  strengthItem.addEventListener('click', () => {
+    openSlideOut = strengthSlideOut;
+    syncControls();
+    strength.slider.focus({ preventScroll: true });
+  }, listen);
   // Opening the fields changes no document state, so the crop in progress stays open.
   cropArea.addEventListener('click', () => {
     openSlideOut = cropSlideOut;
@@ -809,6 +901,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (disposed) return;
     disposed = true;
     if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
+    if (thumbnailFrame !== null) cancelAnimationFrame(thumbnailFrame);
     ++loadVersion;
     events.abort();
     observer.disconnect();

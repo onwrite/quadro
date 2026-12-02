@@ -8,6 +8,9 @@ browser integration, lifecycle/error behavior, and release documentation.
 `0.1.0` are confirmed. Public distribution requires the maintainer's explicit
 instruction.** No packages have been published or release tags created by this work.
 
+Later changes, including Filters, which joined the 0.1.0 scope at the maintainer's
+request on 2026-12-02, postdate this review. Its validation must be repeated before release.
+
 ## Verified
 
 | Area | Evidence |

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments, updateImageGeometry } from '@onwrite/quadro-core';
+import { createImageDocument, identityMatrix, multiplyMatrices, planImageTransform, transformPoint, updateImageAdjustments, updateImageFilter, updateImageGeometry } from '@onwrite/quadro-core';
 import { createCanvasRenderer, createInteractiveRenderer } from '../src/renderer.js';
 
 const cleanup: (() => void)[] = [];
@@ -144,5 +144,24 @@ describe('interactive adjustment rendering', () => {
     expect(data(await decode(await interactive.exportPng(exposed)))).toEqual(data(await decode(await direct.exportPng(exposed))));
     interactive.dispose();
     expect(() => interactive.render(actual, document)).toThrow('disposed');
+  });
+  it('keeps each target\'s pixels when one raster is redrawn with other edits before the first is read', async () => {
+    const source = canvas(8, 4);
+    source.getContext('2d')!.fillStyle = 'rgb(80, 120, 160)';
+    source.getContext('2d')!.fillRect(0, 0, 8, 4);
+    const image = await createImageBitmap(source);
+    const direct = createCanvasRenderer('shared', image);
+    const interactive = createInteractiveRenderer('shared', image);
+    cleanup.push(() => image.close(), () => direct.dispose(), () => interactive.dispose());
+    const original = createImageDocument({ id: 'shared', width: 8, height: 4 });
+    const documents = [original, updateImageFilter(original, { name: 'warm', strength: 1 }),
+      updateImageAdjustments(original, { brightness: 0.4 }), updateImageFilter(original, { name: 'mono', strength: 1 })];
+    // Filter thumbnails draw like this: same size and placement, a different look each time.
+    const targets = documents.map(document => { const target = canvas(8, 4); interactive.render(target, document); return target; });
+    for (const [index, document] of documents.entries()) {
+      const expected = canvas(8, 4);
+      direct.render(expected, document);
+      expect(Array.from(data(targets[index]!)), `document ${index}`).toEqual(Array.from(data(expected)));
+    }
   });
 });

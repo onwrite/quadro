@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestContext } from 'vitest';
+import { imageFilterNames } from '@onwrite/quadro-core';
+import type { ImageAdjustments, ImageFilter } from '@onwrite/quadro-core';
 import { applyAdjustments } from '../src/adjustments.js';
 import { createGpuAdjustments } from '../src/gpu-adjustments.js';
 
@@ -49,22 +51,28 @@ describe.each([false, true])('optional GPU color pass (HTML fallback: %s)', html
     if (!gpu) return;
     const output = document.createElement('canvas'); output.width = pixels.width; output.height = pixels.height;
     try {
-      const cases = [
-        {}, { brightness: 0 }, { brightness: 2 }, { contrast: 0 }, { contrast: 2 },
-        { saturation: 0 }, { saturation: 0.5 }, { saturation: 2 }, { exposure: -2 }, { exposure: 2 },
-        { brightness: 1.4, contrast: 0.5, saturation: 1.8, exposure: 0.75 },
-        { brightness: 0.2, contrast: 1.8, saturation: 0.3, exposure: -1 },
+      const cases: [Partial<ImageAdjustments>, ImageFilter | null][] = [
+        ...[
+          {}, { brightness: 0 }, { brightness: 2 }, { contrast: 0 }, { contrast: 2 },
+          { saturation: 0 }, { saturation: 0.5 }, { saturation: 2 }, { exposure: -2 }, { exposure: 2 },
+          { brightness: 1.4, contrast: 0.5, saturation: 1.8, exposure: 0.75 },
+          { brightness: 0.2, contrast: 1.8, saturation: 0.3, exposure: -1 },
+        ].map(values => [values, null] as [Partial<ImageAdjustments>, null]),
+        ...imageFilterNames.map(name => [{}, { name, strength: 1 }] as [Partial<ImageAdjustments>, ImageFilter]),
+        [{}, { name: 'film', strength: 0.35 }],
+        [{ brightness: 1.3, saturation: 1.6, exposure: 0.5 }, { name: 'vivid', strength: 0.8 }],
+        [{ contrast: 0.4, saturation: 0 }, { name: 'warm', strength: 1 }],
       ];
-      for (const values of cases) {
+      for (const [values, filter] of cases) {
         const settings = { brightness: 1, contrast: 1, saturation: 1, exposure: 0, ...values };
         const expected = new Uint8ClampedArray(pixels.data);
-        applyAdjustments(expected, settings.brightness, settings.contrast, settings.saturation, settings.exposure, pixels.width);
-        expect(gpu.render(settings)).toBe(true);
+        applyAdjustments(expected, settings, filter, pixels.width);
+        expect(gpu.render(settings, filter)).toBe(true);
         output.getContext('2d')!.drawImage(gpu.canvas, 0, 0);
         const actual = output.getContext('2d')!.getImageData(0, 0, output.width, output.height).data;
         let maximum = 0;
         for (let i = 0; i < actual.length; i++) maximum = Math.max(maximum, Math.abs(actual[i]! - expected[i]!));
-        expect(maximum, JSON.stringify(settings)).toBeLessThanOrEqual(1);
+        expect(maximum, JSON.stringify({ settings, filter })).toBeLessThanOrEqual(1);
       }
     } finally { gpu.dispose(); }
     expect(gpu.render({ brightness: 1, contrast: 1, saturation: 1, exposure: 0 })).toBe(false);
@@ -81,7 +89,7 @@ describe.each([false, true])('optional GPU color pass (HTML fallback: %s)', html
     const settings = { brightness: 1.5, contrast: 0.5, saturation: 0.5, exposure: -0.5 };
     try {
       const expected = new ImageData(new Uint8ClampedArray(pixels.data), 16, 16);
-      applyAdjustments(expected.data, settings.brightness, settings.contrast, settings.saturation, settings.exposure, expected.width);
+      applyAdjustments(expected.data, settings, null, expected.width);
       cpu.getContext('2d')!.putImageData(expected, 0, 0);
       expect(gpu.render(settings)).toBe(true);
       output.getContext('2d')!.drawImage(gpu.canvas, 0, 0);

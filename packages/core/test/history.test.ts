@@ -7,6 +7,7 @@ import {
   planImageTransform,
   updateImageGeometry,
   updateImageAdjustments,
+  updateImageFilter,
 } from '../src/index.js';
 import type { ImageDocument, ImageGeometry } from '../src/index.js';
 
@@ -31,6 +32,24 @@ describe('image history', () => {
     history.commit(updateImageAdjustments(history.document, { [key]: original.adjustments[key] }));
     expect(history.commitTransaction()).toBe(original);
     expect(history.redo()).toBe(adjusted);
+  });
+
+  it('records filter looks and strengths and treats a transaction that restores the look as unchanged', () => {
+    const history = createImageHistory(initialDocument());
+    const original = history.document;
+    const film = history.commit(updateImageFilter(original, { name: 'film', strength: 1 }));
+    const faded = history.commit(updateImageFilter(film, { name: 'film', strength: 0.5 }));
+    expect(history.undo()).toBe(film);
+    expect(history.undo()).toBe(original);
+    expect(history.redo()).toBe(film);
+    history.beginTransaction();
+    history.commit(updateImageFilter(history.document, { name: 'film', strength: 0.25 }));
+    history.commit(updateImageFilter(history.document, { name: 'mono', strength: 1 }));
+    history.commit(updateImageFilter(history.document, { name: 'film', strength: 1 }));
+    expect(history.commitTransaction()).toBe(film);
+    expect(history.redo()).toBe(faded);
+    expect(history.commit(updateImageFilter(faded, null))).not.toBe(faded);
+    expect(history.undo()).toBe(faded);
   });
 
   it('walks backwards and forwards through complete edit snapshots in order', () => {

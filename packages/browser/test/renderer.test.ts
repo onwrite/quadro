@@ -4,12 +4,14 @@ import {
   createImageHistory,
   addAnnotation,
   identityMatrix,
+  imageFilterNames,
   multiplyMatrices,
   planImageTransform,
   scaleMatrix,
   translationMatrix,
   updateImageGeometry,
   updateImageAdjustments,
+  updateImageFilter,
 } from '@onwrite/quadro-core';
 import { createCanvasRenderer } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
@@ -446,6 +448,71 @@ describe('Canvas renderer pixels', () => {
       expect(chroma).toBeLessThan(previous);
       previous = chroma;
     }
+  });
+
+  it('blends every filter look by strength from exact original pixels to the full look, keeping alpha', async () => {
+    const colors = [red, green, blue, [128, 128, 128, 255], [200, 140, 90, 255], [40, 60, 30, 255], [230, 220, 250, 128], [10, 5, 20, 64]];
+    const { renderer, state } = await fixture(8, 1, colors);
+    const target = canvas(8, 1);
+    renderer.render(target, state);
+    const original = pixels(target);
+    for (const name of imageFilterNames) {
+      renderer.render(target, updateImageFilter(state, { name, strength: 1 }));
+      const full = pixels(target);
+      expect(full.some((pixel, index) => pixel.some((value, channel) => value !== original[index]![channel])), name).toBe(true);
+      renderer.render(target, updateImageFilter(state, { name, strength: 0.5 }));
+      const half = pixels(target);
+      for (let index = 0; index < colors.length; index++) {
+        expect(half[index]![3], name).toBe(original[index]![3]);
+        expect(full[index]![3], name).toBe(original[index]![3]);
+        for (let channel = 0; channel < 3; channel++) {
+          const [low, high] = [original[index]![channel]!, full[index]![channel]!].sort((x, y) => x - y);
+          // Dithering may round half a step past either end.
+          expect(half[index]![channel], `${name} ${index}`).toBeGreaterThanOrEqual(low! - 1);
+          expect(half[index]![channel], `${name} ${index}`).toBeLessThanOrEqual(high! + 1);
+        }
+      }
+      renderer.render(target, updateImageFilter(state, { name, strength: 0 }));
+      expect(pixels(target), name).toEqual(original);
+    }
+  });
+
+  it('keeps every filter look ordered along a gray ramp, with black and white in reach', async () => {
+    const ramp = Array.from({ length: 256 }, (_, value) => [value, value, value, 255]);
+    const { renderer, state } = await fixture(256, 1, ramp);
+    const target = canvas(256, 1);
+    for (const name of imageFilterNames) {
+      renderer.render(target, updateImageFilter(state, { name, strength: 1 }));
+      const output = pixels(target);
+      const lightness = output.map(pixel => 255 * oklab(pixel)[0]!);
+      for (let index = 1; index < 256; index++) {
+        if (index >= 8) expect(lightness[index], `${name} ${index}`).toBeGreaterThanOrEqual(lightness[index - 8]! - 0.01);
+        expect(lightness[index], `${name} ${index}`).toBeGreaterThanOrEqual(lightness[index - 1]! - 1.5);
+      }
+      // Faded looks lift black on purpose, but no look crushes or blows out the ends.
+      expect(Math.max(...output[0]!.slice(0, 3)), name).toBeLessThanOrEqual(name === 'fade' || name === 'film' ? 40 : 4);
+      expect(Math.min(...output[255]!.slice(0, 3)), name).toBeGreaterThanOrEqual(232);
+      if (name === 'mono' || name === 'noir') for (const [r, g, b] of output) expect([g, b], name).toEqual([r, r]);
+    }
+  });
+
+  it('applies the filter before Finetune, so later adjustments act on the filtered colours', async () => {
+    const colors = [[200, 140, 90, 255], [70, 110, 160, 255], [128, 128, 128, 255]];
+    const { renderer, state } = await fixture(3, 1, colors);
+    const target = canvas(3, 1);
+    // Warm tints grays; removing saturation afterwards leaves only grays.
+    renderer.render(target, updateImageFilter(state, { name: 'warm', strength: 1 }));
+    const [, , tinted] = pixels(target);
+    expect(tinted![0]).toBeGreaterThan(tinted![2]!);
+    renderer.render(target, updateImageAdjustments(updateImageFilter(state, { name: 'warm', strength: 1 }), { saturation: 0 }));
+    for (const [r, g, b] of pixels(target)) expect([g, b]).toEqual([r, r]);
+    // Mono drops colour first, so a saturation boost has nothing to restore.
+    renderer.render(target, updateImageAdjustments(updateImageFilter(state, { name: 'mono', strength: 1 }), { saturation: 2 }));
+    for (const [r, g, b] of pixels(target)) expect([g, b]).toEqual([r, r]);
+    const filtered = updateImageAdjustments(updateImageFilter(state, { name: 'film', strength: 0.75 }), { brightness: 1.3 });
+    const preview = canvas(3, 1);
+    renderer.render(preview, filtered);
+    expect(pixels(await decode(await renderer.exportPng(filtered)))).toEqual(pixels(preview));
   });
 
   it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {

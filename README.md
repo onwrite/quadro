@@ -3,7 +3,7 @@
 Quadro is an open-source, framework-independent image-editing SDK by Onwrite, with
 an embeddable interface. The first release's feature scope is frozen: load images,
 crop, rotate, flip, resize, adjust
-brightness/contrast/saturation/exposure, draw rectangles and lines, edit text on the
+brightness/contrast/saturation/exposure, apply filter looks, draw rectangles and lines, edit text on the
 image, undo/redo, revert, and export PNGs. The original image remains unchanged.
 
 `@onwrite/quadro` provides the complete editor through `mountEditor`, `loadImage`,

@@ -121,6 +121,7 @@ describe('image transform planning', () => {
       geometry: { ...createImageDocument(source).geometry, crop: { ...crop, width: 500 } },
       annotations: [],
       adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 },
+      filter: null,
     };
     expect(() => planImageTransform(invalid)).toThrow(RangeError);
     const oversized = createImageDocument({

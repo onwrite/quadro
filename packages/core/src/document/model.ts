@@ -33,11 +33,26 @@ export interface ImageAdjustments {
   readonly saturation: number;
 }
 
+/** The built-in filter looks, in display order. */
+export const imageFilterNames = ['vivid', 'warm', 'cool', 'fade', 'film', 'mono', 'noir', 'dramatic'] as const;
+
+/** One of the built-in filter looks. */
+export type ImageFilterName = typeof imageFilterNames[number];
+
+/** A preset colour look applied to source pixels before the adjustments. */
+export interface ImageFilter {
+  readonly name: ImageFilterName;
+  /** How much of the look applies: 0–1, where 0 leaves the image unchanged and 1 is the full look. */
+  readonly strength: number;
+}
+
 /** Serializable, immutable image state. It contains neither image resources nor viewport state. */
 export interface ImageDocument {
   readonly source: ImageSource;
   readonly geometry: ImageGeometry;
   readonly adjustments: ImageAdjustments;
+  /** The filter look applied before the adjustments, or null for none. */
+  readonly filter: ImageFilter | null;
   /** Back-to-front leaf nodes; their transforms map local geometry into output space. */
   readonly annotations: readonly Annotation[];
 }
@@ -98,6 +113,16 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
   if (!Number.isFinite(exposure) || exposure < -2 || exposure > 2) {
     throw new RangeError('Exposure must be finite stops between -2 and 2.');
   }
+  // Snapshots from before filters existed have none.
+  const filter = document.filter === undefined ? null : document.filter;
+  if (filter !== null) {
+    if (typeof filter !== 'object' || !(imageFilterNames as readonly unknown[]).includes(filter.name)) {
+      throw new TypeError(`Filter name must be one of: ${imageFilterNames.join(', ')}.`);
+    }
+    if (!Number.isFinite(filter.strength) || filter.strength < 0 || filter.strength > 1) {
+      throw new RangeError('Filter strength must be a finite value between 0 and 1.');
+    }
+  }
 
   return Object.freeze({
     source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
@@ -111,6 +136,7 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
         : Object.freeze({ width: outputSize.width, height: outputSize.height }),
     }),
     adjustments: Object.freeze({ brightness, contrast, saturation, exposure }),
+    filter: filter === null ? null : Object.freeze({ name: filter.name, strength: filter.strength }),
     annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
@@ -137,6 +163,7 @@ export function createImageDocument(
     },
     annotations,
     adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 },
+    filter: null,
   });
 }
 

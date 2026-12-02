@@ -12,6 +12,13 @@ const firefoxLaunchOptions = process.platform === 'darwin'
   ? { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome } } : {};
 
 export default defineConfig({
+  // Test the core package's source, not its last build, so a core change is always what these
+  // tests exercise.
+  resolve: {
+    alias: [
+      { find: /^@onwrite\/quadro-core$/, replacement: fileURLToPath(new URL('../core/src/index.ts', import.meta.url)) },
+    ],
+  },
   test: {
     browser: {
       enabled: true,

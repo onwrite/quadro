@@ -1,5 +1,5 @@
-import { adjustmentTables } from './adjustments.js';
-import type { AffineMatrix, ImageAdjustments } from '@onwrite/quadro-core';
+import { adjustmentTables, filterRecipes, warmthGains } from './adjustments.js';
+import type { AffineMatrix, ImageAdjustments, ImageFilter } from '@onwrite/quadro-core';
 
 const vertex = `#version 300 es
 void main() {
@@ -20,6 +20,14 @@ uniform float contrastPivot;
 uniform float dither[64];
 uniform vec3 toSourceX;
 uniform vec3 toSourceY;
+// The filter look: whether it applies, white balance gains, brightness and contrast curve
+// amounts, Oklab chroma factor, shadow and highlight tints, and fade and strength.
+uniform bool filterOn;
+uniform vec3 filterGains;
+uniform vec2 filterTone;
+uniform float filterChroma;
+uniform vec4 filterTints;
+uniform vec2 filterMix;
 out vec4 color;
 
 float decode(float value) {
@@ -92,11 +100,56 @@ vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
   float t = amount * share / sqrt(sqrt(1.0 + share * share * share * share));
   return rgb + t * (first + t * (second + t * third));
 }
+// A colour past white fades toward white at the same luminance.
+vec3 fitWhite(vec3 rgb) {
+  float peak = max(rgb.r, max(rgb.g, rgb.b));
+  if (peak <= 1.0) return rgb;
+  float target = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  return target + (rgb - target) * ((1.0 - target) / (peak - target));
+}
+// A colour outside sRGB blends toward the neutral of its Oklab lightness until it fits.
+vec3 fitNeutral(vec3 rgb, float lightness) {
+  float minimum = min(rgb.r, min(rgb.g, rgb.b));
+  float maximum = max(rgb.r, max(rgb.g, rgb.b));
+  if (minimum >= 0.0 && maximum <= 1.0) return rgb;
+  float gray = lightness * lightness * lightness;
+  float scale = min(1.0, min(minimum < 0.0 ? gray / (gray - minimum) : 1.0,
+    maximum > 1.0 ? (1.0 - gray) / (maximum - gray) : 1.0));
+  return gray + (rgb - gray) * scale;
+}
+// Oklab lightness and a/b chroma of linear RGB.
+float oklab(vec3 rgb, out vec2 chroma) {
+  vec3 lms = pow(vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+    dot(rgb, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+    dot(rgb, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
+  chroma = vec2(dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+    dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+  return dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468));
+}
+vec3 filterPixel(vec3 original) {
+  vec3 rgb = fitWhite(original * filterGains);
+  if (filterTone.x != 0.0) rgb = tone(rgb, filterTone.x, false);
+  if (filterTone.y != 0.0) rgb = tone(rgb, filterTone.y, true);
+  bool tinted = any(notEqual(filterTints, vec4(0.0)));
+  if ((filterChroma != 1.0 || tinted) && (tinted || !(rgb.r == rgb.g && rgb.g == rgb.b))) {
+    vec2 chroma;
+    float lightness = oklab(rgb, chroma);
+    if (filterChroma > 1.0) rgb = boost(rgb, lightness, chroma, filterChroma - 1.0);
+    else {
+      float shade = (1.0 - lightness) * (1.0 - lightness);
+      vec3 root = roots(lightness, chroma * filterChroma + filterTints.xy * shade + filterTints.zw * lightness * lightness);
+      rgb = fitNeutral(lmsToRgb(root * root * root), lightness);
+    }
+  }
+  rgb = filterMix.x + (1.0 - filterMix.x) * rgb;
+  return original + (rgb - original) * filterMix.y;
+}
 void main() {
   ivec2 coordinate = ivec2(gl_FragCoord.xy);
   coordinate.y = textureSize(sourcePixels, 0).y - 1 - coordinate.y;
   vec4 source = texelFetch(sourcePixels, coordinate, 0);
   vec3 rgb = vec3(decode(source.r), decode(source.g), decode(source.b));
+  if (filterOn) rgb = filterPixel(rgb);
   if (settings.w != 0.0) {
     float gain = exp2(settings.w);
     float exposed = dot(rgb, vec3(0.2126, 0.7152, 0.0722)) * gain;
@@ -105,35 +158,18 @@ void main() {
       float excess = exposed - 0.75;
       gain *= (0.75 + excess / (1.0 + shoulder * excess)) / exposed;
     }
-    rgb *= gain;
-    float peak = max(rgb.r, max(rgb.g, rgb.b));
-    if (peak > 1.0) {
-      float target = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-      rgb = target + (rgb - target) * ((1.0 - target) / (peak - target));
-    }
+    rgb = fitWhite(rgb * gain);
   }
   if (settings.x != 1.0) rgb = tone(rgb, settings.x - 1.0, false);
   if (settings.y != 1.0) rgb = tone(rgb, 6.0 * (settings.y - 1.0), true);
   if (settings.z != 1.0 && !(rgb.r == rgb.g && rgb.g == rgb.b)) {
-    vec3 lms = pow(vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
-      dot(rgb, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
-      dot(rgb, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
-    float lightness = dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468));
-    vec2 chroma = vec2(dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
-      dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+    vec2 chroma;
+    float lightness = oklab(rgb, chroma);
     if (settings.z == 0.0) rgb = vec3(lightness * lightness * lightness);
     else if (settings.z > 1.0) rgb = boost(rgb, lightness, chroma, settings.z - 1.0);
     else {
       vec3 lmsRoot = roots(lightness, chroma * settings.z);
-      rgb = lmsToRgb(lmsRoot * lmsRoot * lmsRoot);
-      float minimum = min(rgb.r, min(rgb.g, rgb.b));
-      float maximum = max(rgb.r, max(rgb.g, rgb.b));
-      if (minimum < 0.0 || maximum > 1.0) {
-        float gray = lightness * lightness * lightness;
-        float scale = min(1.0, min(minimum < 0.0 ? gray / (gray - minimum) : 1.0,
-          maximum > 1.0 ? (1.0 - gray) / (maximum - gray) : 1.0));
-        rgb = gray + (rgb - gray) * scale;
-      }
+      rgb = fitNeutral(lmsToRgb(lmsRoot * lmsRoot * lmsRoot), lightness);
     }
   }
   // Match Uint8ClampedArray quantization, with the CPU's ordered dither at the same source
@@ -225,15 +261,29 @@ export function createGpuAdjustments(pixels: ImageData, toSource: AffineMatrix =
     gl.uniform3f(gl.getUniformLocation(program, 'toSourceX'), toSource.a, toSource.c, toSource.e);
     gl.uniform3f(gl.getUniformLocation(program, 'toSourceY'), toSource.b, toSource.d, toSource.f);
     const settings = gl.getUniformLocation(program, 'settings');
+    const filterUniforms = {
+      on: gl.getUniformLocation(program, 'filterOn'), gains: gl.getUniformLocation(program, 'filterGains'),
+      tone: gl.getUniformLocation(program, 'filterTone'), chroma: gl.getUniformLocation(program, 'filterChroma'),
+      tints: gl.getUniformLocation(program, 'filterTints'), mix: gl.getUniformLocation(program, 'filterMix'),
+    };
     gl.viewport(0, 0, pixels.width, pixels.height);
     gl.disable(gl.DITHER);
     if (gl.getError() !== gl.NO_ERROR) throw new Error('GPU texture upload failed.');
     return {
       canvas,
-      render(adjustments: ImageAdjustments): boolean {
+      render(adjustments: ImageAdjustments, filter: ImageFilter | null = null): boolean {
         if (disposed || gl.isContextLost()) return false;
         try {
           gl.uniform4f(settings, adjustments.brightness, adjustments.contrast, adjustments.saturation, adjustments.exposure);
+          const recipe = filter && filter.strength > 0 ? filterRecipes[filter.name] : null;
+          gl.uniform1i(filterUniforms.on, recipe ? 1 : 0);
+          if (recipe) {
+            gl.uniform3fv(filterUniforms.gains, warmthGains(recipe.warmth));
+            gl.uniform2f(filterUniforms.tone, recipe.brightness, recipe.contrast);
+            gl.uniform1f(filterUniforms.chroma, recipe.chroma);
+            gl.uniform4f(filterUniforms.tints, ...recipe.shadows, ...recipe.highlights);
+            gl.uniform2f(filterUniforms.mix, recipe.fade, filter!.strength);
+          }
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           return !gl.isContextLost();
         } catch { return false; }

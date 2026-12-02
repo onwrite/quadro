@@ -96,6 +96,7 @@ describe('Editor controller', () => {
       outputSize: { width: 3, height: 4 },
     });
     editor.updateAdjustments({ brightness: 0.5, contrast: 1.5, saturation: 0.25, exposure: 1 });
+    editor.updateFilter({ name: 'film', strength: 0.5 });
     const edited = editor.state.document;
     const observed: EditorState[] = [];
     editor.subscribe(state => observed.push(state));
@@ -169,6 +170,50 @@ describe('Editor controller', () => {
     expect(editor.state).toBe(state);
     editor.dispose();
     expect(() => editor.updateAdjustments({ brightness: 1 })).toThrow('disposed');
+  });
+
+  it('filters image pixels but not annotations, coalesces strength drafts, and draws thumbnails without editing', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture({}, [box('box')]);
+    const target = canvas();
+    editor.setPreview(target);
+    frames.flush();
+    const original = editor.state.document;
+    const isGray = ([r, g, b]: number[]) => g === r && b === r;
+    const mono = editor.updateFilter({ name: 'mono', strength: 1 }).document;
+    expect(mono.filter).toEqual({ name: 'mono', strength: 1 });
+    frames.flush();
+    await expect.poll(() => isGray(pixels(target)[1]!) && pixels(target)[1]![0] !== 0).toBe(true);
+    expect(pixels(target)[0]).toEqual(green);
+    const exported = pixels(await decode(await editor.exportPng()));
+    expect(exported).toEqual(pixels(target));
+    editor.beginTransaction();
+    editor.updateFilter({ name: 'mono', strength: 0.5 });
+    editor.updateFilter({ name: 'mono', strength: 0.25 });
+    expect(editor.commitTransaction().document.filter).toEqual({ name: 'mono', strength: 0.25 });
+    expect(editor.undo().document).toBe(mono);
+    expect(editor.undo().document).toBe(original);
+    expect(editor.redo().document).toBe(mono);
+
+    const state = editor.state;
+    const thumbnail = canvas(4, 4);
+    editor.renderFilterThumbnail(thumbnail, null);
+    // The 2×1 image covers the square, centred, without the annotation.
+    for (const row of [0, 3]) {
+      const [left, right] = [pixels(thumbnail)[row * 4]!, pixels(thumbnail)[row * 4 + 3]!];
+      expect(left[0]).toBeGreaterThan(left[2]!);
+      expect(right[2]).toBeGreaterThan(right[0]!);
+      expect([left[1], right[1], left[3], right[3]]).toEqual([0, 0, 255, 255]);
+    }
+    editor.renderFilterThumbnail(thumbnail, { name: 'noir', strength: 1 });
+    expect(pixels(thumbnail).every(isGray)).toBe(true);
+    expect(editor.state).toBe(state);
+    expect(() => editor.updateFilter({ name: 'sepia', strength: 1 } as never)).toThrow(TypeError);
+    expect(() => editor.updateFilter({ name: 'film', strength: 2 })).toThrow(RangeError);
+    expect(editor.state).toBe(state);
+    editor.dispose();
+    expect(() => editor.updateFilter(null)).toThrow('disposed');
+    expect(() => editor.renderFilterThumbnail(thumbnail, null)).toThrow('disposed');
   });
 
   it('previews and exports live geometry/annotation drafts while committing one undo step', async () => {

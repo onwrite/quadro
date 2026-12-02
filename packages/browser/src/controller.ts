@@ -1,8 +1,11 @@
 import {
   addAnnotation, createImageDocument, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
-  reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageGeometry,
+  reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageFilter, updateImageGeometry,
 } from '@onwrite/quadro-core';
-import type { AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageGeometry, Point } from '@onwrite/quadro-core';
+import type {
+  AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageFilter, ImageGeometry, Point,
+} from '@onwrite/quadro-core';
+import { neutralEdits } from './adjustments.js';
 import { hitTestAnnotation } from './hit-test.js';
 import type { AnnotationHitTestOptions } from './hit-test.js';
 import { createCanvasRenderer, createInteractiveRenderer, presentFrame } from './renderer.js';
@@ -33,6 +36,8 @@ export interface EditorController {
   readonly updateGeometry: (changes: Partial<ImageGeometry>) => EditorState;
   /** Applies one pixel-adjustment patch, or updates an active transaction. */
   readonly updateAdjustments: (changes: Partial<ImageAdjustments>) => EditorState;
+  /** Applies a filter look, or removes it with null, as one undo step or within an active transaction. */
+  readonly updateFilter: (filter: ImageFilter | null) => EditorState;
   /** Annotation commands commit one step, or update a transaction. Nodes are complete replacements. */
   readonly addAnnotation: (annotation: Annotation) => EditorState;
   readonly updateAnnotation: (annotation: Annotation) => EditorState;
@@ -58,6 +63,11 @@ export interface EditorController {
   readonly subscribe: (listener: (state: EditorState) => void) => () => void;
   /** Sets/replaces the caller-sized preview and schedules a draw; null detaches it. */
   readonly setPreview: (target: CanvasTarget | null, options?: CanvasRenderOptions) => void;
+  /**
+   * Draws the current image with another filter look into a small canvas, filling it and centred,
+   * for a filter thumbnail. Uses the current geometry and adjustments and leaves out annotations.
+   */
+  readonly renderFilterThumbnail: (target: CanvasTarget, filter: ImageFilter | null) => void;
   /** Exports the current document independently of pending preview draws. */
   readonly exportPng: () => Promise<Blob>;
   /** Cancels active drafts and pending previews, then releases owned resources. Idempotent. */
@@ -108,6 +118,8 @@ export function createEditorController(
   let finalInteractiveDocument: ImageDocument | null = null;
   let adjustmentEpoch = 0;
   let interactiveRenderer: ReturnType<typeof createInteractiveRenderer> | null = null;
+  // Thumbnails keep their own small cache so they never evict the preview's.
+  let thumbnailRenderer: ReturnType<typeof createInteractiveRenderer> | null = null;
   let background: ReturnType<typeof createRenderWorker> | null = null;
   let workerDisabled = false;
   let exports = 0;
@@ -147,8 +159,7 @@ export function createEditorController(
   }
 
   function workerFor(document: ImageDocument): ReturnType<typeof createRenderWorker> | null {
-    const { brightness, contrast, saturation, exposure } = document.adjustments;
-    if (workerDisabled || brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return null;
+    if (workerDisabled || neutralEdits(document.adjustments, document.filter)) return null;
     if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') return null;
     if (!background) {
       try { background = createRenderWorker(document.source.id, image); }
@@ -262,9 +273,8 @@ export function createEditorController(
     // If release overtakes the worker, show the final slider value at display
     // resolution before spending time on the source-quality refinement.
     if (refine && !documentChanged) finalInteractiveDocument = document;
-    const { brightness, contrast, saturation, exposure } = document.adjustments;
     if (transactionChanged || documentChanged && (!adjustmentOnly || !history.isTransactionActive ||
-      brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0)) {
+      neutralEdits(document.adjustments, document.filter))) {
       adjustmentEpoch++;
       interactiveAdjustments = false;
     } else if (documentChanged && adjustmentOnly) interactiveAdjustments = true;
@@ -307,6 +317,11 @@ export function createEditorController(
       assertActive();
       assertNoDrag();
       return commit(updateImageAdjustments(history.document, changes), true);
+    },
+    updateFilter(filter: ImageFilter | null): EditorState {
+      assertActive();
+      assertNoDrag();
+      return commit(updateImageFilter(history.document, filter), true);
     },
     addAnnotation(annotation: Annotation): EditorState {
       assertActive();
@@ -415,6 +430,16 @@ export function createEditorController(
       listeners.add(subscription);
       return () => { listeners.delete(subscription); };
     },
+    renderFilterThumbnail(target: CanvasTarget, filter: ImageFilter | null): void {
+      assertActive();
+      const document = { ...history.document, filter, annotations: [] };
+      const { width, height } = planImageTransform(document).outputSize;
+      const scale = Math.max(target.width / width, target.height / height);
+      thumbnailRenderer ??= createInteractiveRenderer(document.source.id, image);
+      thumbnailRenderer.render(target, document, {
+        outputToCanvas: { a: scale, b: 0, c: 0, d: scale, e: (target.width - width * scale) / 2, f: (target.height - height * scale) / 2 },
+      });
+    },
     setPreview(target: CanvasTarget | null, options: CanvasRenderOptions = {}): void {
       assertActive();
       if (target === null) {
@@ -485,6 +510,7 @@ export function createEditorController(
       }
       background?.dispose();
       interactiveRenderer?.dispose();
+      thumbnailRenderer?.dispose();
       if (exports === 0) renderer.dispose();
     },
   });

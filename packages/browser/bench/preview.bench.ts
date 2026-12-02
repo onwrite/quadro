@@ -64,8 +64,7 @@ it('records full-resolution kernel, rendering, and controller latency on a local
                 const adjusted = updateImageAdjustments(document, { [key]: value });
                 working.set(original.data);
                 const startKernel = performance.now();
-                applyAdjustments(working, adjusted.adjustments.brightness, adjusted.adjustments.contrast,
-                  adjusted.adjustments.saturation, adjusted.adjustments.exposure, original.width);
+                applyAdjustments(working, adjusted.adjustments, adjusted.filter, original.width);
                 kernel.push(performance.now() - startKernel);
                 const startRender = performance.now();
                 renderer.render(target, adjusted, options);

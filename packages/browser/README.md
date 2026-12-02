@@ -36,8 +36,9 @@ Native context allocation, decoding, or PNG encoding failures propagate to the c
 
 ## Pixel adjustments
 
-Exposure, brightness, contrast, and saturation apply in that order to original
-source RGB before crop/geometry sampling. All stages share one linear-light pass.
+A filter look, then exposure, brightness, contrast, and saturation apply in that order to
+original source RGB before crop/geometry sampling. All stages share one linear-light pass.
+Filters are described in their own section below.
 
 Exposure is measured in stops from −2 to +2, with 0 neutral. Its linear gain is
 `G = 2^exposure`. Negative stops apply that gain directly, including to white.
@@ -110,9 +111,9 @@ all, so no channel reaches the gamut edge. The GPU pass runs the same search. Gr
 color conversion to avoid tint from round-off. This is not the CSS gamut-mapping algorithm.
 
 All intermediate values remain floating point. Conversion back to sRGB and 8-bit
-rounding happen once after all four stages. Brightness, contrast, and saturation accept finite values
+rounding happen once after the filter and all four stages. Brightness, contrast, and saturation accept finite values
 from 0 to 2, with 1 neutral; exposure accepts −2 to +2 stops, with 0 neutral. Alpha is retained.
-When all factors are neutral, the existing draw path is used. Non-neutral adjustments
+When all factors are neutral and there is no filter, the existing draw path is used. Non-neutral edits
 use an isolated source-region canvas and native `ImageData`; Canvas filter support is
 not required. The original bitmap is unchanged and annotations draw after adjustment,
 retaining their own colors and opacity.
@@ -121,14 +122,14 @@ A shared 256-entry decoding table and interpolated 4097-entry encoding table avo
 per-pixel powers. The encoding approximation differs from the exact sRGB curve by
 less than 0.005 of an 8-bit channel value. Brightness-only and contrast-only edits
 bypass Oklab conversion.
-All four stages traverse image pixels once, with no extra full-image adjustment buffer.
+The filter and all four stages traverse image pixels once, with no extra full-image adjustment buffer.
 Perceptual saturation and headroom compression cost more than simple RGB arithmetic.
 The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller
 uses background processing as described below.
 
-One derived buffer is cached by integer source region and all four adjustment values.
-Viewport, rotation, flip, and resize changes reuse it; changing any factor processes the original again,
+One derived buffer is cached by integer source region, all four adjustment values, and the filter.
+Viewport, rotation, flip, and resize changes reuse it; changing any factor or the filter processes the original again,
 avoiding cumulative rounding. Settled previews and export share this source and drawing
 path. Adjustment gestures use the temporary preview sampling described below.
 
@@ -137,6 +138,40 @@ their appearance. The other neutral values are unchanged. Earlier development sn
 with non-neutral adjustments render differently under these curves, perceptual
 grayscale, and gamut reduction; there is no legacy RGB mode. Intermediate clipping
 and rounding between stages have also been removed.
+
+## Filters
+
+A filter is a preset look applied to the original linear RGB before exposure, so
+Finetune adjusts the filtered colours. Each look is a fixed recipe of these steps, in
+order:
+
+1. **White balance.** Warmth `w` scales red by `1 + 0.2w` and blue by `1 - 0.25w`,
+   normalised so luminance is unchanged. A colour pushed past white fades toward white
+   at the same luminance, as exposure does.
+2. **Tone.** The brightness and contrast curves from Pixel adjustments, with their
+   amounts `t` (−1 to 1) and `K` (−6 to 6) given directly.
+3. **Colour.** Oklab chroma is multiplied by a factor: 0 gives black and white, and
+   above 1 the saturation boost with its headroom bound applies. Shadow and highlight
+   tints add small Oklab a/b offsets weighted by `(1 − L)²` and `L²`, so neither black
+   nor white takes a cast. Reduced chroma uses the same gamut fit as saturation.
+4. **Fade.** A lifted black point `f` maps each channel `v` to `f + (1 − f) v`.
+
+Strength `s` then blends linearly in linear light from the unfiltered colour to the
+full look: `v' = v + s (look(v) − v)`. Strength 0 leaves every pixel unchanged.
+
+| Look | Warmth | Brightness | Contrast | Chroma | Tints and fade |
+| --- | --- | --- | --- | --- | --- |
+| `vivid` | 0 | 0.05 | 1.2 | 1.35 | — |
+| `warm` | 0.75 | 0.05 | 0 | 1.08 | — |
+| `cool` | −0.5 | 0 | 0.3 | 0.95 | — |
+| `fade` | 0.05 | 0.08 | −1.2 | 0.8 | fade 0.016 |
+| `film` | 0.2 | 0 | 0.6 | 0.85 | teal shadows, warm highlights, fade 0.015 |
+| `mono` | 0 | 0 | 0.6 | 0 | — |
+| `noir` | 0 | −0.25 | 3 | 0 | — |
+| `dramatic` | −0.1 | −0.15 | 2.4 | 0.8 | — |
+
+Every look keeps gray ramps ordered. The optional GPU pass evaluates the same recipe,
+and native tests bound its difference from the CPU reference to one byte for every look.
 
 ## Annotation drawing
 
@@ -260,6 +295,7 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | `state` | Stable, immutable `EditorState` with `document`, `canUndo`, `canRedo`, `isTransactionActive`, `selectedAnnotationId`, and `isDraggingAnnotation`. Replaced by document, history, or interaction changes; readable after disposal. |
 | `updateGeometry(patch)` | Validates renderable geometry, applies the edit, and returns its state snapshot. |
 | `updateAdjustments(patch)` | Applies validated pixel adjustments as one edit, or updates an active transaction. |
+| `updateFilter(filter)` | Applies a validated filter look, or removes it with `null`, as one edit, or updates an active transaction. |
 | `addAnnotation(node)` | Appends a complete node. |
 | `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
 | `removeAnnotation(id)` | Removes a node. |
@@ -271,9 +307,10 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | `commitTransaction()` | Records the final draft as one undo step and closes the transaction. Identical final values add no step and preserve redo. |
 | `cancelTransaction()` | Restores the starting document, preserves its history, and closes the transaction. |
 | `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops; calls during a transaction throw. |
-| `revert()` | Restores full source geometry, neutral adjustments, and no annotations as one undo step, or updates an active transaction. Clears selection. An unchanged document preserves redo. Resolve annotation drags before calling. |
+| `revert()` | Restores full source geometry, neutral adjustments, no filter, and no annotations as one undo step, or updates an active transaction. Clears selection. An unchanged document preserves redo. Resolve annotation drags before calling. |
 | `subscribe(listener)` | Synchronous change notifications with immutable snapshots; returns an idempotent unsubscribe function. Does not emit the initial state. |
 | `setPreview(target, renderOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported options and all six viewport coefficients, including from a native `DOMMatrix`. Pass `null` to detach and cancel pending work. |
+| `renderFilterThumbnail(target, filter)` | Draws the current image with `filter` (or none) into a small caller-sized canvas, scaled to cover it and centred, for a look's thumbnail. Uses the current geometry and adjustments, leaves out annotations, and changes no state. Uses its own small cache, so it never evicts the preview's. |
 | `exportPng()` | Exports the document snapshot at invocation. Independent of viewport settings and pending preview frames. |
 | `dispose()` | Silently cancels active drafts and pending draws, removes subscribers, and disposes the renderer. Idempotent; subsequent commands throw/reject. Leaves the caller's canvas and bitmap intact. |
 
@@ -293,10 +330,10 @@ removal, and reordering; added ids must be unique and indices must be in range.
 
 ### Background processing
 
-The controller lazily creates a module Web Worker for non-neutral adjustment previews
-and exports. The worker owns a private bitmap clone and uses the same Canvas renderer
+The controller lazily creates a module Web Worker for previews and exports with
+non-neutral adjustments or a filter. The worker owns a private bitmap clone and uses the same Canvas renderer
 for source adjustment, geometry, annotation paint, and PNG encoding. Previews and exports
-with all four adjustments neutral retain the synchronous draw path. No browser
+with all four adjustments neutral and no filter retain the synchronous draw path. No browser
 resource enters the document or history, and no dependency or public API is needed.
 
 Only one adjusted preview is in flight. Further edits replace the pending request;
@@ -615,9 +652,12 @@ and hold frame delivery to check gesture progress, final-value feedback/refineme
 latest-request coalescing, cancellation, target replacement,
 bitmap cleanup, exports surviving disposal, and synchronous fallback. Interactive
 renderer tests cover fine-detail retention, zoom/resizing, fractional/rotated crops, alpha, annotation
-coordinates, unadjusted source reuse, and exact source-quality PNG export.
+coordinates, unadjusted source reuse, exact source-quality PNG export, and one raster drawn
+into several targets with different edits, as filter thumbnails do.
 GPU tests compare color ramps, random colors, gamut boundaries, combined controls,
-all alpha levels, and context loss against the CPU reference. Renderer tests check
+every filter look, all alpha levels, and context loss against the CPU reference.
+Filter tests check exact pixels at strength 0, blending by strength, ordered gray ramps
+for every look, the filter-before-Finetune order, and preview/PNG agreement. Renderer tests check
 same-frame CPU recovery when GPU access is unavailable or lost.
 Transaction tests cover grouped geometry/scene/adjustment edits, cancellation, no-op groups,
 redo preservation, subscriber ordering, live draft pixels, and disposal.

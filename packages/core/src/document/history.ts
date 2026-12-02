@@ -30,6 +30,7 @@ function sameEdits(left: ImageDocument, right: ImageDocument): boolean {
     left.adjustments.brightness === right.adjustments.brightness &&
     left.adjustments.contrast === right.adjustments.contrast &&
     left.adjustments.saturation === right.adjustments.saturation &&
+    left.filter?.name === right.filter?.name && left.filter?.strength === right.filter?.strength &&
     sameGeometry(left.geometry, right.geometry) && sameAnnotations(left.annotations, right.annotations);
 }
 

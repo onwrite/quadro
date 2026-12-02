@@ -108,6 +108,18 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .tune-tabs button[aria-pressed="true"] { background: var(--selected); border-color: var(--line-selected); color: var(--text-strong); }
 .tune-tabs button[aria-pressed="true"]:disabled { opacity: 1; }
 .tune-tabs svg { display: none; }
+/* Filters: the strength slider beside a strip of looks, each with a thumbnail of the photo. */
+.filter-panel { display: flex; align-items: center; justify-content: center; gap: 16px; min-width: 0; }
+.strength-area { display: contents; }
+.strength-item { display: none; }
+.strength-card { flex: 0 0 200px; min-width: 0; }
+.strength-card .adjustment-slider { width: 100%; }
+.filter-looks { display: flex; gap: 4px; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
+.filter-looks::-webkit-scrollbar { display: none; }
+.look-item { flex: 0 0 auto; flex-direction: column; gap: 4px; padding: 4px 4px 2px; border: 0; border-radius: var(--r-md); color: var(--text-muted); font-size: var(--fs-xs); }
+.look-thumb { display: block; width: 64px; height: 44px; border-radius: var(--r-sm); background: var(--raised); }
+.look-item[aria-pressed="true"] { color: var(--text-strong); }
+.look-item[aria-pressed="true"] .look-thumb { outline: 2px solid var(--on); outline-offset: 1px; }
 .geometry-tools { display: flex; justify-content: center; align-items: center; gap: 4px; }
 .geometry-tools > button { min-height: var(--h-md); }
 .divider { width: 1px; height: 20px; background: var(--line); margin: 0 8px; }
@@ -218,13 +230,15 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .workbench .tool-dock { --raised: var(--bg); grid-column: 3; grid-row: 2 / 4; display: block; min-height: 0; padding: 0; }
   .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: 100%; max-width: none; padding: 0 20px 24px 8px; }
   .finetune-panel > .tool-options, .resize-panel .tool-options, .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { display: none; }
-  .tune-tabs button, .geometry-tools button, .crop-area, .add-tools button, .style-item, .size-item, .natural-size { position: relative; width: 80px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
+  .tune-tabs button, .geometry-tools button, .crop-area, .add-tools button, .style-item, .size-item, .natural-size, .strength-item, .look-item { position: relative; width: 80px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
   .tune-tabs svg, .geometry-tools svg, .crop-area svg, .add-tools svg, .style-item svg, .size-item svg, .natural-size svg { display: block; width: 22px; height: 22px; }
   .tune-tabs { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
   .tune-tabs button[aria-pressed] { background: transparent; color: var(--text-muted); }
   .tune-tabs button[aria-pressed="true"]:disabled { opacity: .38; }
   .tune-tabs button:enabled:hover, .tune-tabs button:focus-visible, .geometry-tools button:enabled:hover, .geometry-tools button:focus-visible,
   .add-tools button:enabled:hover, .add-tools button:focus-visible, .natural-size:enabled:hover, .natural-size:focus-visible,
+  .look-item:enabled:hover, .look-item:focus-visible,
+  .strength-area:hover > .strength-item:enabled, .strength-area:focus-within > .strength-item, .strength-area[data-open] > .strength-item,
   .size-area:hover > .size-item:enabled, .size-area:focus-within > .size-item, .size-area[data-open] > .size-item,
   .crop-controls:hover > .crop-area:enabled, .crop-controls:focus-within > .crop-area, .crop-controls[data-open] > .crop-area,
   .style-controls:hover > .style-item:enabled, .style-controls:focus-within > .style-item, .style-controls[data-open] > .style-item, .style-controls:has(:popover-open) > .style-item,
@@ -255,19 +269,21 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .crop-panel .geometry-tools button, .crop-area { height: 72px; gap: 5px; white-space: normal; line-height: 13px; }
   .orientation-label, .crop-area span { display: block; width: min-content; text-align: center; }
   .crop-controls, .style-controls { position: relative; display: block; margin-top: 16px; }
-  .size-area { position: relative; display: block; }
-  .crop-area, .style-item, .size-item, .natural-size { display: flex; }
-  .crop-fields, .style-card, .size-fields { position: absolute; z-index: 2; top: 50%; right: calc(100% + 12px); width: 280px;
+  .size-area, .strength-area { position: relative; display: block; }
+  .crop-area, .style-item, .size-item, .natural-size, .strength-item { display: flex; }
+  .crop-fields, .style-card, .size-fields, .strength-card { position: absolute; z-index: 2; top: 50%; right: calc(100% + 12px); width: 280px;
     visibility: hidden; opacity: 0; translate: 16px -50%; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
   /* The style card draws its surface on the selected object's fieldset, so color pickers open beside it. */
-  .crop-fields, .size-fields, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); }
+  .crop-fields, .size-fields, .strength-card, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); }
   .crop-fields, .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
   .style-card { display: block; }
   .style-card > .annotation-controls { padding: 16px; }
-  .crop-fields::after, .style-card::after, .size-fields::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
+  .crop-fields::after, .style-card::after, .size-fields::after, .strength-card::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
   /* The style card also stays while its color picker is open, since the picker opens beside it. */
   .crop-controls:hover > .crop-fields, .crop-controls:focus-within > .crop-fields, .crop-controls[data-open] > .crop-fields,
   .size-area:hover > .size-fields, .size-area:focus-within > .size-fields, .size-area[data-open] > .size-fields,
+  .strength-area:hover > .strength-card, .strength-area:focus-within > .strength-card, .strength-area[data-open] > .strength-card,
+  .strength-area:has(:active) > .strength-card,
   .style-controls:hover > .style-card, .style-controls:focus-within > .style-card, .style-controls[data-open] > .style-card,
   .style-controls:has(:popover-open) > .style-card { visibility: visible; opacity: 1; translate: 0 -50%; transition: opacity .15s ease, translate .15s ease, visibility 0s; }
   .crop-fields label, .size-fields > label:not(.aspect-lock) { gap: 8px; font-size: var(--fs-sm); }
@@ -281,6 +297,14 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .shape-controls, .shape-controls[data-kind="line"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .fill-controls { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .annotation-controls .fill-toggle { min-height: var(--h-md); }
+  /* Filters: Strength shows its value and slides out its slider; the looks scroll when they do not fit.
+     Size containment keeps the long looks column from growing an auto-height editor. */
+  .filter-panel { contain: size; }
+  .strength-figure { display: block; height: 22px; font-size: var(--fs-lg); font-weight: 600; line-height: 22px; font-variant-numeric: tabular-nums; }
+  .strength-card { display: flex; align-items: center; height: 64px; padding: 0 16px; }
+  .strength-item:disabled + .strength-card { display: none; }
+  .filter-looks { flex: 0 1 auto; flex-direction: column; gap: 4px; min-height: 0; margin-top: 16px; padding: 0; overflow: hidden auto; }
+  .look-item { height: auto; gap: 5px; padding: 6px 0 7px; }
   /* Resize: Natural size acts straight from the rail; the size fields slide out from their item. */
   .output-size fieldset { flex-direction: column; align-items: stretch; gap: 16px; }
   .aspect-lock { grid-column: 1 / -1; }
@@ -323,8 +347,12 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .toolbar button::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
   .stage { grid-column: 1; grid-row: 2; margin: 0 8px; }
   .tool-dock { grid-column: 1; grid-row: 3; padding: 8px 12px; }
-  .tool-rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: center; gap: 8px; padding: 4px 12px; }
-  .tool-rail button { width: min(76px, 22%); height: 64px; gap: 4px; font-size: var(--fs-xs); }
+  .tool-rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: center; gap: 6px; padding: 4px 12px; }
+  /* Five tools share the bar: each takes an equal share up to 76px, so all fit from 320px. */
+  .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 76px; height: 64px; gap: 4px; padding: 8px 2px; font-size: var(--fs-xs); }
+  .filter-panel { flex-direction: column; gap: 8px; }
+  .strength-card { flex: none; width: 88%; }
+  .filter-looks { max-width: 100%; }
   .tool-rail svg { width: 22px; height: 22px; }
   .status-bar { grid-column: 1; grid-row: 5; padding: 0 16px 4px; }
   .tune-tabs { gap: 0; }

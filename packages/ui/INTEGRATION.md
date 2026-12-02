@@ -103,7 +103,7 @@ The UI injects a native style element into its Shadow DOM; a CSP that rejects in
 styles needs separate integration validation. There is currently no style nonce API.
 
 The first release exports a single PNG, with transparency. Original file metadata
-and animation are not preserved. The adjustment pipeline uses 8-bit sRGB pixels;
+and animation are not preserved. The filter and adjustment pipeline uses 8-bit sRGB pixels;
 RAW/HDR processing and color-profile-preserving export are outside this release.
 Supported input formats and maximum image/output sizes depend on the browser's
 decoder and canvas/memory limits. Very large images can exhaust browser resources.

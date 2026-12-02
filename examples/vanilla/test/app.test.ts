@@ -196,7 +196,7 @@ describe('vanilla SDK demo', () => {
     await showTool('Finetune');
     setAdjustment(root, 'brightness', 125);
     setAdjustment(root, 'brightness', 150);
-    await expect.poll(previewPixel).toEqual([92, 103, 114, 255]);
+    await expect.poll(previewPixel).toEqual([102, 115, 127, 255]);
     expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-tool="crop"]')!.disabled).toBe(false);
     expect(root.querySelector<HTMLFieldSetElement>('[data-size-controls]')!.disabled).toBe(false);
@@ -205,10 +205,10 @@ describe('vanilla SDK demo', () => {
     expect(list.selectedId).toBe(id);
     expect(canvas.style.pointerEvents).toBe('');
     const brightened = await exportPixels();
-    expect(brightened.pixel(5, 5)).toEqual([92, 103, 114, 255]);
+    expect(brightened.pixel(5, 5)).toEqual([102, 115, 127, 255]);
     // The green annotation composites over adjusted source pixels; its own paint is unchanged.
     const center = brightened.pixel(60, 40);
-    for (const [index, expected] of [81, 125, 127].entries()) expect(Math.abs(center[index]! - expected)).toBeLessThanOrEqual(1);
+    for (const [index, expected] of [89, 134, 138].entries()) expect(Math.abs(center[index]! - expected)).toBeLessThanOrEqual(1);
     expect(center[3]).toBe(255);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(original.pixels);
@@ -243,8 +243,8 @@ describe('vanilla SDK demo', () => {
       releaseAdjustment(root, 'contrast');
     }
     const prior = await exportPixels();
-    const expected = key === 'contrast' ? [95, 106, 118, 255] : [100, 106, 111, 255];
-    const resetPixel = key === 'contrast' ? [92, 103, 114, 255] : [95, 106, 118, 255];
+    const expected = key === 'contrast' ? [105, 117, 130, 255] : [110, 116, 123, 255];
+    const resetPixel = key === 'contrast' ? [102, 115, 127, 255] : [105, 117, 130, 255];
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const previewPixel = () => Array.from(canvas.getContext('2d')!.getImageData((canvas.width - 120) / 2 + 5, (canvas.height - 80) / 2 + 5, 1, 1).data);
     setAdjustment(root, key, 150);
@@ -258,7 +258,7 @@ describe('vanilla SDK demo', () => {
     expect([combined.width, combined.height]).toEqual([120, 80]);
     expect(combined.pixel(5, 5)).toEqual(expected);
     const center = combined.pixel(60, 40);
-    const painted = key === 'contrast' ? [83, 127, 131] : [87, 127, 125];
+    const painted = key === 'contrast' ? [90, 135, 140] : [95, 135, 134];
     for (const [index, channel] of painted.entries()) expect(Math.abs(center[index]! - channel)).toBeLessThanOrEqual(1);
     expect(center[3]).toBe(255);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();

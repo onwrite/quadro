@@ -1234,7 +1234,7 @@ describe('embeddable editor', () => {
       expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
       previousBottom = rect.bottom;
     }
-    for (const tool of ['crop', 'annotate', 'resize', 'finetune']) {
+    for (const tool of ['crop', 'annotate', 'resize', 'finetune', 'filter']) {
       element(`[data-tool="${tool}"]`).click();
       const panel = element(`[data-panel="${tool}"]`);
       expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
@@ -1242,7 +1242,7 @@ describe('embeddable editor', () => {
       const panelBounds = panel.getBoundingClientRect();
       for (const control of panel.querySelectorAll<HTMLElement>('input, select, button')) {
         // Slide-outs sit over the image; the rail items that open them stay in the panel.
-        if (control.closest('[hidden], details, .tune-controls, .crop-fields, .style-card, .size-fields')) continue;
+        if (control.closest('[hidden], details, .tune-controls, .crop-fields, .style-card, .size-fields, .strength-card')) continue;
         const rect = control.getBoundingClientRect();
         expect(rect.width).toBeGreaterThan(0);
         expect(rect.left).toBeGreaterThanOrEqual(panelBounds.left);
@@ -1613,7 +1613,7 @@ describe('embeddable editor', () => {
     const bitmap = await createImageBitmap(results[0]!.blob);
     try {
       const target = imageCanvas(); target.getContext('2d')!.drawImage(bitmap, 0, 0);
-      expect(Array.from(target.getContext('2d')!.getImageData(0, 0, 1, 1).data)).toEqual([95, 141, 187, 255]);
+      expect(Array.from(target.getContext('2d')!.getImageData(0, 0, 1, 1).data)).toEqual([94, 140, 187, 255]);
     } finally { bitmap.close(); }
     expect(slider.valueAsNumber).toBe(50);
     expect(element<HTMLInputElement>('[data-brightness-slider]').valueAsNumber).toBe(100);
@@ -1780,6 +1780,165 @@ describe('embeddable editor', () => {
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
   });
 
+  it.each([360, 1100])('applies filter looks as undo steps, keeps strength across looks, and draws look thumbnails at %spx', async width => {
+    const { editor, element, root } = fixture(undefined, width);
+    await editor.loadImage(imageCanvas(100, 80));
+    const looks = [...root.querySelectorAll<HTMLButtonElement>('[data-look]')];
+    expect(looks.map(look => look.dataset.look)).toEqual(['original', 'vivid', 'warm', 'cool', 'fade', 'film', 'mono', 'noir', 'dramatic']);
+    element('[data-tool="filter"]').click();
+    expect(element('[data-panel="filter"]').hidden).toBe(false);
+    const slider = element<HTMLInputElement>('[data-strength-slider]');
+    const undo = element<HTMLButtonElement>('[data-undo]');
+    const pressed = () => looks.filter(look => look.getAttribute('aria-pressed') === 'true').map(look => look.dataset.look);
+    expect(pressed()).toEqual(['original']);
+    // Without a look there is no strength to show.
+    const noStrength = () => [slider.disabled, slider.valueAsNumber, element('[data-strength-value]').textContent,
+      element('[data-strength-figure]').textContent, slider.getAttribute('aria-valuetext')];
+    expect(noStrength()).toEqual([true, 0, '—', '—', 'No look applied']);
+    // Each thumbnail shows its full look on the image as it stands.
+    const centre = (look: string) => Array.from(
+      element<HTMLCanvasElement>(`[data-look="${look}"] canvas`).getContext('2d')!.getImageData(64, 44, 1, 1).data);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await expect.poll(() => centre('original')).toEqual([80, 120, 160, 255]);
+    const [r, g, b] = centre('mono');
+    expect([g, b]).toEqual([r, r]);
+    expect(centre('warm')[0]).toBeGreaterThan(centre('cool')[0]!);
+
+    element('[data-look="film"]').click();
+    expect(pressed()).toEqual(['film']);
+    expect([slider.disabled, slider.valueAsNumber]).toEqual([false, 100]);
+    commitValue(slider, '40');
+    expect(element('[data-strength-value]').textContent).toBe('40%');
+    expect(element('[data-strength-figure]').textContent).toBe('40%');
+    expect(slider.getAttribute('aria-valuetext')).toBe('40% strength');
+    // Held keys make one step, and Escape restores the value before the gesture.
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    commitValue(slider, '39'); commitValue(slider, '30');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft' }));
+    slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    previewValue(slider, '60');
+    escape(slider);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
+    expect(slider.valueAsNumber).toBe(30);
+    // Another look keeps the strength, so looks compare like with like.
+    element('[data-look="mono"]').click();
+    expect([pressed(), slider.valueAsNumber]).toEqual([['mono'], 30]);
+    element('[data-look="original"]').click();
+    expect([pressed(), noStrength()]).toEqual([['original'], [true, 0, '—', '—', 'No look applied']]);
+    undo.click();
+    expect([pressed(), slider.valueAsNumber]).toEqual([['mono'], 30]);
+    undo.click();
+    expect([pressed(), slider.valueAsNumber]).toEqual([['film'], 30]);
+    undo.click();
+    expect(slider.valueAsNumber).toBe(40);
+    undo.click();
+    expect(slider.valueAsNumber).toBe(100);
+    undo.click();
+    expect([pressed(), undo.disabled]).toEqual([['original'], true]);
+
+    // Thumbnails follow Finetune edits made elsewhere.
+    element('[data-tool="finetune"]').click();
+    commitValue(element<HTMLInputElement>('[data-brightness-slider]'), '150');
+    element('[data-tool="filter"]').click();
+    await expect.poll(() => centre('original')[0]).toBeGreaterThan(80);
+    // A look at 0% shows nothing, so the next look starts at full strength.
+    element('[data-look="film"]').click();
+    commitValue(slider, '0');
+    element('[data-look="noir"]').click();
+    expect([pressed(), slider.valueAsNumber]).toEqual([['noir'], 100]);
+  });
+
+  it('draws the filter thumbnails again after a failed pass', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    // The last look fails to draw, after the others have drawn.
+    const last = element<HTMLCanvasElement>('[data-look="dramatic"] canvas');
+    last.width = 0;
+    element('[data-tool="filter"]').click();
+    await expect.poll(() => element('[data-message]').dataset.kind).toBe('error');
+    last.width = 128;
+    element('[data-tool="crop"]').click();
+    element('[data-tool="filter"]').click();
+    await expect.poll(() => last.getContext('2d')!.getImageData(64, 44, 1, 1).data[3]).toBe(255);
+  });
+
+  it('slides desktop filter strength out only while a look is applied, above the looks column', async () => {
+    const { editor, element, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="filter"]').click();
+    const stage = element('[data-stage]');
+    const panel = element('[data-panel="filter"]');
+    const item = element<HTMLButtonElement>('[data-strength-item]');
+    const card = element('[data-strength-controls]');
+    const pointer = async (target: Element, ...actions: ('move' | 'down' | 'up')[]) => {
+      const rect = target.getBoundingClientRect(); const canvas = element('[data-preview]').getBoundingClientRect();
+      for (const action of actions) await commands.uiPointer(action, rect.left - canvas.left + rect.width / 2, rect.top - canvas.top + rect.height / 2);
+    };
+    expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    expect(item.disabled).toBe(true);
+    await pointer(item, 'move');
+    expect(getComputedStyle(card).display).toBe('none');
+    element('[data-look="noir"]').click();
+    expect(item.disabled).toBe(false);
+    expect(element('[data-strength-figure]').textContent).toBe('100%');
+    // The looks stack below the strength item inside the rail.
+    const panelBounds = panel.getBoundingClientRect();
+    let previousBottom = item.getBoundingClientRect().bottom;
+    for (const look of root.querySelectorAll('[data-look]')) {
+      const rect = look.getBoundingClientRect();
+      expect(rect.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(rect.left).toBeGreaterThanOrEqual(panelBounds.left);
+      expect(rect.right).toBeLessThanOrEqual(panelBounds.right);
+      previousBottom = rect.bottom;
+    }
+    // Hovering slides the slider out level with the item; a click keeps it open with the slider focused.
+    await pointer(item, 'move');
+    await expect.poll(() => getComputedStyle(card).visibility).toBe('visible');
+    await expect.poll(() => getComputedStyle(card).translate).toBe('0px -50%');
+    expect(card.getBoundingClientRect().top).toBeCloseTo(item.getBoundingClientRect().top, 1);
+    expect(card.getBoundingClientRect().right).toBeLessThan(item.getBoundingClientRect().left);
+    await pointer(item, 'down', 'up');
+    await pointer(stage, 'move');
+    expect(element('[data-strength-area]').hasAttribute('data-open')).toBe(true);
+    expect(root.activeElement).toBe(element('[data-strength-slider]'));
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(element('[data-strength-figure]').textContent).toBe('99%');
+    await userEvent.keyboard('{Escape}');
+    expect(root.activeElement).toBe(item);
+    expect(element('[data-strength-area]').hasAttribute('data-open')).toBe(false);
+    // Removing the look closes and disables the slide-out.
+    await pointer(item, 'move', 'down', 'up');
+    element('[data-look="original"]').click();
+    expect(element('[data-strength-area]').hasAttribute('data-open')).toBe(false);
+    expect(getComputedStyle(card).display).toBe('none');
+  });
+
+  it.each([320, 360, 700])('fits five tools and scrolls the filter looks inside a %spx editor', async width => {
+    const { editor, element, host } = fixture(undefined, width);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="filter"]').click();
+    element('[data-look="dramatic"]').click();
+    const workbench = element('.workbench');
+    expect(workbench.scrollWidth).toBeLessThanOrEqual(workbench.clientWidth);
+    expect(host.getBoundingClientRect().width).toBeLessThanOrEqual(width);
+    const rail = element('.tool-rail').getBoundingClientRect();
+    const buttons = [...element('.tool-rail').querySelectorAll('button')];
+    expect(buttons.map(button => button.dataset.tool)).toEqual(['crop', 'finetune', 'filter', 'annotate', 'resize']);
+    for (const button of buttons) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(rail.left);
+      expect(rect.right).toBeLessThanOrEqual(rail.right);
+      expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+      expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    }
+    // The looks strip scrolls within the dock rather than widening the editor.
+    const strip = element('.filter-looks');
+    expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
+    expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(element('.tool-dock').getBoundingClientRect().right);
+    const slider = element('[data-strength-slider]').getBoundingClientRect();
+    expect(slider.width).toBeGreaterThan(100);
+  });
+
   it('commits size fields on Enter, retains the locked ratio through rounding, and discards invalid text with Escape', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas(120, 80));
@@ -1872,7 +2031,7 @@ describe('embeddable editor', () => {
       const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 24;
       const context = canvas.getContext('2d')!;
       context.drawImage(bitmap, 0, 0);
-      expect(Array.from(context.getImageData(8, 12, 1, 1).data)).toEqual([67, 101, 135, 255]);
+      expect(Array.from(context.getImageData(8, 12, 1, 1).data)).toEqual([64, 97, 130, 255]);
     } finally { bitmap.close(); }
     await editor.loadImage(await imageFile('replacement.png', 12, 8));
     finish!();

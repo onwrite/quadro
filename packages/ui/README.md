@@ -121,8 +121,9 @@ steps. Positive values use smooth highlight roll-off; negative values reduce lig
 by the requested stops. Reset exposure restores 0 without changing other controls.
 
 For brightness, contrast, and saturation, the visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
-settings remain 0 to 2. Brightness and contrast control bounded tone curves, so -100
-retains image detail rather than producing black or flat gray. Contrast preserves
+settings remain 0 to 2. Brightness and contrast control tone curves that keep black and
+white fixed and protect deep shadows, so -100 retains image detail rather than producing
+black or flat gray. Contrast preserves
 linear RGB proportions while shaping luminance; saturation adjusts color intensity
 while retaining perceived lightness and hue with smooth compression near sRGB
 limits. Saturation -100 gives perceptual grayscale.

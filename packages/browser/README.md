@@ -51,23 +51,39 @@ proportions, avoiding hue shifts from clipping individual channels. Highlights
 therefore receive less than the nominal gain. Already clipped source detail cannot
 be recovered. Missing exposure in older snapshots defaults to 0.
 
-Brightness decodes sRGB to linear RGB and uses a bounded tone curve. For brightness
-`v` in 0–2, its strength is `k = 0.75 * (v - 1)`. Darkening uses linear luminance
-`Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` as its anchor; brightening uses the largest
-linear RGB channel to allow for the pixel's available headroom. Each linear channel
-is multiplied by the same gain `1 + k * (1 - anchor)`.
-This preserves linear RGB proportions, avoids brightness clipping, and keeps gray
-ramps monotonic. Black and white remain anchored. The strength limit leaves detail
-at either end of the slider; brightness 0 is the darkest curve, not zero light.
+Brightness and contrast are tone curves on perceptual lightness `L = cbrt(Y)`, where
+`Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` is linear luminance. Both keep black and white
+fixed and give a ratio `q` of new to old lightness; every linear channel is multiplied
+by `q³`, preserving linear RGB proportions. Gray ramps stay monotonic.
 
-Contrast acts on cube-root linear luminance `L = cbrt(Y)`, with the pivot `P`
-at sRGB gray 128 (approximately 0.59987). Its tonal ratio is
-`q = 1 + 1.25 * (contrast - 1) * (1 - L) * (L - P)`. All linear RGB channels
-receive the same gain `G = q³`, preserving their proportions. When `G > 1`,
-`G / (1 + (G - 1) * max(r, g, b))` rolls the gain into available highlight
-headroom without clipping channels. Gray ramps remain monotonic and black,
-middle gray, and white stay anchored. Contrast 0 softens tones while retaining
-detail; 1 is unchanged and 2 is strongest.
+Brightness uses `t = brightness - 1`, from −1 to 1. Darkening uses
+`q = 1 + 1.46 * t * L * (1 - L)^1.3`: the curve keeps a slope of 1 at black, so deep
+shadows keep their separation, and works mostly on midtones (sRGB gray 128 becomes
+82 at brightness 0). Brightening uses `q = 1 + 1.39 * t * sqrt(L) * (1 - L)^1.5`,
+lifting midtones (128 becomes 178 at brightness 2) and rolling into white.
+Brightness 0 is the darkest curve, not zero light.
+
+Contrast uses `K = 6 * (contrast - 1)` in
+`q = 1 + K * L * (1 - L)² * (L - P)`, an S-curve around the pivot `P` at sRGB gray 128
+(approximately 0.59987). Its slope stays 1 at black and white and above 0.6 everywhere,
+so contrast 2 deepens shadows without making them black and contrast 0 lightens them
+without lifting black to gray. Middle gray stays where it is.
+
+Where either curve lifts a colour (`q > 1`), its brightest linear channel `M` caps the
+lift. With `Lm = cbrt(M)`, `q` is limited to the larger of the curve's own ratio at
+`Lm` and `(1 + Lm) / (2 * Lm)`, which takes that channel halfway to white. Both keep
+every channel at or below white, so nothing clips; for grays the cap equals `q`.
+The CPU reference samples each curve once per pass into a 4,097-entry table indexed by
+`sqrt(Y)`, which stays within 0.003 of a byte of these formulas; the optional GPU pass
+evaluates them directly.
+
+After all adjustments, RGB is rounded to bytes once, through an 8 × 8 ordered (Bayer)
+dither. A tone that falls between two levels becomes a fine, fixed mix of both instead of a
+flat band, which matters most in smooth gradients such as skies. The offset is the same for
+all three channels, so it adds no colour noise, and it stays below half a level, so exact
+values, black and white included, never change. The pattern follows the source image's
+pixel grid in both the preview and the export, so the same image pixel is always dithered
+the same way; previews that resample the image can still differ from the export by one level.
 
 Saturation uses [Oklab](https://bottosson.github.io/posts/oklab/) to separate
 perceived lightness from color. Below 1 it scales chroma directly: 0 produces

@@ -84,6 +84,13 @@ function oklab(pixel: readonly number[]): number[] {
     0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
 }
 
+// The ordered dither repeats every 8 pixels along a row, so a one-row ramp stays ordered between
+// pixels one period apart; neighbours may differ in their offset by up to one level.
+function expectDitheredRamp(values: readonly number[], index: number): void {
+  if (index >= 8) expect(values[index]).toBeGreaterThanOrEqual(values[index - 8]!);
+  expect(values[index]).toBeGreaterThanOrEqual(values[index - 1]! - 1);
+}
+
 describe('Canvas renderer pixels', () => {
   it('applies exposure in linear-light stops with ordered highlights, unchanged alpha, and source-quality PNG parity', async () => {
     const ramp = Array.from({ length: 256 }, (_, value) => [value, value, value, 255]);
@@ -102,9 +109,10 @@ describe('Canvas renderer pixels', () => {
       expect(output[0]).toEqual([0, 0, 0, 255]);
       expect(output[257]![3]).toBe(128);
       for (let index = 1; index < 256; index++) {
-        expect(output[index]![0]).toBeGreaterThanOrEqual(output[index - 1]![0]!);
+        expectDitheredRamp(output.map(pixel => pixel[0]!), index);
         if (exposure <= 0 || linear(index / 255) * 2 ** exposure <= 0.75) {
-          expect(Math.abs(output[index]![0]! - encode(linear(index / 255) * 2 ** exposure))).toBeLessThan(0.51);
+          // Dithering rounds to either neighbouring level, so stay within one of the exact value.
+          expect(Math.abs(output[index]![0]! - encode(linear(index / 255) * 2 ** exposure))).toBeLessThan(1);
         }
       }
       if (exposure >= 0) {
@@ -112,11 +120,11 @@ describe('Canvas renderer pixels', () => {
         expect(new Set(output.slice(192, 255).map(pixel => pixel[0])).size).toBeGreaterThan(3);
       }
       if (exposure === 0) expect(output.slice(0, 257)).toEqual(colors.slice(0, 257));
-      // The shoulder uses a shared gain, preserving linear RGB proportions.
+      // The shoulder uses a shared gain, preserving linear RGB proportions up to one dithered level.
       const actual = output[256]!.slice(0, 3).map(v => linear(v / 255));
       const source = colors[256]!.slice(0, 3).map(v => linear(v / 255));
       for (let channel = 1; channel < 3; channel++) {
-        expect(Math.abs(actual[channel]! / actual[0]! - source[channel]! / source[0]!)).toBeLessThan(0.005);
+        expect(Math.abs(actual[channel]! / actual[0]! - source[channel]! / source[0]!)).toBeLessThan(0.01);
       }
       // Use equivalent PNG round trips for Firefox's native translucent RGB quantization.
       const nativePng = await new Promise<Blob>((resolve, reject) => target.toBlob(
@@ -128,8 +136,12 @@ describe('Canvas renderer pixels', () => {
     const originalColor = colors[256]!.slice(0, 3).map(v => linear(v / 255));
     const luminance = originalColor[0]! * 0.5 * 0.2126 + originalColor[1]! * 0.5 * 0.7152 + originalColor[2]! * 0.5 * 0.0722;
     renderer.render(target, updateImageAdjustments(state, { exposure: -1, brightness: 0 }));
+    // Brightness 0 applies its darkening curve to the exposed lightness as one gain.
+    const lightness = Math.cbrt(luminance);
+    const gain = (1 - 1.46 * lightness * (1 - lightness) ** 1.3) ** 3;
     for (let channel = 0; channel < 3; channel++) {
-      expect(Math.abs(pixels(target)[256]![channel]! - encode(originalColor[channel]! * 0.5 * (0.25 + 0.75 * luminance)))).toBeLessThan(0.51);
+      // Within one level: the ordered dither may round to either neighbour.
+      expect(Math.abs(pixels(target)[256]![channel]! - encode(originalColor[channel]! * 0.5 * gain))).toBeLessThan(1);
     }
     // Changing only exposure must invalidate the adjusted-source cache.
     renderer.render(target, updateImageAdjustments(state, { exposure: -1 }));
@@ -148,15 +160,15 @@ describe('Canvas renderer pixels', () => {
     original.getContext('2d')!.drawImage(bitmap, 0, 0);
     const sourcePixels = pixels(original);
     for (const [brightness, contrast, saturation, expected] of [
-      [0.5, 1, 1, [49, 101, 152, 255]], [2, 1, 1, [71, 141, 210, 255]],
-      [0, 1, 1, [36, 76, 116, 255]], [0.5, 1, 1, [49, 101, 152, 255]], [1, 1, 1, colors[0]!],
-      [1, 0, 1, [61, 122, 183, 255]], [1, 0.5, 1, [61, 121, 181, 255]],
-      [1, 2, 1, [58, 116, 175, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 1, [44, 92, 139, 255]],
-      [1, 1, 0, [116, 116, 116, 255]], [1, 1, 0.5, [92, 119, 149, 255]],
-      [1, 1, 2, [32, 119, 197, 255]], [1, 1, 1, colors[0]!],
-      [0.5, 2, 0, [89, 89, 89, 255]],
-      [1, 2, 0.5, [89, 116, 145, 255]],
+      [0.5, 1, 1, [47, 96, 146, 255]], [2, 1, 1, [74, 145, 216, 255]],
+      [0, 1, 1, [35, 74, 114, 255]], [0.5, 1, 1, [47, 96, 146, 255]], [1, 1, 1, colors[0]!],
+      [1, 0, 1, [62, 124, 186, 255]], [1, 0.5, 1, [61, 122, 183, 255]],
+      [1, 2, 1, [57, 115, 173, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 1, [40, 84, 128, 255]],
+      [1, 1, 0, [116, 116, 116, 255]], [1, 1, 0.5, [91, 119, 148, 255]],
+      [1, 1, 2, [31, 119, 197, 255]], [1, 1, 1, colors[0]!],
+      [0.5, 2, 0, [81, 81, 81, 255]],
+      [1, 2, 0.5, [88, 115, 143, 255]],
     ] as const) {
       const edited = updateImageAdjustments(state, { brightness, contrast, saturation });
       const saved = JSON.stringify(edited);
@@ -172,21 +184,21 @@ describe('Canvas renderer pixels', () => {
       expect(JSON.stringify(edited)).toBe(saved);
     }
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5 }));
-    expect(pixels(target)[1]).toEqual([222, 112, 46, 255]);
+    expect(pixels(target)[1]).toEqual([223, 112, 46, 255]);
     renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
-    expect(pixels(target)[5]).toEqual([90, 107, 181, 255]); // Contrast receives fractional brightness results.
+    expect(pixels(target)[5]).toEqual([107, 127, 212, 255]); // Contrast receives fractional brightness results.
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5, saturation: 2 }));
-    expect(pixels(target)[1]).toEqual([230, 106, 15, 255]);
+    expect(pixels(target)[1]).toEqual([231, 106, 16, 255]);
     const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
     Reflect.deleteProperty(legacy.adjustments, 'saturation');
     renderer.render(target, legacy);
-    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
+    expect(pixels(target)[0]).toEqual([47, 96, 146, 255]);
     Reflect.deleteProperty(legacy.adjustments, 'contrast');
     renderer.render(target, legacy);
-    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
+    expect(pixels(target)[0]).toEqual([47, 96, 146, 255]);
     Reflect.deleteProperty(legacy.adjustments, 'exposure');
     renderer.render(target, legacy);
-    expect(pixels(target)[0]).toEqual([49, 101, 152, 255]);
+    expect(pixels(target)[0]).toEqual([47, 96, 146, 255]);
     const annotated = addAnnotation(updateImageAdjustments(state, { brightness: 0, contrast: 0, saturation: 0, exposure: -1 }), {
       type: 'rectangle', id: 'paint', rect: { x: 1, y: 0, width: 1, height: 1 }, transform: identityMatrix(),
       opacity: 1, fill: { r: 25, g: 50, b: 75, a: 1 }, stroke: null,
@@ -209,11 +221,12 @@ describe('Canvas renderer pixels', () => {
       expect(output[0]).toEqual([0, 0, 0, 255]);
       expect(output[255]).toEqual([255, 255, 255, 255]);
       const values = output.map(pixel => pixel[0]!);
-      expect(new Set(values).size).toBeGreaterThan(200);
+      // Dithering can repeat a neighbouring level, so a few fewer distinct values remain.
+      expect(new Set(values).size).toBeGreaterThan(180);
       for (let value = 1; value < output.length; value++) {
         const [r, g, b, a] = output[value]!;
         expect([g, b, a]).toEqual([r, r, 255]);
-        expect(r).toBeGreaterThanOrEqual(values[value - 1]!);
+        expectDitheredRamp(values, value);
         if (brightness < 1) expect(r).toBeLessThanOrEqual(value);
         if (brightness > 1) expect(r).toBeGreaterThanOrEqual(value);
       }
@@ -258,11 +271,11 @@ describe('Canvas renderer pixels', () => {
       expect(output[0]).toEqual(ramp[0]);
       expect(output[128]).toEqual(ramp[128]);
       expect(output[255]).toEqual(ramp[255]);
-      expect(new Set(output.map(pixel => pixel[0])).size).toBeGreaterThan(200);
+      expect(new Set(output.map(pixel => pixel[0])).size).toBeGreaterThan(180);
       for (let value = 1; value < output.length; value++) {
         const [r, g, b, a] = output[value]!;
         expect([g, b, a]).toEqual([r, r, 255]);
-        expect(r).toBeGreaterThanOrEqual(output[value - 1]![0]!);
+        expectDitheredRamp(output.map(pixel => pixel[0]!), value);
         if (contrast > 1 && value < 128 || contrast < 1 && value > 128) expect(r).toBeLessThanOrEqual(value);
         if (contrast < 1 && value < 128 || contrast > 1 && value > 128) expect(r).toBeGreaterThanOrEqual(value);
       }
@@ -334,10 +347,10 @@ describe('Canvas renderer pixels', () => {
         const after = oklab(output[index]!);
         const chroma = Math.hypot(before[1]!, before[2]!);
         const actualChroma = Math.hypot(after[1]!, after[2]!);
-        // Tolerances include the single final 8-bit quantization, especially near black.
-        expect(Math.abs(after[0]! - before[0]!)).toBeLessThan(0.004);
-        expect(actualChroma).toBeGreaterThanOrEqual(chroma - 0.004);
-        expect(actualChroma).toBeLessThanOrEqual(chroma * saturation + 0.004);
+        // Tolerances include the single final 8-bit quantization and its dither, especially near black.
+        expect(Math.abs(after[0]! - before[0]!)).toBeLessThan(0.006);
+        expect(actualChroma).toBeGreaterThanOrEqual(chroma - 0.006);
+        expect(actualChroma).toBeLessThanOrEqual(chroma * saturation + 0.006);
         if (chroma > 0.05) {
           const dot = (before[1]! * after[1]! + before[2]! * after[2]!) / (chroma * actualChroma);
           expect(dot).toBeGreaterThan(Math.cos(0.05));
@@ -374,12 +387,13 @@ describe('Canvas renderer pixels', () => {
     const target = canvas(8, 1);
     renderer.render(target, updateImageAdjustments(state, { saturation: 0 }));
     const output = pixels(target);
-    expect(output.slice(0, 4)).toEqual([[136, 136, 136, 255], [211, 211, 211, 255], [86, 86, 86, 255], gray]);
+    expect(output.slice(0, 4)).toEqual([[136, 136, 136, 255], [211, 211, 211, 255], [85, 85, 85, 255], gray]);
     for (let index = 4; index < colors.length; index++) {
       const value = oklab(colors[index]!)[0]! ** 3;
       const encoded = 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
       const [r, g, b, a] = output[index]!;
-      expect(Math.abs(r! - encoded)).toBeLessThanOrEqual(0.51);
+      // Dithering rounds to either neighbouring level.
+      expect(Math.abs(r! - encoded)).toBeLessThan(1);
       expect([g, b, a]).toEqual([r, r, 255]);
     }
     renderer.render(target, updateImageAdjustments(state, { saturation: 2 }));
@@ -391,8 +405,8 @@ describe('Canvas renderer pixels', () => {
     const target = canvas(1, 1);
     let previous = Math.hypot(oklab(blue)[1]!, oklab(blue)[2]!);
     for (const [saturation, expected] of [
-      [0.99, [0, 8, 253, 255]], [0.9, [0, 40, 237, 255]],
-      [0.5, [39, 78, 171, 255]], [0, [86, 86, 86, 255]],
+      [0.99, [0, 7, 253, 255]], [0.9, [0, 39, 237, 255]],
+      [0.5, [38, 77, 171, 255]], [0, [85, 85, 85, 255]],
     ] as const) {
       renderer.render(target, updateImageAdjustments(state, { saturation }));
       const result = pixels(target)[0]!;
@@ -413,7 +427,7 @@ describe('Canvas renderer pixels', () => {
       crop: { x: 1, y: 0, width: 2, height: 2 }, flipX: true, rotation: Math.PI / 2,
       outputSize: { width: 4, height: 4 },
     }), { brightness: 0.5 });
-    const expected = [[0, 246, 246, 255], [0, 0, 211, 255], [222, 0, 222, 255], [0, 243, 0, 255]];
+    const expected = [[0, 247, 247, 255], [0, 0, 205, 255], [215, 0, 215, 255], [0, 243, 0, 255]];
     const target = canvas(4, 4);
     renderer.render(target, edited, { imageSmoothingEnabled: false });
     const row = (a: number[], b: number[]) => [a, a, b, b];

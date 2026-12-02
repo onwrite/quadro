@@ -58,7 +58,7 @@ describe.each([false, true])('optional GPU color pass (HTML fallback: %s)', html
       for (const values of cases) {
         const settings = { brightness: 1, contrast: 1, saturation: 1, exposure: 0, ...values };
         const expected = new Uint8ClampedArray(pixels.data);
-        applyAdjustments(expected, settings.brightness, settings.contrast, settings.saturation, settings.exposure);
+        applyAdjustments(expected, settings.brightness, settings.contrast, settings.saturation, settings.exposure, pixels.width);
         expect(gpu.render(settings)).toBe(true);
         output.getContext('2d')!.drawImage(gpu.canvas, 0, 0);
         const actual = output.getContext('2d')!.getImageData(0, 0, output.width, output.height).data;
@@ -81,7 +81,7 @@ describe.each([false, true])('optional GPU color pass (HTML fallback: %s)', html
     const settings = { brightness: 1.5, contrast: 0.5, saturation: 0.5, exposure: -0.5 };
     try {
       const expected = new ImageData(new Uint8ClampedArray(pixels.data), 16, 16);
-      applyAdjustments(expected.data, settings.brightness, settings.contrast, settings.saturation, settings.exposure);
+      applyAdjustments(expected.data, settings.brightness, settings.contrast, settings.saturation, settings.exposure, expected.width);
       cpu.getContext('2d')!.putImageData(expected, 0, 0);
       expect(gpu.render(settings)).toBe(true);
       output.getContext('2d')!.drawImage(gpu.canvas, 0, 0);

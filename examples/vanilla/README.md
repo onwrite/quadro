@@ -54,12 +54,12 @@ cancels the unfinished gesture; lost capture and window blur also cancel it. The
 no per-adjustment Apply/Cancel row. More contains Reset for the selected adjustment;
 that reset is immediate and undoable. Unchanged gestures preserve redo.
 
-Brightness uses a bounded tone curve in linear light, preserving color proportions
-and detail at its extremes. Its displayed and accessible value runs from -100
+Brightness uses a midtone tone curve that keeps black and white fixed and deep shadows
+distinct, preserving color proportions and detail at its extremes. Its displayed and accessible value runs from -100
 (darkest adjustment), through 0 unchanged, to +100. It does not represent a percentage
-of light. Contrast uses a bounded luminance curve that preserves color proportions, keeping black,
-middle gray, and white anchored. Its -100 setting softens contrast while retaining
-detail. Saturation -100 produces perceptual grayscale; positive values increase
+of light. Contrast uses an S-curve that preserves color proportions, keeping black,
+middle gray, and white anchored; at +100 it deepens shadows without making them black.
+Its -100 setting softens contrast while retaining detail. Saturation -100 produces perceptual grayscale; positive values increase
 color intensity in Oklab while preserving lightness and hue. Boosts use available
 sRGB headroom gradually, so vivid colors do not hit an early hard plateau. All three sliders display and announce signed adjustment values.
 Exposure uses a −2.00 to +2.00 EV scale, with 0.00 unchanged. Each stop doubles

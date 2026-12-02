@@ -1,5 +1,5 @@
 import { adjustmentTables } from './adjustments.js';
-import type { ImageAdjustments } from '@onwrite/quadro-core';
+import type { AffineMatrix, ImageAdjustments } from '@onwrite/quadro-core';
 
 const vertex = `#version 300 es
 void main() {
@@ -17,6 +17,9 @@ uniform sampler2D decodeTable;
 uniform sampler2D encodeTable;
 uniform vec4 settings;
 uniform float contrastPivot;
+uniform float dither[64];
+uniform vec3 toSourceX;
+uniform vec3 toSourceY;
 out vec4 color;
 
 float decode(float value) {
@@ -41,6 +44,26 @@ vec3 roots(float lightness, vec2 chroma) {
   return lightness + vec3(dot(vec2(0.3963377774, 0.2158037573), chroma),
     dot(vec2(-0.1055613458, -0.0638541728), chroma),
     dot(vec2(-0.0894841775, -1.2914855480), chroma));
+}
+float brightnessRatio(float lightness, float amount) {
+  float shade = max(0.0, 1.0 - lightness);
+  return amount < 0.0 ? 1.0 + amount * 1.46 * lightness * pow(shade, 1.3)
+    : 1.0 + amount * 1.39 * sqrt(lightness) * pow(shade, 1.5);
+}
+float contrastRatio(float lightness, float amount) {
+  float shade = max(0.0, 1.0 - lightness);
+  return 1.0 + amount * lightness * shade * shade * (lightness - contrastPivot);
+}
+float toneRatio(float lightness, float amount, bool contrast) {
+  return contrast ? contrastRatio(lightness, amount) : brightnessRatio(lightness, amount);
+}
+vec3 tone(vec3 rgb, float amount, bool contrast) {
+  float ratio = toneRatio(pow(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 3.0), amount, contrast);
+  if (ratio > 1.0) {
+    float peak = pow(max(rgb.r, max(rgb.g, rgb.b)), 1.0 / 3.0);
+    ratio = min(ratio, max(toneRatio(peak, amount, contrast), (1.0 + peak) / (2.0 * peak)));
+  }
+  return rgb * (ratio * ratio * ratio);
 }
 vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
   vec3 k = roots(0.0, chroma);
@@ -70,18 +93,8 @@ void main() {
     }
     rgb *= gain;
   }
-  float strength = 0.75 * (settings.x - 1.0);
-  if (strength != 0.0) {
-    float anchor = strength < 0.0 ? dot(rgb, vec3(0.2126, 0.7152, 0.0722)) : max(rgb.r, max(rgb.g, rgb.b));
-    rgb *= 1.0 + strength * (1.0 - anchor);
-  }
-  if (settings.y != 1.0) {
-    float lightness = pow(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 3.0);
-    float ratio = 1.0 + 1.25 * (settings.y - 1.0) * (1.0 - lightness) * (lightness - contrastPivot);
-    float gain = ratio * ratio * ratio;
-    if (gain > 1.0) gain /= 1.0 + (gain - 1.0) * max(rgb.r, max(rgb.g, rgb.b));
-    rgb *= gain;
-  }
+  if (settings.x != 1.0) rgb = tone(rgb, settings.x - 1.0, false);
+  if (settings.y != 1.0) rgb = tone(rgb, 6.0 * (settings.y - 1.0), true);
   if (settings.z != 1.0 && !(rgb.r == rgb.g && rgb.g == rgb.b)) {
     vec3 lms = pow(vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
       dot(rgb, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
@@ -104,13 +117,18 @@ void main() {
       }
     }
   }
-  // Match Uint8ClampedArray quantization; let Canvas handle premultiplication.
-  rgb = roundEven(vec3(encode(rgb.r), encode(rgb.g), encode(rgb.b))) / 255.0;
+  // Match Uint8ClampedArray quantization, with the CPU's ordered dither at the same source
+  // position; let Canvas handle premultiplication.
+  vec3 centre = vec3(vec2(coordinate) + 0.5, 1.0);
+  ivec2 sourcePixel = ivec2(floor(vec2(dot(toSourceX, centre), dot(toSourceY, centre))));
+  float nudge = dither[((sourcePixel.y & 7) << 3) | (sourcePixel.x & 7)];
+  rgb = roundEven(vec3(encode(rgb.r), encode(rgb.g), encode(rgb.b)) + nudge) / 255.0;
   color = vec4(rgb, source.a);
 }`;
 
-/** @internal Optional color pass. Canvas 2D still owns geometry and annotations. */
-export function createGpuAdjustments(pixels: ImageData) {
+/** @internal Optional color pass. Canvas 2D still owns geometry and annotations. `toSource` maps
+ * a pixel's centre to source coordinates, placing the dither as the CPU reference does. */
+export function createGpuAdjustments(pixels: ImageData, toSource: AffineMatrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) {
   const canvas = typeof OffscreenCanvas !== 'undefined'
     ? new OffscreenCanvas(pixels.width, pixels.height) : document.createElement('canvas');
   canvas.width = pixels.width;
@@ -184,6 +202,9 @@ export function createGpuAdjustments(pixels: ImageData) {
     encodePixels.set(tables.encoded);
     texture(2, 'encodeTable', 256, 17, encodePixels);
     gl.uniform1f(gl.getUniformLocation(program, 'contrastPivot'), tables.contrastPivot);
+    gl.uniform1fv(gl.getUniformLocation(program, 'dither'), tables.dither);
+    gl.uniform3f(gl.getUniformLocation(program, 'toSourceX'), toSource.a, toSource.c, toSource.e);
+    gl.uniform3f(gl.getUniformLocation(program, 'toSourceY'), toSource.b, toSource.d, toSource.f);
     const settings = gl.getUniformLocation(program, 'settings');
     gl.viewport(0, 0, pixels.width, pixels.height);
     gl.disable(gl.DITHER);

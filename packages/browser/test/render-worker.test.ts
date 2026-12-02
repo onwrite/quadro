@@ -103,7 +103,7 @@ describe('background image rendering', () => {
     for (const value of [0.6, 0.7, 0.8]) editor.updateAdjustments({ [key]: value });
     const first = gate.release();
     await expect.poll(() => first.width).toBe(0);
-    expect(pixels(canvas)[0]).toBe(key === 'exposure' ? 95 : 99); // Show progress instead of dropping every frame during input.
+    expect(pixels(canvas)[0]).toBe(key === 'exposure' ? 94 : 99); // Show progress instead of dropping every frame during input.
     await expect.poll(() => gate.frames.length).toBe(1);
     const previews = gate.sent.filter(request => request.type === 'preview');
     expect(previews).toHaveLength(2);
@@ -116,7 +116,7 @@ describe('background image rendering', () => {
       interactive: true, document: { adjustments: { [key]: 0.9 } },
     });
     gate.release();
-    await expect.poll(() => pixels(canvas)[0]).toBe(key === 'exposure' ? 108 : 84);
+    await expect.poll(() => pixels(canvas)[0]).toBe(key === 'exposure' ? 107 : 84);
     await expect.poll(() => gate.frames.length).toBe(1);
     expect(gate.sent.filter(request => request.type === 'preview').at(-1)).toMatchObject({ interactive: false });
     gate.release();
@@ -200,7 +200,7 @@ describe('background image rendering', () => {
     const latest = gate.sent.filter(request => request.type === 'preview').at(-1);
     expect(latest?.type === 'preview' && latest.document.adjustments[key]).toBe(0.8);
     gate.release();
-    const expected = { brightness: 75, contrast: 80, saturation: 88, exposure: 104 }[key];
+    const expected = { brightness: 73, contrast: 80, saturation: 88, exposure: 104 }[key];
     await expect.poll(() => pixels(canvas)[0]).toBe(expected);
 
     editor.beginTransaction(); editor.updateAdjustments({ [key]: 0.3 });
@@ -243,7 +243,7 @@ describe('background image rendering', () => {
     expect(gate.terminations).toBe(0);
     const png = await decode(await exporting);
     expect(pixels(png).slice(0, 4)).toEqual({
-      brightness: [67, 101, 135, 255], contrast: [81, 121, 161, 255], saturation: [99, 119, 139, 255], exposure: [95, 141, 187, 255],
+      brightness: [63, 96, 130, 255], contrast: [81, 122, 162, 255], saturation: [99, 118, 138, 255], exposure: [94, 140, 187, 255],
     }[key]);
     expect(gate.terminations).toBe(1);
     expect(image.width).toBe(4);
@@ -280,7 +280,7 @@ describe('background image rendering', () => {
     await expect.poll(() => replaced.width).toBe(0);
     await expect.poll(() => gate.frames.length).toBe(1);
     gate.release();
-    await expect.poll(() => pixels(replacement).slice(0, 8)).toEqual([0, 0, 0, 0, 72, 109, 146, 255]);
+    await expect.poll(() => pixels(replacement).slice(0, 8)).toEqual([0, 0, 0, 0, 70, 106, 141, 255]);
     expect(pixels(canvas).every(channel => channel === 0)).toBe(true);
   });
 
@@ -292,7 +292,7 @@ describe('background image rendering', () => {
       cleanup.push(() => editor.dispose());
       editor.updateAdjustments({ brightness: 0.5 });
       const png = await decode(await editor.exportPng());
-      expect(pixels(png).slice(0, 4)).toEqual([67, 101, 135, 255]);
+      expect(pixels(png).slice(0, 4)).toEqual([63, 96, 130, 255]);
     }
   });
 
@@ -308,7 +308,7 @@ describe('background image rendering', () => {
     editor.updateAdjustments({ brightness: 0.5 });
     const exporting = editor.exportPng();
     editor.dispose();
-    expect(pixels(await decode(await exporting)).slice(0, 4)).toEqual([67, 101, 135, 255]);
+    expect(pixels(await decode(await exporting)).slice(0, 4)).toEqual([63, 96, 130, 255]);
     expect(image.width).toBe(4);
     expect(errors).toEqual([]);
   });

@@ -25,9 +25,9 @@ export interface ImageGeometry {
 export interface ImageAdjustments {
   /** Linear-light exposure in stops, before other adjustments. −2–2; 0 is unchanged. Positive values roll off highlights. */
   readonly exposure: number;
-  /** Bounded linear-light tone adjustment. 0–2; 1 is unchanged, 0 is darkest. Preserves alpha. */
+  /** Midtone lightness curve with black and white fixed. 0–2; 1 is unchanged, 0 is darkest. Preserves alpha. */
   readonly brightness: number;
-  /** Bounded luminance contrast after brightness. 0–2; 1 is unchanged, 0 is softest. */
+  /** Midtone S-curve after brightness, with black and white fixed. 0–2; 1 is unchanged, 0 is softest. */
   readonly contrast: number;
   /** Adjusts Oklab chroma at fixed lightness/hue, with smooth sRGB headroom compression. 0–2; 0 is grayscale, 1 is unchanged. */
   readonly saturation: number;

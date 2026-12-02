@@ -124,7 +124,10 @@ describe('interactive adjustment rendering', () => {
       const point = transformPoint({ x, y }, mapping);
       return Array.from(target.getContext('2d')!.getImageData(Math.floor(point.x), Math.floor(point.y), 1, 1).data);
     };
-    for (const [x, y] of [[200, 200], [800, 250], [800, 50]]) expect(at(actual, x!, y!)).toEqual(at(expected, x!, y!));
+    // The export dithers source pixels before resampling them, the preview after; in flat areas
+    // the two can land on neighbouring levels.
+    const near = (a: number[], b: number[]) => a.every((value, channel) => Math.abs(value - b[channel]!) <= 1);
+    for (const [x, y] of [[200, 200], [800, 250], [800, 50]]) expect(near(at(actual, x!, y!), at(expected, x!, y!))).toBe(true);
     // Annotations stay in output coordinates, outside the adjusted image cache.
     const paint = transformPoint({ x: 20, y: 98 }, viewport);
     expect(Array.from(actual.getContext('2d')!.getImageData(Math.floor(paint.x), Math.floor(paint.y), 1, 1).data)).toEqual([25, 220, 75, 255]);
@@ -133,11 +136,11 @@ describe('interactive adjustment rendering', () => {
     // Each new value starts from the unadjusted proxy, without accumulated edits.
     interactive.render(actual, updateImageAdjustments(document, { brightness: 1.8 }), { outputToCanvas: viewport });
     interactive.render(actual, document, { outputToCanvas: viewport });
-    expect(at(actual, 200, 200)).toEqual(at(expected, 200, 200));
+    expect(near(at(actual, 200, 200), at(expected, 200, 200))).toBe(true);
     const exposed = updateImageAdjustments(document, { exposure: -1 });
     direct.render(expected, exposed, { outputToCanvas: viewport });
     interactive.render(actual, exposed, { outputToCanvas: viewport });
-    expect(at(actual, 200, 200)).toEqual(at(expected, 200, 200));
+    expect(near(at(actual, 200, 200), at(expected, 200, 200))).toBe(true);
     expect(data(await decode(await interactive.exportPng(exposed)))).toEqual(data(await decode(await direct.exportPng(exposed))));
     interactive.dispose();
     expect(() => interactive.render(actual, document)).toThrow('disposed');

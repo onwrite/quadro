@@ -149,11 +149,11 @@ describe('Editor controller', () => {
     editor.updateAdjustments({ brightness: 0.25 });
     expect(frames.pending.size).toBe(1);
     frames.flush();
-    await expect.poll(() => pixels(target)).toEqual([[197, 0, 0, 255], [0, 0, 184, 255]]);
+    await expect.poll(() => pixels(target)).toEqual([[189, 0, 0, 255], [0, 0, 181, 255]]);
     editor.cancelTransaction();
     expect(editor.state.document).toBe(original);
     expect(editor.state.canRedo).toBe(true);
-    expect(pixels(await decode(await exporting))).toEqual([[218, 0, 0, 255], [0, 0, 211, 255]]);
+    expect(pixels(await decode(await exporting))).toEqual([[210, 0, 0, 255], [0, 0, 205, 255]]);
     frames.flush();
     expect(pixels(target)).toEqual([red, blue]);
     editor.beginTransaction();

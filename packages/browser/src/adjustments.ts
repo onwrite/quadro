@@ -1,3 +1,5 @@
+import type { AffineMatrix } from '@onwrite/quadro-core';
+
 // Canvas ImageData uses encoded sRGB. Decode its byte values once for adjustment.
 const linear = Float64Array.from({ length: 256 }, (_, value) => {
   const encoded = value / 255;
@@ -12,9 +14,20 @@ const encoded = Float64Array.from({ length: 4097 }, (_, index) => {
   return 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
 });
 
-/** @internal The preview shader uses the same transfer tables as the CPU reference. */
-export function adjustmentTables(): { linear: Float32Array; encoded: Float32Array; contrastPivot: number } {
-  return { linear: Float32Array.from(linear), encoded: Float32Array.from(encoded), contrastPivot };
+// An 8 × 8 ordered-dither (Bayer) matrix. Adding its offset before rounding turns a smooth
+// tone that falls between two byte levels into a fine, fixed mix of both instead of a flat
+// band. Offsets stay below half a level, so exact values, black and white included, never change.
+const bayer = [
+  0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+  12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+  3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+  15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21,
+];
+const dither = Float64Array.from(bayer, rank => (rank + 0.5) / 64 - 0.5);
+
+/** @internal The preview shader uses the same transfer and dither tables as the CPU reference. */
+export function adjustmentTables(): { linear: Float32Array; encoded: Float32Array; contrastPivot: number; dither: Float32Array } {
+  return { linear: Float32Array.from(linear), encoded: Float32Array.from(encoded), contrastPivot, dither: Float32Array.from(dither) };
 }
 
 function encode(value: number): number {
@@ -24,6 +37,67 @@ function encode(value: number): number {
   const position = value * 4096;
   const index = Math.floor(position);
   return encoded[index]! + (encoded[index + 1]! - encoded[index]!) * (position - index);
+}
+
+// Brightness and contrast are tone curves on perceptual lightness, the cube root of linear
+// luminance. Both keep black and white fixed and return the ratio of new to old lightness;
+// cubing it gives one linear-light gain per pixel, which keeps RGB proportions.
+
+/** Darkening pulls midtones down and leaves the slope at black at 1, so deep shadows keep their
+ * separation; brightening lifts midtones and rolls into white. Amount is −1 to 1. */
+function brightnessRatio(lightness: number, amount: number): number {
+  const shade = Math.max(0, 1 - lightness);
+  return amount < 0
+    ? 1 + amount * 1.46 * lightness * shade ** 1.3
+    : 1 + amount * 1.39 * Math.sqrt(lightness) * shade ** 1.5;
+}
+
+/** An S-curve pivoting on sRGB 128. It reshapes midtones and leaves the slope at black and white
+ * at 1, so more contrast never crushes shadows to black and less contrast never lifts black to
+ * gray. Amount is −6 to 6; at either end the curve's slope stays above 0.6. */
+function contrastRatio(lightness: number, amount: number): number {
+  const shade = Math.max(0, 1 - lightness);
+  return 1 + amount * lightness * shade * shade * (lightness - contrastPivot);
+}
+
+// Sample each curve once per pass instead of taking cube roots and powers per pixel. Tables
+// are indexed by the square root of linear light: cheap to compute, and dense near black,
+// where lightness changes fastest. Interpolation error stays far below one output byte.
+const toneSamples = 4096;
+
+interface ToneTables {
+  /** The linear-light gain `q³` for a pixel of this luminance. */
+  readonly gain: Float64Array;
+  /** The largest gain a lift may give a pixel whose brightest channel has this value: as far
+   * as the curve takes that channel's own lightness, or halfway to white if that is further.
+   * Both stay below white, so no channel clips, and grays follow the curve exactly. */
+  readonly cap: Float64Array;
+}
+
+function toneTables(amount: number, curve: (lightness: number, amount: number) => number): ToneTables {
+  const gain = new Float64Array(toneSamples + 1);
+  const cap = new Float64Array(toneSamples + 1);
+  for (let index = 0; index <= toneSamples; index++) {
+    // index / toneSamples is sqrt(Y), so the lightness cbrt(Y) is its 2/3 power.
+    const lightness = (index / toneSamples) ** (2 / 3);
+    const ratio = curve(lightness, amount);
+    gain[index] = ratio * ratio * ratio;
+    // Black has unlimited headroom; a large finite value keeps interpolation finite.
+    cap[index] = index === 0 ? 1e30 : Math.max(ratio, (1 + lightness) / (2 * lightness)) ** 3;
+  }
+  return { gain, cap };
+}
+
+function sampleTone(table: Float64Array, value: number): number {
+  const position = Math.sqrt(Math.min(1, Math.max(0, value))) * toneSamples;
+  const index = Math.min(toneSamples - 1, Math.floor(position));
+  return table[index]! + (table[index + 1]! - table[index]!) * (position - index);
+}
+
+/** One gain for a pixel's linear RGB from a curve of its luminance, capped where it lifts. */
+function toneGain(tables: ToneTables, red: number, green: number, blue: number): number {
+  const gain = sampleTone(tables.gain, 0.2126 * red + 0.7152 * green + 0.0722 * blue);
+  return gain > 1 ? Math.min(gain, sampleTone(tables.cap, Math.max(red, green, blue))) : gain;
 }
 
 // Oklab conversion from Björn Ottosson's public-domain reference:
@@ -94,8 +168,14 @@ function boostChroma(lightness: number, a: number, b: number, amount: number, rg
   rgb[2] = rgb[2]! + t * (b1 + t * (b2 + t * b3));
 }
 
-/** @internal Adjusts source pixels in place; alpha is untouched and RGB is quantized only on write. */
-export function applyAdjustments(data: Uint8ClampedArray, brightness: number, contrast: number, saturation: number, exposure: number): void {
+const identity: AffineMatrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+
+/** @internal Adjusts pixels in place, in rows of `width`; alpha is untouched and RGB is quantized
+ * only on write. The ordered dither follows the source image's pixel grid: `toSource` maps a
+ * buffer pixel's centre to source coordinates, so a preview and an export dither each image
+ * pixel the same way. */
+export function applyAdjustments(data: Uint8ClampedArray, brightness: number, contrast: number, saturation: number,
+  exposure: number, width: number, toSource: AffineMatrix = identity): void {
   if (brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return;
   const exposureGain = 2 ** exposure;
   // A rational shoulder joins the linear response with matching slope at 0.75.
@@ -103,13 +183,20 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
   // Negative stops remain an exact light multiplier, including source white.
   const knee = 0.75;
   const shoulder = exposure > 0 ? (exposureGain - 1) / ((1 - knee) * (exposureGain - knee)) : 0;
-  // Limit the curve's strength: gray ramps remain monotonic even at either end.
-  // The document's neutral value is still 1; 0 no longer means zero light.
-  const strength = 0.75 * (brightness - 1);
-  // At this strength the lightness curve stays strictly increasing on [0, 1].
-  const contrastStrength = 1.25 * (contrast - 1);
+  // The document's neutral values stay 1; 0 means the curve at full strength, not zero light.
+  const brightnessTones = brightness === 1 ? null : toneTables(brightness - 1, brightnessRatio);
+  const contrastTones = contrast === 1 ? null : toneTables(6 * (contrast - 1), contrastRatio);
   const rgb = new Float64Array(3);
+  let column = 0;
+  let row = 0;
   for (let offset = 0; offset < data.length; offset += 4) {
+    // One offset for all three channels dithers lightness without adding colour noise.
+    const x = column + 0.5;
+    const y = row + 0.5;
+    const sourceX = Math.floor(toSource.a * x + toSource.c * y + toSource.e);
+    const sourceY = Math.floor(toSource.b * x + toSource.d * y + toSource.f);
+    const nudge = dither[((sourceY & 7) << 3) | (sourceX & 7)]!;
+    if (++column === width) { column = 0; row++; }
     let red = linear[data[offset]!]!;
     let green = linear[data[offset + 1]!]!;
     let blue = linear[data[offset + 2]!]!;
@@ -125,23 +212,14 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
       green *= gain;
       blue *= gain;
     }
-    if (strength !== 0) {
-      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-      // Darken by luminance; brighten by available channel headroom. One shared
-      // gain preserves linear RGB ratios, with no channel clipping or flat cap.
-      const anchor = strength < 0 ? luminance : Math.max(red, green, blue);
-      const gain = 1 + strength * (1 - anchor);
+    if (brightnessTones) {
+      const gain = toneGain(brightnessTones, red, green, blue);
       red *= gain;
       green *= gain;
       blue *= gain;
     }
-    if (contrastStrength !== 0) {
-      // Apply one tonal gain to linear RGB: contrast changes luminance without
-      // altering channel proportions. Roll highlights into available headroom.
-      const lightness = Math.cbrt(0.2126 * red + 0.7152 * green + 0.0722 * blue);
-      const ratio = 1 + contrastStrength * (1 - lightness) * (lightness - contrastPivot);
-      let gain = ratio * ratio * ratio;
-      if (gain > 1) gain /= 1 + (gain - 1) * Math.max(red, green, blue);
+    if (contrastTones) {
+      const gain = toneGain(contrastTones, red, green, blue);
       red *= gain;
       green *= gain;
       blue *= gain;
@@ -168,8 +246,8 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
         blue = rgb[2]!;
       }
     }
-    data[offset] = encode(red);
-    data[offset + 1] = encode(green);
-    data[offset + 2] = encode(blue);
+    data[offset] = encode(red) + nudge;
+    data[offset + 1] = encode(green) + nudge;
+    data[offset + 2] = encode(blue) + nudge;
   }
 }

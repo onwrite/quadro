@@ -1,5 +1,6 @@
 import {
   identityMatrix,
+  invertMatrix,
   multiplyMatrices,
   planImageTransform,
   transformPoint,
@@ -219,7 +220,9 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
       context.drawImage(image, right, bottom, 1, 1, w + 1, h + 1, 1, 1);
       if (brightness !== 1 || contrast !== 1 || saturation !== 1 || exposure !== 0) {
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        applyAdjustments(pixels.data, brightness, contrast, saturation, exposure);
+        // The copy starts one texel above and left of the region, at those source coordinates.
+        applyAdjustments(pixels.data, brightness, contrast, saturation, exposure, pixels.width,
+          { a: 1, b: 0, c: 0, d: 1, e: region.x - 1, f: region.y - 1 });
         context.putImageData(pixels, 0, 0);
       }
     } catch (error) {
@@ -257,7 +260,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         // Small buffers are already cheap on CPU. Full-density canvases are where
         // profiling shows the color loop exceeds an interactive frame budget.
         if (!gpuDisabled && canvas.width * canvas.height >= 256 * 1024) {
-          try { gpu = createGpuAdjustments(original); } catch { /* Keep the CPU path available. */ }
+          try { gpu = createGpuAdjustments(original, invertMatrix(matrix)); } catch { /* Keep the CPU path available. */ }
           if (!gpu) gpuDisabled = true;
         }
         if (interactive) { interactive.gpu?.dispose(); release(interactive.canvas); }
@@ -278,7 +281,8 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     if (!interactive.gpu && (!interactive.working || interactive.brightness !== brightness || interactive.contrast !== contrast || interactive.saturation !== saturation || interactive.exposure !== exposure)) {
       interactive.working ??= context2d(interactive.canvas).createImageData(interactive.canvas.width, interactive.canvas.height);
       interactive.working.data.set(interactive.original.data);
-      applyAdjustments(interactive.working.data, brightness, contrast, saturation, exposure);
+      applyAdjustments(interactive.working.data, brightness, contrast, saturation, exposure, interactive.working.width,
+        invertMatrix(interactive.matrix));
       context2d(interactive.canvas).putImageData(interactive.working, 0, 0);
       interactive.brightness = brightness;
       interactive.contrast = contrast;

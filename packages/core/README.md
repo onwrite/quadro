@@ -121,18 +121,18 @@ A stop doubles/halves light below the shoulder; highlights brighten less as they
 approach white. Black stays black, and darkening cannot recover already clipped
 source detail. Older documents without exposure restore 0.
 
-Brightness describes a bounded linear-light tone curve before image geometry and
-resampling. It darkens using luminance and brightens using channel headroom, applying
-one gain to all three linear RGB channels. Its range is
-0–2, with 1 unchanged; 0 is the darkest adjustment, and 2 is the brightest. Black and
-white stay anchored. See the Pixel adjustments section of the
-`@onwrite/quadro-browser` README for the exact curve and sRGB conversion behavior.
+Brightness is a midtone lightness curve applied before image geometry and resampling,
+with one gain for all three linear RGB channels. Black and white stay fixed. Darkening
+works mostly on midtones and keeps deep shadows' separation; brightening lifts midtones
+and rolls into white. Its range is 0–2, with 1 unchanged; 0 is the darkest adjustment,
+and 2 is the brightest. See the Pixel adjustments section of the
+`@onwrite/quadro-browser` README for the exact curves and sRGB conversion behavior.
 
-Contrast follows brightness using a bounded curve on cube-root linear luminance.
-It preserves linear RGB proportions and rolls highlights into available headroom.
-Black, sRGB middle gray 128, and white remain anchored. Contrast 0 is the softest
-curve, 1 is unchanged, and 2 is strongest; 0 retains detail instead of producing a
-flat gray image.
+Contrast follows brightness as an S-curve on cube-root linear luminance around sRGB
+middle gray 128. Black and white stay fixed: more contrast deepens shadows without
+making them black, and less contrast lightens them without lifting black to gray. It
+preserves linear RGB proportions, and its lifts never clip a channel. Contrast 0 is the
+softest curve, 1 is unchanged, and 2 is strongest.
 
 Saturation adjusts Oklab chroma while retaining lightness and hue. A small
 neutral blend fits the sRGB concavity near deep blue when necessary. A setting of 0 yields

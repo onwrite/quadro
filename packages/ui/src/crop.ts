@@ -36,7 +36,9 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     const mapped = transformRect(rect, viewport);
     const { x, y, width, height } = mapped;
     for (const key of ['x', 'y', 'width', 'height'] as const) frame.setAttribute(key, String(mapped[key]));
-    shade.setAttribute('d', `M 0 0 H ${size.width} V ${size.height} H 0 Z M ${x} ${y} v ${height} h ${width} v ${-height} Z`);
+    // Dim only the image outside the frame; the stage around the image keeps its background.
+    const image = plan ? transformRect({ x: 0, y: 0, ...plan.outputSize }, viewport) : mapped;
+    shade.setAttribute('d', `M ${image.x} ${image.y} h ${image.width} v ${image.height} h ${-image.width} Z M ${x} ${y} v ${height} h ${width} v ${-height} Z`);
     grid.setAttribute('d', [1, 2].map(part => `M ${x + width * part / 3} ${y} v ${height} M ${x} ${y + height * part / 3} h ${width}`).join(' '));
     const bounds = svg.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;

@@ -74,12 +74,30 @@ function previewValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('input'));
 }
 
+// The desktop rail shows an adjustment's slider while its item is hovered. Resolves
+// with the slider's bounds once it has finished sliding into place.
+async function revealSlider(element: ReturnType<typeof fixture>['element'], key: string): Promise<DOMRect> {
+  const canvas = element('[data-preview]').getBoundingClientRect();
+  const item = element(`[data-${key}]`).getBoundingClientRect();
+  await commands.uiPointer('move', item.left - canvas.left + item.width / 2, item.top - canvas.top + item.height / 2);
+  const panel = element(`[data-${key}-controls]`);
+  await expect.poll(() => getComputedStyle(panel).visibility).toBe('visible');
+  await expect.poll(() => getComputedStyle(panel).translate).toBe('none');
+  return element(`[data-${key}-slider]`).getBoundingClientRect();
+}
+
 function commitValue(input: HTMLInputElement, value: string): void {
   previewValue(input, value);
   input.dispatchEvent(new Event('change'));
 }
 
+// The desktop rail keeps the selected object's fields in a slide-out that its Style item opens.
+function openStyle(element: ReturnType<typeof fixture>['element']): void {
+  element('[data-annotation-style]').click();
+}
+
 function customStrokeWidth(element: ReturnType<typeof fixture>['element']): HTMLInputElement {
+  openStyle(element);
   const preset = element<HTMLSelectElement>('[data-stroke-preset]');
   preset.value = 'custom';
   preset.dispatchEvent(new Event('change'));
@@ -159,6 +177,7 @@ describe('embeddable editor', () => {
   it('reverts unfinished interactions and invalid fields, preserves redo, and uses the latest loaded source', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas(120, 80));
+    element('[data-tool="finetune"]').click();
     const revert = element<HTMLButtonElement>('[data-revert]');
     const brightness = element<HTMLInputElement>('[data-brightness-slider]');
     commitValue(brightness, '140');
@@ -171,7 +190,9 @@ describe('embeddable editor', () => {
     await userEvent.click(revert);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
-    expect(element('[data-crop-controls]').hidden).toBe(true);
+    // Revert returns to Crop with a fresh frame over the whole image.
+    expect(element('[data-panel="crop"]').hidden).toBe(false);
+    expect(element<HTMLInputElement>('[data-crop-field="width"]').valueAsNumber).toBe(120);
     element('[data-tool="resize"]').click();
     const size = element<HTMLInputElement>('[data-output-width]');
     previewValue(size, '0');
@@ -179,6 +200,7 @@ describe('embeddable editor', () => {
     expect(size.valueAsNumber).toBe(120);
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
     element('[data-redo]').click();
+    element('[data-tool="finetune"]').click();
     brightness.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     previewValue(brightness, '180');
     // Revert must cancel a held gesture without allowing its late events to reapply it.
@@ -348,6 +370,7 @@ describe('embeddable editor', () => {
     const { editor, root, sibling, element } = fixture(undefined, width);
     await editor.loadImage(imageCanvas(100, 80));
     await drawRectangle(element);
+    openStyle(element);
     const preset = element<HTMLSelectElement>('[data-stroke-preset]');
     preset.value = [...preset.options].find(option => option.text === 'Large')!.value;
     preset.dispatchEvent(new Event('change'));
@@ -381,7 +404,8 @@ describe('embeddable editor', () => {
     const triggerBounds = fillControl.querySelector('[data-color-trigger]')!.getBoundingClientRect();
     expect(bounds.right <= triggerBounds.left || bounds.left >= triggerBounds.right ||
       bounds.bottom <= triggerBounds.top || bounds.top >= triggerBounds.bottom).toBe(true);
-    if (width >= 900) expect(bounds.right).toBeLessThanOrEqual(element('[data-panel="annotate"]').getBoundingClientRect().left);
+    // On desktop the picker opens beside the style card, over the image, never over the other fields.
+    if (width >= 900) expect(bounds.right).toBeLessThanOrEqual(element('.style-card').getBoundingClientRect().left);
     const field = fillControl.querySelector<HTMLElement>('[data-color-field]')!.getBoundingClientRect();
     const canvas = element('[data-preview]').getBoundingClientRect();
     const x = field.left - canvas.left, y = field.top - canvas.top;
@@ -1073,6 +1097,7 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(400, 280));
     element('[data-tool="annotate"]').click();
     element('[data-text]').click();
+    openStyle(element);
     const content = element<HTMLInputElement>('[data-text-content]');
     content.focus();
     content.value = 'Drag me';
@@ -1179,32 +1204,35 @@ describe('embeddable editor', () => {
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
   });
 
-  it('keeps every desktop tool in the same right panel with stable image bounds and working edits', async () => {
+  it('keeps every desktop tool beside the image with one image size and working edits', async () => {
     const { editor, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas());
     const stage = element('[data-stage]');
+    // Every tool shows its options as a narrow rail, so switching tools never resizes the image.
     const bounds = stage.getBoundingClientRect().toJSON();
     const tools = element('.tool-rail').getBoundingClientRect();
+    const dock = element('.tool-dock').getBoundingClientRect();
+    // Below the top bar: the tool rail on the left, the image in the middle, and the options rail on the right.
     expect(tools.top).toBe(element('.toolbar').getBoundingClientRect().bottom);
-    expect(tools.bottom).toBeLessThan(stage.getBoundingClientRect().top);
-    expect(element('[data-tool="resize"]').getBoundingClientRect().right).toBe(stage.getBoundingClientRect().right);
+    expect(stage.getBoundingClientRect().left).toBeGreaterThanOrEqual(tools.right);
+    expect(dock.left).toBeGreaterThan(stage.getBoundingClientRect().right);
     // Revert stays beside Open in the top bar, as in narrower layouts.
     const revert = element('[data-revert]').getBoundingClientRect();
     const open = element('.open-button').getBoundingClientRect();
     expect(revert.left).toBeGreaterThan(open.right);
     expect(revert.top + revert.height / 2).toBeCloseTo(open.top + open.height / 2);
     expect(revert.bottom).toBeLessThanOrEqual(tools.top);
-    let previousRight = tools.left;
+    let previousBottom = tools.top;
     for (const button of element('.tool-rail').querySelectorAll('button')) {
       const rect = button.getBoundingClientRect();
       expect(rect.width).toBeGreaterThan(40);
       expect(rect.height).toBeGreaterThan(40);
-      expect(rect.top).toBeGreaterThanOrEqual(tools.top);
-      expect(rect.bottom).toBeLessThanOrEqual(tools.bottom);
-      expect(rect.left).toBeGreaterThanOrEqual(previousRight);
+      expect(rect.left).toBeGreaterThanOrEqual(tools.left);
       expect(rect.right).toBeLessThanOrEqual(tools.right);
+      expect(rect.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(rect.bottom).toBeLessThanOrEqual(tools.bottom);
       expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
-      previousRight = rect.right;
+      previousBottom = rect.bottom;
     }
     for (const tool of ['crop', 'annotate', 'resize', 'finetune']) {
       element(`[data-tool="${tool}"]`).click();
@@ -1212,12 +1240,9 @@ describe('embeddable editor', () => {
       expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
       expect(stage.getBoundingClientRect().toJSON()).toEqual(bounds);
       const panelBounds = panel.getBoundingClientRect();
-      const heading = panel.querySelector<HTMLElement>('.tool-heading')!.getBoundingClientRect();
-      expect(heading.top).toBe(tools.top);
-      expect(heading.bottom).toBe(tools.bottom);
-      expect(element('.tool-dock').getBoundingClientRect().left).toBe(tools.right);
-      for (const control of panel.querySelectorAll<HTMLElement>('input, select, .geometry-tools button, .add-tools button')) {
-        if (control.closest('[hidden]')) continue;
+      for (const control of panel.querySelectorAll<HTMLElement>('input, select, button')) {
+        // Slide-outs sit over the image; the rail items that open them stay in the panel.
+        if (control.closest('[hidden], details, .tune-controls, .crop-fields, .style-card, .size-fields')) continue;
         const rect = control.getBoundingClientRect();
         expect(rect.width).toBeGreaterThan(0);
         expect(rect.left).toBeGreaterThanOrEqual(panelBounds.left);
@@ -1236,20 +1261,64 @@ describe('embeddable editor', () => {
     expect(element('[data-count]').textContent).toBe('1');
   });
 
-  it('exposes every desktop adjustment in the right panel and keeps resets and compact switching undoable', async () => {
-    const { editor, element, container } = fixture(undefined, 1100);
-    await editor.loadImage(imageCanvas());
-    const panel = element('[data-panel="finetune"]');
+  it('slides desktop adjustments out of a rail on hover, keeps a clicked one open, and keeps resets and compact switching undoable', async () => {
+    const { editor, element, container, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="finetune"]').click();
     const stage = element('[data-stage]');
-    expect(panel.getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
-    expect(getComputedStyle(element('.tune-tabs')).display).toBe('none');
-    for (const key of ['brightness', 'contrast', 'saturation', 'exposure']) {
-      expect(element(`[data-${key}-slider]`).getBoundingClientRect().height).toBeGreaterThan(0);
+    const keys = ['brightness', 'contrast', 'saturation', 'exposure'];
+    const shown = () => keys.filter(key => getComputedStyle(element(`[data-${key}-controls]`)).visibility === 'visible');
+    const pointer = async (target: Element, ...actions: ('move' | 'down' | 'up')[]) => {
+      const rect = target.getBoundingClientRect(); const canvas = element('[data-preview]').getBoundingClientRect();
+      for (const action of actions) await commands.uiPointer(action, rect.left - canvas.left + rect.width / 2, rect.top - canvas.top + rect.height / 2);
+    };
+    const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    // A vertical rail of icon items beside the image, with every slider hidden.
+    expect(element('[data-panel="finetune"]').getBoundingClientRect().left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    let previousBottom = 0;
+    for (const key of keys) {
+      const item = element(`[data-${key}]`).getBoundingClientRect();
+      expect(item.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(element(`[data-${key}] svg`).getBoundingClientRect().width).toBeGreaterThan(0);
+      previousBottom = item.bottom;
     }
+    await pointer(stage, 'move'); // Clear any pointer position left by an earlier test.
+    await expect.poll(shown).toEqual([]);
+    // Hovering an item slides out only its slider, level with the item, and leaving hides it.
+    const contrast = element('[data-contrast]');
+    const contrastSlider = await revealSlider(element, 'contrast');
+    expect(shown()).toEqual(['contrast']);
+    const flyout = element('[data-contrast-controls]').getBoundingClientRect();
+    expect(flyout.top).toBeCloseTo(contrast.getBoundingClientRect().top, 1);
+    expect(contrast.getBoundingClientRect().left - flyout.right).toBeCloseTo(12, 1);
+    expect(contrastSlider.right).toBeLessThan(contrast.getBoundingClientRect().left);
+    await pointer(stage, 'move');
+    await expect.poll(shown).toEqual([]);
+    // A click opens a slider until the pointer goes down elsewhere; a dot marks a changed value.
+    const exposure = element<HTMLInputElement>('[data-exposure-slider]');
+    expect(element('[data-exposure]').hasAttribute('data-changed')).toBe(false);
+    await pointer(element('[data-exposure]'), 'move', 'down', 'up');
+    await pointer(stage, 'move');
+    await pause(500);
+    expect(shown()).toEqual(['exposure']);
+    expect(root.activeElement).toBe(exposure);
+    await userEvent.keyboard('{ArrowRight}');
+    expect(exposure.valueAsNumber).toBe(1);
+    expect(element('[data-exposure]').hasAttribute('data-changed')).toBe(true);
+    // Escape returns to the item; pressing outside closes an opened slider.
+    await userEvent.keyboard('{Escape}');
+    expect(root.activeElement).toBe(element('[data-exposure]'));
+    expect(element('[data-exposure-controls]').hasAttribute('data-open')).toBe(false);
+    await pointer(element('[data-saturation]'), 'move', 'down', 'up');
+    expect(element('[data-saturation-controls]').hasAttribute('data-open')).toBe(true);
+    await pointer(stage, 'move', 'down', 'up');
+    expect(element('[data-saturation-controls]').hasAttribute('data-open')).toBe(false);
+    await expect.poll(shown).toEqual([]);
+    element('[data-reset-exposure]').click();
+    expect(element('[data-exposure]').hasAttribute('data-changed')).toBe(false);
     const brightness = element<HTMLInputElement>('[data-brightness-slider]');
     brightness.value = '130'; brightness.dispatchEvent(new Event('input')); brightness.dispatchEvent(new Event('change'));
-    const exposure = element<HTMLInputElement>('[data-exposure-slider]');
-    exposure.focus(); exposure.value = '75'; exposure.dispatchEvent(new Event('input')); exposure.dispatchEvent(new Event('change'));
+    exposure.value = '75'; exposure.dispatchEvent(new Event('input')); exposure.dispatchEvent(new Event('change'));
     expect(element('[data-exposure-value]').textContent).toBe('+0.75 EV');
     element('[data-reset-exposure]').click();
     expect(exposure.valueAsNumber).toBe(0);
@@ -1260,9 +1329,10 @@ describe('embeddable editor', () => {
     element('[data-reset-brightness]').click();
     expect(brightness.valueAsNumber).toBe(100);
     expect(exposure.valueAsNumber).toBe(75);
-    // The same input elements survive an embedded container's breakpoint change.
+    // The same input elements survive an embedded container's breakpoint change; compact tabs show no icons.
     container.style.width = '480px';
-    await expect.poll(() => getComputedStyle(element('.tune-tabs')).display).toBe('flex');
+    await expect.poll(() => getComputedStyle(element('.tune-tabs')).flexDirection).toBe('row');
+    expect(element('[data-exposure] svg').getBoundingClientRect().width).toBe(0);
     element('[data-exposure]').click();
     expect(exposure.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(brightness.getBoundingClientRect().height).toBe(0);
@@ -1270,6 +1340,211 @@ describe('embeddable editor', () => {
     container.style.width = '1100px';
     await expect.poll(() => brightness.getBoundingClientRect().height).toBeGreaterThan(0);
     expect(element<HTMLInputElement>('[data-exposure-slider]')).toBe(exposure);
+  });
+
+  it('acts on orientation straight from the desktop crop rail and slides the crop area fields out from their item', async () => {
+    const { editor, element, container, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="crop"]').click();
+    const stage = element('[data-stage]');
+    const area = element<HTMLButtonElement>('[data-crop-area]');
+    const fields = element('.crop-fields');
+    const width = element<HTMLInputElement>('[data-crop-field="width"]');
+    const shown = () => getComputedStyle(fields).visibility === 'visible';
+    const pointer = async (target: Element, ...actions: ('move' | 'down' | 'up')[]) => {
+      const rect = target.getBoundingClientRect(); const canvas = element('[data-preview]').getBoundingClientRect();
+      for (const action of actions) await commands.uiPointer(action, rect.left - canvas.left + rect.width / 2, rect.top - canvas.top + rect.height / 2);
+    };
+    // Orientation actions and the crop area item stack in one rail beside the image.
+    const panel = element('[data-panel="crop"]').getBoundingClientRect();
+    expect(panel.left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    let previousBottom = 0;
+    for (const item of [...root.querySelectorAll<HTMLButtonElement>('.geometry-tools button'), area]) {
+      const rect = item.getBoundingClientRect();
+      expect(rect.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(rect.left).toBeGreaterThanOrEqual(panel.left);
+      expect(rect.right).toBeLessThanOrEqual(panel.right);
+      expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
+      previousBottom = rect.bottom;
+    }
+    await pointer(stage, 'move');
+    await expect.poll(shown).toBe(false);
+    // Hovering the item slides its fields out, level with it; a click keeps them open with focus in X.
+    await pointer(area, 'move');
+    await expect.poll(shown).toBe(true);
+    const itemRect = area.getBoundingClientRect();
+    await expect.poll(() => itemRect.left - fields.getBoundingClientRect().right).toBeCloseTo(12, 0);
+    const fieldsRect = fields.getBoundingClientRect();
+    expect(fieldsRect.top + fieldsRect.height / 2).toBeCloseTo(itemRect.top + itemRect.height / 2, 0);
+    await pointer(area, 'down', 'up');
+    await pointer(stage, 'move');
+    expect(root.activeElement).toBe(element('[data-crop-field="x"]'));
+    expect(element('[data-crop-controls]').hasAttribute('data-open')).toBe(true);
+    // Escape discards an unsent draft and returns to the item.
+    width.focus(); width.value = '40';
+    await userEvent.keyboard('{Escape}');
+    expect(width.value).toBe('100');
+    expect(root.activeElement).toBe(area);
+    expect(element('[data-crop-controls]').hasAttribute('data-open')).toBe(false);
+    // Dragging the crop frame focuses it, so Escape stays in the editor, and closes an opened slide-out.
+    await pointer(area, 'move', 'down', 'up');
+    const corner = root.querySelector('[data-crop-corner="se"] ellipse:last-child')!;
+    // The thirds grid shows only while the frame is dragged.
+    const grid = () => getComputedStyle(root.querySelector('[data-crop-grid]')!).opacity;
+    expect(grid()).toBe('0');
+    await pointer(corner, 'move', 'down');
+    await expect.poll(grid).toBe('1');
+    const canvas = element('[data-preview]').getBoundingClientRect(); const cornerRect = corner.getBoundingClientRect();
+    await commands.uiPointer('up', cornerRect.left - canvas.left - 10, cornerRect.top - canvas.top - 10);
+    await expect.poll(grid).toBe('0');
+    expect(root.activeElement).toBe(element('[data-crop-overlay]'));
+    expect(element('[data-crop-controls]').hasAttribute('data-open')).toBe(false);
+    expect(width.valueAsNumber).toBeLessThan(100);
+    // Rotation acts straight from the rail and keeps the crop tool open.
+    element('[data-orientation="right"]').click();
+    expect(element('[data-image-info]').textContent).toMatch(/\d+ × \d+/);
+    expect(element('[data-crop-controls]').hidden).toBe(false);
+    // Narrower layouts keep the fields inline and show no crop area item.
+    container.style.width = '480px';
+    await expect.poll(() => area.getBoundingClientRect().width).toBe(0);
+    expect(width.getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+
+  it('keeps annotate tools in the desktop rail and slides the selected object\'s style out from its item', async () => {
+    const { editor, element, container, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    const stage = element('[data-stage]');
+    const style = element<HTMLButtonElement>('[data-annotation-style]');
+    const card = element('.style-card');
+    const shapes = element('[data-shape-controls]');
+    const shown = () => getComputedStyle(card).visibility === 'visible';
+    const pointer = async (target: Element, ...actions: ('move' | 'down' | 'up')[]) => {
+      const rect = target.getBoundingClientRect(); const canvas = element('[data-preview]').getBoundingClientRect();
+      for (const action of actions) await commands.uiPointer(action, rect.left - canvas.left + rect.width / 2, rect.top - canvas.top + rect.height / 2);
+    };
+    // Rectangle, Line, Text, and Style stack in one rail beside the image; Style waits for a selection.
+    const panel = element('[data-panel="annotate"]').getBoundingClientRect();
+    expect(panel.left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    let previousBottom = 0;
+    for (const item of [...root.querySelectorAll<HTMLButtonElement>('.add-tools button'), style]) {
+      const rect = item.getBoundingClientRect();
+      expect(rect.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(rect.left).toBeGreaterThanOrEqual(panel.left);
+      expect(rect.right).toBeLessThanOrEqual(panel.right);
+      expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth);
+      previousBottom = rect.bottom;
+    }
+    expect(style.disabled).toBe(true);
+    await drawRectangle(element);
+    expect(style.disabled).toBe(false);
+    await pointer(stage, 'move');
+    await expect.poll(shown).toBe(false);
+    // Hovering Style slides the card out level with its item.
+    await pointer(style, 'move');
+    await expect.poll(shown).toBe(true);
+    const itemRect = style.getBoundingClientRect();
+    await expect.poll(() => itemRect.left - shapes.getBoundingClientRect().right).toBeCloseTo(12, 0);
+    const cardRect = shapes.getBoundingClientRect();
+    expect(cardRect.top + cardRect.height / 2).toBeCloseTo(itemRect.top + itemRect.height / 2, 0);
+    // An open color picker keeps the card after the pointer leaves it.
+    const popover = shapes.querySelector<HTMLElement>('[data-color-popover]')!;
+    await pointer(shapes.querySelector('[data-color-trigger]')!, 'down', 'up');
+    expect(popover.matches(':popover-open')).toBe(true);
+    await pointer(stage, 'move');
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(shown()).toBe(true);
+    popover.hidePopover();
+    // A click keeps the card open with focus in its first field; Escape returns to the item.
+    await pointer(style, 'move', 'down', 'up');
+    await pointer(stage, 'move');
+    expect(root.activeElement).toBe(element('[data-stroke-preset]'));
+    expect(element('[data-style-controls]').hasAttribute('data-open')).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(root.activeElement).toBe(style);
+    expect(element('[data-style-controls]').hasAttribute('data-open')).toBe(false);
+    // Narrower layouts keep the fields inline and show no Style item.
+    container.style.width = '480px';
+    await expect.poll(() => style.getBoundingClientRect().width).toBe(0);
+    expect(shapes.getBoundingClientRect().width).toBeGreaterThan(0);
+    // Clearing the selection disables Style.
+    await commands.uiPointer('down', 2, 2);
+    await commands.uiPointer('up', 2, 2);
+    expect(style.disabled).toBe(true);
+  });
+
+  it('restores natural size straight from the desktop resize rail and slides the size fields out from their item', async () => {
+    const { editor, element, container, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="resize"]').click();
+    const stage = element('[data-stage]');
+    const item = element<HTMLButtonElement>('[data-size-item]');
+    const natural = element<HTMLButtonElement>('[data-natural-size]');
+    const fields = element('.size-fields');
+    const width = element<HTMLInputElement>('[data-output-width]');
+    const height = element<HTMLInputElement>('[data-output-height]');
+    const info = element('[data-image-info]');
+    const shown = () => getComputedStyle(fields).visibility === 'visible';
+    const pointer = async (target: Element, ...actions: ('move' | 'down' | 'up')[]) => {
+      const rect = target.getBoundingClientRect(); const canvas = element('[data-preview]').getBoundingClientRect();
+      for (const action of actions) await commands.uiPointer(action, rect.left - canvas.left + rect.width / 2, rect.top - canvas.top + rect.height / 2);
+    };
+    // Size and Natural size stack in one rail beside the image.
+    const panel = element('[data-panel="resize"]').getBoundingClientRect();
+    expect(panel.left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    expect(natural.getBoundingClientRect().top).toBeGreaterThan(item.getBoundingClientRect().bottom);
+    for (const button of [item, natural]) {
+      const rect = button.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(panel.left);
+      expect(rect.right).toBeLessThanOrEqual(panel.right);
+      expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    }
+    await pointer(stage, 'move');
+    await expect.poll(shown).toBe(false);
+    // Hovering Size slides its fields out, level with it; a click keeps them open with focus in Width.
+    await pointer(item, 'move');
+    await expect.poll(shown).toBe(true);
+    const itemRect = item.getBoundingClientRect();
+    await expect.poll(() => itemRect.left - fields.getBoundingClientRect().right).toBeCloseTo(12, 0);
+    const fieldsRect = fields.getBoundingClientRect();
+    expect(fieldsRect.top + fieldsRect.height / 2).toBeCloseTo(itemRect.top + itemRect.height / 2, 0);
+    await pointer(item, 'down', 'up');
+    await pointer(stage, 'move');
+    expect(root.activeElement).toBe(width);
+    await userEvent.fill(width, '50');
+    await userEvent.keyboard('{Enter}');
+    expect(height.value).toBe('40');
+    expect(info.textContent).toContain('50 × 40');
+    // Escape discards an unsent draft and returns to the item.
+    await userEvent.fill(width, '70');
+    await userEvent.keyboard('{Escape}');
+    expect(width.value).toBe('50');
+    expect(root.activeElement).toBe(item);
+    expect(element('[data-size-area]').hasAttribute('data-open')).toBe(false);
+    // Natural size acts straight from the rail as one undoable step.
+    natural.click();
+    expect(info.textContent).toContain('100 × 80');
+    expect(width.value).toBe('100');
+    element('[data-undo]').click();
+    expect(info.textContent).toContain('50 × 40');
+    // Focus moving elsewhere in the editor closes opened fields.
+    item.click();
+    expect(root.activeElement).toBe(width);
+    element('[data-preview]').focus();
+    expect(element('[data-size-area]').hasAttribute('data-open')).toBe(false);
+    await expect.poll(shown).toBe(false);
+    // An invalid draft keeps Resize open and shows the fields so the browser can point at it.
+    width.value = '0';
+    width.dispatchEvent(new Event('input'));
+    element('[data-tool="crop"]').click();
+    expect(element('[data-panel="resize"]').hidden).toBe(false);
+    expect(element('[data-size-area]').hasAttribute('data-open')).toBe(true);
+    await expect.poll(shown).toBe(true);
+    // Narrower layouts keep the fields inline and show neither rail item.
+    container.style.width = '480px';
+    await expect.poll(() => item.getBoundingClientRect().width).toBe(0);
+    expect(natural.getBoundingClientRect().width).toBe(0);
+    expect(width.getBoundingClientRect().width).toBeGreaterThan(0);
   });
 
   it('keeps one-pixel image detail sharp while a native brightness drag is still held', async () => {
@@ -1281,6 +1556,7 @@ describe('embeddable editor', () => {
     for (let x = 1; x < 1024; x += 2) sourceContext.fillRect(x, 0, 1, 512);
     sourceContext.fillStyle = '#808080'; sourceContext.fillRect(0, 240, 1024, 32);
     await editor.loadImage(source);
+    element('[data-tool="finetune"]').click();
     const zoom = element<HTMLSelectElement>('[data-zoom]');
     zoom.value = '1'; zoom.dispatchEvent(new Event('change'));
     const canvas = element<HTMLCanvasElement>('[data-preview]');
@@ -1291,8 +1567,7 @@ describe('embeddable editor', () => {
       return Math.abs(pair[0]! - pair[4]!);
     };
     await expect.poll(gray).toBe(128);
-    const slider = element<HTMLInputElement>('[data-brightness-slider]');
-    const bounds = slider.getBoundingClientRect(); const preview = canvas.getBoundingClientRect();
+    const bounds = await revealSlider(element, 'brightness'); const preview = canvas.getBoundingClientRect();
     const y = bounds.top - preview.top + bounds.height / 2;
     await commands.uiPointer('down', bounds.left - preview.left + bounds.width / 2, y);
     await commands.uiPointer('move', bounds.left - preview.left + bounds.width * 0.75, y);
@@ -1346,7 +1621,8 @@ describe('embeddable editor', () => {
 
   it('keeps zoom steps in the requested direction when Fit is below the preset range', async () => {
     const { editor, element } = fixture();
-    await editor.loadImage(imageCanvas(100, 2000));
+    // Tall enough that Fit stays below the 25% preset in the editor's minimum height.
+    await editor.loadImage(imageCanvas(100, 3000));
     const zoom = element<HTMLSelectElement>('[data-zoom]');
     const zoomOut = element<HTMLButtonElement>('[data-zoom-step="-1"]');
     const zoomIn = element<HTMLButtonElement>('[data-zoom-step="1"]');
@@ -1360,16 +1636,19 @@ describe('embeddable editor', () => {
     zoomOut.click();
     expect(zoom.value).toBe('3');
     expect(zoomIn.disabled).toBe(false);
-    expect(element('[data-image-info]').textContent).toContain('100 × 2000');
+    expect(element('[data-image-info]').textContent).toContain('100 × 3000');
   });
 
   it('keeps edits when switching contextual tools and commits pending sliders without confirmation', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas(100, 80));
-    expect(element('[data-panel="finetune"]').hidden).toBe(false);
+    // A new image starts in Crop, with its frame ready to drag.
+    expect(element('[data-tool="crop"]').getAttribute('aria-pressed')).toBe('true');
+    expect(element('[data-panel="crop"]').hidden).toBe(false);
+    expect(element('[data-crop-controls]').hidden).toBe(false);
     expect(element<HTMLButtonElement>('[data-export]').disabled).toBe(false);
     element('[data-tool="resize"]').click();
-    expect(element('[data-panel="finetune"]').hidden).toBe(true);
+    expect(element('[data-panel="crop"]').hidden).toBe(true);
     const width = element<HTMLInputElement>('[data-output-width]');
     width.value = '96'; width.dispatchEvent(new Event('input'));
     element('[data-tool="annotate"]').click();
@@ -1408,7 +1687,7 @@ describe('embeddable editor', () => {
     expect(getComputedStyle(first.sibling).fontSize).toBe('37px');
     expect(getComputedStyle(first.element('[data-export]')).fontSize).not.toBe('37px');
     expect(first.element('.tool-rail').getBoundingClientRect().top).toBeGreaterThanOrEqual(first.element('.tool-dock').getBoundingClientRect().bottom);
-    expect(second.element('.tool-rail').getBoundingClientRect().bottom).toBeLessThan(second.element('[data-stage]').getBoundingClientRect().top);
+    expect(second.element('.tool-rail').getBoundingClientRect().right).toBeLessThan(second.element('[data-stage]').getBoundingClientRect().left);
     await first.editor.loadImage(await imageFile('first.png'));
     await second.editor.loadImage(imageCanvas(16, 32), 'second.png');
     first.element('[data-text]').click();
@@ -1431,6 +1710,7 @@ describe('embeddable editor', () => {
     await first.editor.loadImage(await imageFile());
     await second.editor.loadImage(await imageFile());
     for (const instance of [first, second]) {
+      instance.element('[data-tool="finetune"]').click();
       const slider = instance.element<HTMLInputElement>('[data-brightness-slider]');
       slider.value = '150'; slider.dispatchEvent(new Event('input'));
     }
@@ -1445,6 +1725,7 @@ describe('embeddable editor', () => {
   it('groups held keyboard input into one undo step and restores a canceled gesture', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas());
+    element('[data-tool="finetune"]').click();
     const slider = element<HTMLInputElement>('[data-brightness-slider]');
     const input = (value: string) => { slider.value = value; slider.dispatchEvent(new Event('input')); };
     slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
@@ -1472,8 +1753,9 @@ describe('embeddable editor', () => {
   it('commits one native slider drag and keeps Escape cancellation until the pointer is released', async () => {
     const { editor, element } = fixture();
     await editor.loadImage(imageCanvas());
+    element('[data-tool="finetune"]').click();
     const slider = element<HTMLInputElement>('[data-brightness-slider]');
-    const track = slider.getBoundingClientRect();
+    const track = await revealSlider(element, 'brightness');
     const canvas = element('[data-preview]').getBoundingClientRect();
     const x = (fraction: number) => track.left - canvas.left + track.width * fraction;
     const y = track.top - canvas.top + track.height / 2;

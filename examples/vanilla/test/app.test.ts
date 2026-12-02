@@ -60,7 +60,7 @@ async function fixture() {
   const dispose = mountDemo(root);
   cleanup.push(() => root.remove(), dispose);
   const shadow = root.querySelector('[data-image-editor]')!.shadowRoot!;
-  await expect.poll(() => shadow.querySelector('[data-image-info]')?.textContent).toContain('Coastal study');
+  await expect.poll(() => shadow.querySelector('[data-image-info]')?.textContent).toContain('Northern lights');
   return { root: shadow, dispose };
 }
 
@@ -164,6 +164,8 @@ describe('vanilla SDK demo', () => {
   }
 
   async function resetAdjustment(key: 'brightness' | 'contrast' | 'saturation'): Promise<void> {
+    // Clicking an item in the desktop rail opens its slider, which holds the reset.
+    await page.getByRole('button', { name: key[0]!.toUpperCase() + key.slice(1), exact: true }).click();
     await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
   }
 
@@ -171,12 +173,16 @@ describe('vanilla SDK demo', () => {
     await page.getByLabelText('Output width', { exact: true }).element().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   }
 
+  // The desktop resize rail restores natural size in one click and opens the size fields from their item.
   async function restoreSize(): Promise<void> {
-    await page.getByLabelText('More resize options', { exact: true }).click();
     await page.getByRole('button', { name: 'Restore natural size', exact: true }).click();
   }
 
-  it('previews brightness beneath annotations, commits on release, and resets directly in the desktop panel', async () => {
+  async function openSize(root: ShadowRoot): Promise<void> {
+    if (!root.querySelector('[data-size-area]')!.hasAttribute('data-open')) await page.getByRole('button', { name: 'Size', exact: true }).click();
+  }
+
+  it('previews brightness beneath annotations, commits on release, and resets from the desktop rail', async () => {
     const { root } = await fixture();
     await open(await imageFile('brightness.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('brightness.png');
@@ -306,6 +312,8 @@ describe('vanilla SDK demo', () => {
   });
 
   async function setCrop(x: number, y: number, width: number, height: number) {
+    // The desktop crop rail opens the area fields from their item.
+    await page.getByRole('button', { name: 'Crop area', exact: true }).click();
     for (const [label, value] of [['width', width], ['height', height], ['X', x], ['Y', y]] as const) {
       await page.getByLabelText(`Crop ${label}`, { exact: true }).fill(String(value));
     }
@@ -320,6 +328,7 @@ describe('vanilla SDK demo', () => {
     await drawRectangle(root);
     const original = await exportPixels();
     await showTool('Resize');
+    await openSize(root);
     const width = page.getByLabelText('Output width', { exact: true });
     const dimensions = () => Array.from(root.querySelectorAll<HTMLInputElement>('[data-output-width], [data-output-height]'), input => input.valueAsNumber);
     expect(root.querySelector<HTMLInputElement>('[data-aspect-lock]')!.checked).toBe(true);
@@ -377,6 +386,7 @@ describe('vanilla SDK demo', () => {
     const list = annotationState(root);
     const id = list.selectedId;
     await showTool('Resize');
+    await openSize(root);
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
     await page.getByLabelText('Output width', { exact: true }).fill('120');
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click(); // Capture the new, freely chosen ratio.
@@ -434,6 +444,7 @@ describe('vanilla SDK demo', () => {
     await restoreSize();
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+    await openSize(root);
     for (const value of ['', '0', '-1', '1.5', '9007199254740992']) {
       await page.getByLabelText('Output width', { exact: true }).fill(value);
       await commitSize();
@@ -448,6 +459,7 @@ describe('vanilla SDK demo', () => {
     await commitSize();
     expect(root.querySelector('[data-image-info]')!.textContent).toContain('61 × 41');
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(true);
+    await openSize(root);
     await page.getByLabelText('Output width', { exact: true }).fill('90');
     await commitSize();
     await page.getByLabelText('Lock aspect ratio', { exact: true }).click();
@@ -465,6 +477,7 @@ describe('vanilla SDK demo', () => {
     await open(await imageFile('fractional.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fractional.png');
     await showTool('Resize');
+    await openSize(root);
     await page.getByLabelText('Output width', { exact: true }).fill('90');
     await commitSize();
     await showTool('Crop');
@@ -575,9 +588,9 @@ describe('vanilla SDK demo', () => {
     await setCrop(10, 5, 80, 50);
     await open(await imageFile('fresh.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fresh.png · 90 × 60');
-    expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(true);
+    // The replacement discards the draft and starts Crop afresh over the whole new image.
+    expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
-    await showTool('Crop');
     expect(Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber)).toEqual([0, 0, 90, 60]);
   });
 

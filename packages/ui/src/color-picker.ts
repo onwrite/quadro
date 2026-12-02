@@ -116,10 +116,11 @@ export function bindColorPicker(control: HTMLElement, finish: (commit: boolean) 
     popover.style.maxHeight = '';
     const box = popover.getBoundingClientRect();
     const viewport = control.ownerDocument.documentElement;
-    const panel = control.closest('[data-panel]')?.getBoundingClientRect() ?? bounds;
+    // Open beside the control's group when it fits, so the picker never covers the other fields.
+    const group = control.closest('fieldset')?.getBoundingClientRect() ?? bounds;
     let left: number, top: number;
-    if (panel.left - box.width - 12 >= 8 || panel.right + box.width + 12 <= viewport.clientWidth - 8) {
-      left = panel.left - box.width - 12 >= 8 ? panel.left - box.width - 12 : panel.right + 12;
+    if (group.left - box.width - 12 >= 8 || group.right + box.width + 12 <= viewport.clientWidth - 8) {
+      left = group.left - box.width - 12 >= 8 ? group.left - box.width - 12 : group.right + 12;
       top = Math.max(8, Math.min(viewport.clientHeight - box.height - 8, bounds.top - 12));
     } else {
       const above = Math.max(0, bounds.top - 16);

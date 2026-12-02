@@ -26,7 +26,7 @@ export function mountDemo(root: HTMLElement): () => void {
   });
 
   function useSample(): void {
-    void editor.loadImage(sampleImage(), 'Coastal study').catch(() => {});
+    void editor.loadImage(sampleImage(), 'Northern lights').catch(() => {});
   }
 
   page.querySelector('[data-sample]')!.addEventListener('click', useSample, { signal: events.signal });

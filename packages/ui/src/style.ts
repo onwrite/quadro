@@ -1,20 +1,27 @@
+// Spells a rail selector out for each adjustment. WebKit misses :has() restyles when :hover or
+// :focus-visible sit inside :is(), so every state gets its own plain selector.
+const eachAdjustment = (...patterns: string[]): string => ['brightness', 'contrast', 'saturation', 'exposure']
+  .flatMap(key => patterns.map(pattern => pattern.replaceAll('$', key))).join(',\n  ');
+
 export const styles = `
 :host { display: block; min-width: 0; height: 100%; container-type: inline-size; }
 *, *::before, *::after { box-sizing: border-box; }
 /* Design values are internal: declared on .workbench so host pages cannot restyle the editor through them. */
 .workbench {
-  --bg: #202222; --raised: #292d2d; --overlay: #2e3131; --hover: #303333; --selected: #3a3e3e;
-  --line-faint: #2e3232; --line: #383c3c; --line-strong: #484e4e; --line-selected: #5f6565;
-  --text-strong: #f2f4f3; --text: #dde1e0; --text-muted: #a9b0af; --text-faint: #8d9393;
-  --accent: #ffdf49; --accent-hover: #ffe76e; --on-accent: #151613;
-  --on: #7ccfb7; --on-fill: #2f453c; --on-text: #e7fff5;
+  /* Iris: one violet brand color for Done, focus, "on" states, and selections, on cool neutral greys. */
+  --bg: #1e1e23; --raised: #27272e; --overlay: #2c2c34; --hover: #373740; --selected: #3c3c47; --selected-hover: #45454f;
+  --line: #36363f; --line-strong: #47474f; --line-selected: #5e5d69;
+  --text-strong: #f4f3f8; --text: #e0dee7; --text-muted: #adaab8; --text-faint: #918e9c;
+  --accent: #8b7bff; --accent-hover: #9d8fff; --accent-pressed: #7f6ef5; --on-accent: #14102e;
+  --on: #a99dff; --on-fill: #322c55; --on-text: #efecff; --selection: #8b7bff;
   --danger: #f3a293; --danger-fill: #4b3034; --danger-text: #ffa9ad;
+  --slider-track: #3f3f49; --slider-fill: #a5a2b0;
   --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-pill: 999px;
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 15px; --fs-xl: 19px;
   --h-sm: 32px; --h-md: 36px; --h-lg: 40px;
   --icon-stroke: 1.75;
   --shadow-sm: 0 2px 8px #0005; --shadow-pop: 0 16px 40px #0007, 0 2px 8px #0004;
-  --checker: repeating-conic-gradient(#757b7b 0% 25%, #343939 0% 50%) 0 0 / 8px 8px;
+  --checker: repeating-conic-gradient(#75747d 0% 25%, #34343b 0% 50%) 0 0 / 8px 8px;
   all: initial; box-sizing: border-box; color-scheme: dark; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: 76px minmax(260px, 1fr) 108px 20px; width: 100%; height: 100%; min-height: 620px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: var(--fs-md); line-height: 1.4; text-align: start; font-synthesis: none; -webkit-font-smoothing: antialiased;
 }
 button, input, select { font: inherit; color: inherit; }
@@ -38,7 +45,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .open-button:hover { background: var(--hover); color: var(--text-strong); }
 .open-button input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .revert-button { flex: 0 0 auto; width: var(--h-lg); height: var(--h-lg); padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--selected); color: var(--text); }
-.revert-button:hover:enabled { background: #464b4b; }
+.revert-button:hover:enabled { background: var(--selected-hover); }
 .revert-button[data-unchanged] { opacity: .38; }
 .image-info { color: var(--text-faint); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-tools { display: flex; gap: 12px; align-items: center; }
@@ -51,7 +58,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .zoom-tools select option { background: var(--raised); }
 .done-button { justify-self: end; height: var(--h-lg); min-width: 80px; padding: 0 24px; background: var(--accent); color: var(--on-accent); border-radius: var(--r-pill); font-size: var(--fs-lg); font-weight: 600; }
 .done-button:hover:enabled { background: var(--accent-hover); color: var(--on-accent); }
-.done-button:active:enabled { background: #f2d03a; }
+.done-button:active:enabled { background: var(--accent-pressed); }
 .tool-rail { grid-column: 1; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 12px 12px 16px; }
 .tool-rail button { flex: 0 0 auto; width: 76px; height: 80px; flex-direction: column; gap: 8px; padding: 8px 4px; border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-md); }
 .tool-rail svg { width: 24px; height: 24px; }
@@ -62,7 +69,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .inline-text-layer { position: absolute; inset: 0; pointer-events: none; }
 .inline-text { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; appearance: none; box-sizing: content-box; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: white; font-family: sans-serif; font-weight: 400; letter-spacing: normal; text-align: left; }
 .inline-text:focus-visible { outline: none; }
-.inline-text::selection { background: #345ee866; color: transparent; }
+.inline-text::selection { background: color-mix(in srgb, var(--selection) 40%, transparent); color: transparent; }
 .selection-delete { position: absolute; z-index: 1; width: var(--h-md); height: var(--h-md); padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--overlay); color: var(--text-strong); box-shadow: var(--shadow-sm); }
 .selection-delete svg { width: 18px; height: 18px; }
 .selection-delete:hover:enabled { background: var(--danger-fill); color: var(--danger-text); }
@@ -72,6 +79,8 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .crop-overlay { touch-action: none; border-radius: var(--r-md); overflow: hidden; }
 [data-resize-corner], [data-line-endpoint] { cursor: crosshair; }
 [data-crop-frame] { cursor: move; }
+[data-crop-grid] { opacity: 0; transition: opacity .12s ease; }
+.crop-overlay[data-dragging] [data-crop-grid] { opacity: 1; }
 [data-crop-corner="nw"], [data-crop-corner="se"] { cursor: nwse-resize; }
 [data-crop-corner="ne"], [data-crop-corner="sw"] { cursor: nesw-resize; }
 .empty-preview { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-faint); pointer-events: none; }
@@ -81,7 +90,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .tool-dock { grid-column: 2; grid-row: 3; display: grid; align-items: center; justify-items: center; min-width: 0; padding: 12px 24px 0 12px; }
 .tool-dock > * { width: 100%; max-width: 860px; }
 .finetune-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.tool-heading, .orientation-label, .adjustment-label, .adjustment-reset { display: none; }
+.orientation-label, .adjustment-label, .adjustment-reset { display: none; }
 .tune-controls { width: 100%; }
 .adjustment-controls { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .adjustment-controls[data-selected="false"] { display: none; }
@@ -89,8 +98,8 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .adjustment-heading { grid-row: 2; display: flex; align-items: center; justify-content: center; }
 .adjustment-readout { display: flex; align-items: center; gap: 4px; }
 .adjustment-slider input { grid-row: 1; width: 100%; height: 24px; margin: 0; appearance: none; background: transparent; cursor: ew-resize; accent-color: var(--text-strong); }
-.adjustment-slider input::-webkit-slider-runnable-track { height: 4px; border-radius: var(--r-pill); background: linear-gradient(to right, #9aa4a2 var(--range-fill), #414a4b var(--range-fill)); }
-.adjustment-slider input::-moz-range-track { height: 4px; border-radius: var(--r-pill); background: linear-gradient(to right, #9aa4a2 var(--range-fill), #414a4b var(--range-fill)); }
+.adjustment-slider input::-webkit-slider-runnable-track { height: 4px; border-radius: var(--r-pill); background: linear-gradient(to right, var(--slider-fill) var(--range-fill), var(--slider-track) var(--range-fill)); }
+.adjustment-slider input::-moz-range-track { height: 4px; border-radius: var(--r-pill); background: linear-gradient(to right, var(--slider-fill) var(--range-fill), var(--slider-track) var(--range-fill)); }
 .adjustment-slider input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--text-strong); box-shadow: var(--shadow-sm); }
 .adjustment-slider input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--text-strong); box-shadow: var(--shadow-sm); }
 .adjustment-value { font-size: var(--fs-md); color: var(--text-muted); font-variant-numeric: tabular-nums; min-height: 18px; }
@@ -98,6 +107,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .tune-tabs button { height: var(--h-md); padding: 0 16px; border-radius: var(--r-pill); font-size: var(--fs-md); }
 .tune-tabs button[aria-pressed="true"] { background: var(--selected); border-color: var(--line-selected); color: var(--text-strong); }
 .tune-tabs button[aria-pressed="true"]:disabled { opacity: 1; }
+.tune-tabs svg { display: none; }
 .geometry-tools { display: flex; justify-content: center; align-items: center; gap: 4px; }
 .geometry-tools > button { min-height: var(--h-md); }
 .divider { width: 1px; height: 20px; background: var(--line); margin: 0 8px; }
@@ -117,12 +127,18 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .crop-panel { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .crop-controls { display: flex; align-items: end; justify-content: center; gap: 12px; }
 .crop-fields { display: flex; gap: 8px; }
+.crop-area { display: none; }
+/* The crop frame takes focus while dragged, only to keep Escape and field commits in the editor. */
+.crop-overlay:focus { outline: none; }
 .crop-fields label, .size-fields > label:not(.aspect-lock) { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
 input[type="number"] { appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 0 8px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums; }
 .annotation-panel { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: center; row-gap: 8px; align-items: center; }
 .add-tools { display: flex; gap: 8px; }
+/* Fields sit in the panel; only the desktop rail turns them into slide-outs with items of their own. */
+.style-controls, .style-card, .size-area { display: contents; }
+.style-item, .size-item, .natural-size { display: none; }
 .annotation-controls { grid-column: 1 / -1; display: grid; align-items: end; gap: 12px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
 .annotation-controls label { display: grid; gap: 8px; min-width: 0; font-size: var(--fs-xs); color: var(--text-muted); }
 .annotation-controls input { width: 100%; min-width: 0; height: var(--h-sm); padding: 0 8px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-md); }
@@ -182,56 +198,92 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
 }
 @container (min-width: 900px) {
-  /* Tool tabs keep a row above the image so more tools fit; the panel title shares that row. */
-  .workbench { --panel-w: clamp(280px, 23cqw, 320px); grid-template-columns: minmax(0, 1fr) var(--panel-w); grid-template-rows: 64px 64px minmax(184px, 1fr) 24px; }
-  .toolbar { grid-template-columns: minmax(0, 1fr) auto var(--panel-w); gap: 0; padding: 0; border-bottom: 1px solid var(--line-faint); }
-  .toolbar::after { content: ''; grid-column: 3; grid-row: 1; justify-self: start; align-self: stretch; width: 1px; background: var(--line-faint); }
-  .file-tools { grid-column: 1; margin-left: 24px; padding-right: 16px; }
-  .view-tools { grid-column: 2; margin-right: 24px; }
-  .done-button { grid-column: 3; grid-row: 1; margin-right: 24px; }
-  .workbench .tool-rail { grid-column: 1; grid-row: 2; flex-direction: row; justify-content: flex-end; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--line-faint); }
-  .workbench .tool-rail button { width: 64px; height: 48px; gap: 4px; padding: 4px 0; border-color: transparent; font-size: var(--fs-xs); }
-  .workbench .tool-rail button[aria-pressed="true"] { border-color: var(--line-selected); }
-  .workbench .tool-rail svg { width: 20px; height: 20px; }
-  .workbench .stage { grid-column: 1; grid-row: 3; margin: 24px 24px 0; }
-  .workbench .tool-dock { grid-column: 2; grid-row: 2 / 5; display: block; min-height: 0; contain: size; overflow-y: auto; padding: 0; border-left: 1px solid var(--line-faint); background: transparent; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-  .workbench .status-bar { grid-column: 1; grid-row: 4; }
-  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding: 0 24px 24px; max-width: none; }
-  .tool-heading { display: flex; align-items: center; flex: 0 0 64px; margin: 0 -24px; padding: 0 24px; border-bottom: 1px solid var(--line-faint); }
-  .tool-heading h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.3; font-weight: 600; color: var(--text-strong); }
-  .tune-controls { display: grid; gap: 24px; }
-  .adjustment-controls[data-selected] { display: flex; }
-  .adjustment-slider { width: 100%; gap: 4px; }
-  .adjustment-heading { grid-row: 1; justify-content: space-between; min-height: 28px; }
+  /* Tools in a centered rail on the left, the image in the middle, and the active tool's options in a second
+     rail on the right that mirrors the tools, so every tool leaves the image the same room. */
+  .workbench { --rail-w: 80px; --options-w: 108px; grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--options-w); grid-template-rows: 64px minmax(0, 1fr) 28px; }
+  /* Equal columns either side of history and zoom center them over the image; Done ends over the options. */
+  .toolbar { grid-template-columns: var(--rail-w) minmax(0, 1fr) auto minmax(0, 1fr) var(--options-w); gap: 0; padding: 0; }
+  .file-tools { grid-column: 1 / 3; margin-left: 12px; padding-right: 16px; }
+  .view-tools { grid-column: 3; }
+  .done-button { grid-column: 5; margin-right: 20px; }
+  .workbench .tool-rail { grid-column: 1; grid-row: 2 / 4; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; padding: 0 8px 24px 12px; }
+  .workbench .tool-rail button { width: auto; height: 64px; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
+  .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
+  .workbench .tool-rail svg { width: 22px; height: 22px; }
+  .workbench .stage { grid-column: 2; grid-row: 2; margin: 8px 20px 0; }
+  .workbench .status-bar { grid-column: 2; grid-row: 3; }
+  /* A control slides out over the image's edge while its item is hovered or keyboard-focused, stays while it
+     is in use, and stays open after a click, tap or Enter until focus moves elsewhere. Fields in the
+     slide-outs use the editor background, so they read as set into them. */
+  .workbench .tool-dock { --raised: var(--bg); grid-column: 3; grid-row: 2 / 4; display: block; min-height: 0; padding: 0; }
+  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: 100%; max-width: none; padding: 0 20px 24px 8px; }
+  .finetune-panel > .tool-options, .resize-panel .tool-options, .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { display: none; }
+  .tune-tabs button, .geometry-tools button, .crop-area, .add-tools button, .style-item, .size-item, .natural-size { position: relative; width: 80px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
+  .tune-tabs svg, .geometry-tools svg, .crop-area svg, .add-tools svg, .style-item svg, .size-item svg, .natural-size svg { display: block; width: 22px; height: 22px; }
+  .tune-tabs { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
+  .tune-tabs button[aria-pressed] { background: transparent; color: var(--text-muted); }
+  .tune-tabs button[aria-pressed="true"]:disabled { opacity: .38; }
+  .tune-tabs button:enabled:hover, .tune-tabs button:focus-visible, .geometry-tools button:enabled:hover, .geometry-tools button:focus-visible,
+  .add-tools button:enabled:hover, .add-tools button:focus-visible, .natural-size:enabled:hover, .natural-size:focus-visible,
+  .size-area:hover > .size-item:enabled, .size-area:focus-within > .size-item, .size-area[data-open] > .size-item,
+  .crop-controls:hover > .crop-area:enabled, .crop-controls:focus-within > .crop-area, .crop-controls[data-open] > .crop-area,
+  .style-controls:hover > .style-item:enabled, .style-controls:focus-within > .style-item, .style-controls[data-open] > .style-item, .style-controls:has(:popover-open) > .style-item,
+  ${eachAdjustment('.finetune-panel:has([data-$-controls][data-open]) [data-$]', '.finetune-panel:has([data-$-controls]:hover) [data-$]')} { background: var(--selected); color: var(--text-strong); }
+  /* With the sliders hidden, a dot marks each adjustment that is away from neutral. */
+  .tune-tabs button::after { content: ''; position: absolute; top: 12px; right: 22px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity .15s ease; }
+  .tune-tabs button[data-changed]::after { opacity: 1; }
+  /* One slide-out per item, in rows that line up with the rail. */
+  .tune-controls { position: absolute; z-index: 2; top: 0; bottom: 24px; right: calc(100% + 4px); width: 280px; display: grid; grid-auto-rows: 64px; align-content: center; gap: 4px; pointer-events: none; }
+  .adjustment-controls[data-selected] { position: relative; display: flex; justify-content: center; height: 64px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); pointer-events: auto;
+    visibility: hidden; opacity: 0; translate: 16px 0; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
+  /* Bridges the gap to the rail so the pointer can cross from an item to its slider. */
+  .adjustment-controls::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
+  ${eachAdjustment('.finetune-panel:has([data-$]:enabled:hover) [data-$-controls]', '.finetune-panel:has([data-$]:focus-visible) [data-$-controls]')},
+  .adjustment-controls[data-selected][data-open], .adjustment-controls[data-selected]:hover,
+  .adjustment-controls[data-selected]:has(:focus-visible), .adjustment-controls[data-selected]:has(:active) { visibility: visible; opacity: 1; translate: none; transition: opacity .15s ease, translate .15s ease, visibility 0s; }
+  .adjustment-slider { width: 100%; gap: 2px; }
+  .adjustment-heading { grid-row: 1; justify-content: space-between; min-height: 24px; }
   .adjustment-label { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 500; }
-  .adjustment-value { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 28px; color: var(--text-muted); font-size: var(--fs-sm); }
-  .adjustment-reset { display: inline-flex; width: 28px; height: 28px; padding: 6px; border-radius: var(--r-sm); color: var(--text-muted); }
+  .adjustment-value { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 24px; color: var(--text-muted); font-size: var(--fs-sm); }
+  .adjustment-reset { display: inline-flex; width: 24px; height: 24px; padding: 4px; border-radius: var(--r-sm); color: var(--text-muted); }
   .adjustment-reset svg { width: 16px; height: 16px; }
   .adjustment-slider input { grid-row: 2; }
-  .geometry-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .geometry-tools button { flex-direction: column; gap: 8px; min-height: 64px; padding: 8px; border-color: var(--line); font-size: var(--fs-xs); }
-  .orientation-label { display: block; }
-  .geometry-tools .divider { display: none; }
-  .crop-controls { display: block; }
-  .crop-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  /* Crop: rotate and flip act straight from the rail; the crop area's fields slide out from their item.
+     Two-line captions keep every Crop item the same height and every name whole. */
+  .geometry-tools { flex-direction: column; gap: 4px; }
+  .geometry-tools .divider { width: auto; height: 8px; margin: 0; background: none; }
+  .crop-panel .geometry-tools button, .crop-area { height: 72px; gap: 5px; white-space: normal; line-height: 13px; }
+  .orientation-label, .crop-area span { display: block; width: min-content; text-align: center; }
+  .crop-controls, .style-controls { position: relative; display: block; margin-top: 16px; }
+  .size-area { position: relative; display: block; }
+  .crop-area, .style-item, .size-item, .natural-size { display: flex; }
+  .crop-fields, .style-card, .size-fields { position: absolute; z-index: 2; top: 50%; right: calc(100% + 12px); width: 280px;
+    visibility: hidden; opacity: 0; translate: 16px -50%; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
+  /* The style card draws its surface on the selected object's fieldset, so color pickers open beside it. */
+  .crop-fields, .size-fields, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); }
+  .crop-fields, .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
+  .style-card { display: block; }
+  .style-card > .annotation-controls { padding: 16px; }
+  .crop-fields::after, .style-card::after, .size-fields::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
+  /* The style card also stays while its color picker is open, since the picker opens beside it. */
+  .crop-controls:hover > .crop-fields, .crop-controls:focus-within > .crop-fields, .crop-controls[data-open] > .crop-fields,
+  .size-area:hover > .size-fields, .size-area:focus-within > .size-fields, .size-area[data-open] > .size-fields,
+  .style-controls:hover > .style-card, .style-controls:focus-within > .style-card, .style-controls[data-open] > .style-card,
+  .style-controls:has(:popover-open) > .style-card { visibility: visible; opacity: 1; translate: 0 -50%; transition: opacity .15s ease, translate .15s ease, visibility 0s; }
   .crop-fields label, .size-fields > label:not(.aspect-lock) { gap: 8px; font-size: var(--fs-sm); }
   .crop-fields input, .size-fields input[type="number"] { width: 100%; height: var(--h-md); font-size: var(--fs-md); }
-  .add-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .add-tools button { flex-direction: column; height: auto; padding: 12px 4px; border-radius: var(--r-md); border-color: var(--line); font-size: var(--fs-xs); gap: 8px; }
-  .add-tools button svg { width: 20px; height: 20px; }
+  /* Annotate: the drawing tools and Text are rail items; the selected object's style slides out from its item. */
+  .add-tools { flex-direction: column; gap: 4px; }
+  .add-tools button[aria-pressed="true"], .add-tools button[aria-pressed="true"]:hover { background: var(--on-fill); color: var(--on-text); }
   .text-controls { grid-template-columns: 64px minmax(0, 1fr); gap: 16px 12px; }
   .text-controls .text-content { grid-column: 1 / -1; }
   .annotation-controls input { height: var(--h-md); }
   .shape-controls, .shape-controls[data-kind="line"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .fill-controls { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .annotation-controls .fill-toggle { min-height: var(--h-md); }
-  .annotation-panel .tool-hint, .annotation-panel .annotation-hint { text-align: start; line-height: 1.6; }
+  /* Resize: Natural size acts straight from the rail; the size fields slide out from their item. */
   .output-size fieldset { flex-direction: column; align-items: stretch; gap: 16px; }
-  .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .aspect-lock { grid-column: 1 / -1; }
-  .resize-panel .tool-options { align-self: stretch; }
-  .resize-panel .tool-menu { position: static; margin-top: 8px; min-width: 0; }
-  .tune-tabs, .finetune-panel > .tool-options { display: none; }
 }
 @container (max-width: 800px) {
   .workbench { grid-template-columns: 80px minmax(0, 1fr); grid-template-rows: 76px minmax(260px, 1fr) 144px 20px; }

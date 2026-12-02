@@ -81,20 +81,29 @@ are outside this first UI package.
 
 ## Tool layout
 
-Crop opens its handles immediately; Finetune contains brightness, contrast,
+An opened image starts in Crop, with its handles ready; Finetune contains brightness, contrast,
 saturation, and exposure; Annotate contains shape and selection controls; Resize contains
 output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
-At container widths of 900px and above, every tool occupies the same transparent,
-right-hand panel. Horizontal tool buttons sit above the image, aligned with the
-options header. A continuous horizontal divider separates the headers from their
-content, meeting the vertical divider between the image area and options.
-The stage keeps its dimensions when switching tools.
-Crop groups orientation buttons and crop fields; Annotate groups shape creation,
-selection, and removal; Resize groups dimensions and aspect locking. Finetune keeps
-all four labeled sliders visible, with signed value readouts,
-and individual undoable reset buttons. Neutral values disable their reset.
+At container widths of 900px and above, tool buttons stack in a vertically centered
+rail on the left and the image sits in the middle. Every tool shows its options as a
+second rail on the right, each item with an icon and its name. Hovering
+an item, or reaching it with the keyboard, slides its control out over the edge of
+the image; clicking, tapping, or pressing Enter keeps it open until the pointer or
+focus moves elsewhere, and Escape returns to the item. In Finetune each adjustment
+slides out its slider, and a dot marks each adjustment away from neutral. Sliders
+show signed values and individual undoable reset buttons; neutral values disable
+their reset. In Crop, rotate and flip act straight from the rail, and Crop area
+slides out the X, Y, width, and height fields; Escape there discards an unsent value.
+In Annotate, Rectangle, Line, and Text act from the rail, and Style slides out the
+selected object's fields: line width and colors for shapes, or text, size, and color
+for text. Style is disabled while nothing is selected, and its card stays while one of
+its color pickers is open. In Resize, Natural size acts straight from the rail, and
+Size slides out the width, height, and aspect lock; Escape there discards an unsent
+value, and an invalid value opens the fields when you leave Resize or press Done. The
+image area keeps one size across tools. The top
+bar centers history and zoom over the image and ends Done over the options.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
 to reveal a slider, with More containing its reset.
 The same inputs and document state persist when the container crosses the breakpoint.
@@ -127,7 +136,8 @@ with full-resolution CPU fallback. Worker rendering coalesces rapid input to the
 newest value. Saved output retains the Canvas 2D source-quality path.
 
 Crop keeps the surrounding image visible while its frame is being edited, allowing
-it to be expanded again within the current image bounds. Leaving Crop, changing
+it to be expanded again within the current image bounds. The frame shows a
+rule-of-thirds grid only while it or one of its corners is dragged. Leaving Crop, changing
 orientation, using history, or pressing Done commits the frame automatically as one
 undo step. Escape cancels the current crop drag while retaining the previous frame.
 Undo restores cropped content. Opening another image discards an uncommitted frame.
@@ -135,12 +145,14 @@ Undo restores cropped content. Opening another image discards an uncommitted fra
 Resize fields commit valid whole-pixel dimensions on native change or Enter. Switching
 tools and Done also flush valid input; invalid dimensions must be corrected or discarded
 with Escape. The aspect lock retains its captured ratio across rounded edits. More
-contains Restore natural size. Unchanged edits preserve redo history.
+contains Restore natural size; the desktop rail shows it as Natural size. Unchanged
+edits preserve redo history.
 
 The circular Revert button restores the loaded original: full
 crop, natural size, no rotation or flips, neutral adjustments, and no annotations.
 It cancels unfinished interactions, clears invalid field drafts, and returns the
-preview to Fit. Previously committed edits remain recoverable with one Undo.
+preview to Fit and the editor to Crop. Previously committed edits remain recoverable
+with one Undo.
 Reverting an unchanged document preserves redo history.
 The button fades when there are no image edits or pending crop changes.
 
@@ -155,11 +167,12 @@ and stays inside the visible preview, flipping below it near the top edge.
 With the preview focused, Left/Right cycle through objects, Home/End select the
 first/last object, and Delete or Backspace removes the selection. These shortcuts
 leave native text editing alone. Empty or offscreen text can still be selected
-with the keyboard and opened with Enter, or edited in the sidebar.
+with the keyboard and opened with Enter, or edited in the Text field, which the
+desktop rail keeps under Style.
 
 Canvas remains responsible for the text's paint; a transparent native input supplies the caret, selection,
 clipboard, and composition without storing browser resources in the document.
-The sidebar text field remains available for text outside the visible image.
+The Text field remains available for text outside the visible image.
 The selected text also exposes local font size and color. The initial font is
 built-in sans-serif; font selection and multiline text are outside this slice.
 
@@ -209,10 +222,10 @@ display densities. Each drag is one undo step; Escape, lost pointer capture, win
 blur, or a viewport change cancels it. At exact endpoint overlap, the line retains
 its last valid shape rather than storing a zero-length line.
 
-The centered toolbar contains history and preview zoom. Fit displays its calculated
+The top bar contains history and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through
-those scales and disable at their limits. Zoom never changes the document. The yellow
-Done button invokes the existing PNG export callback; it does not unmount the editor.
+those scales and disable at their limits. Zoom never changes the document. The Done
+button invokes the existing PNG export callback; it does not unmount the editor.
 
 Outline icons are selected static SVG assets from Tabler Icons, licensed under MIT;
 see [third-party notices](THIRD_PARTY_NOTICES.md). No external icon runtime is required.

@@ -7,11 +7,11 @@ const clamp = (value: number, min: number, max: number): number => Math.max(min,
 /** A UI draft in output coordinates. Applying it uses the SDK's source crop. */
 export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void) {
   svg.innerHTML = `<rect width="100%" height="100%" fill="transparent" />
-    <path data-crop-shade fill="#121414cc" fill-rule="evenodd" pointer-events="none" />
-    <rect data-crop-frame fill="transparent" stroke="white" stroke-width="2" vector-effect="non-scaling-stroke" />
+    <path data-crop-shade fill="#121216cc" fill-rule="evenodd" pointer-events="none" />
+    <rect data-crop-frame fill="transparent" stroke="white" stroke-width="1" vector-effect="non-scaling-stroke" />
     <path data-crop-grid fill="none" stroke="white" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
     ${['nw', 'ne', 'se', 'sw'].map(corner => `<g data-crop-corner="${corner}">
-      <ellipse fill="transparent" /><ellipse fill="white" stroke="#3d4343" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
+      <ellipse fill="transparent" /><ellipse fill="white" stroke="#3f3f49" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
     </g>`).join('')}`;
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
@@ -56,6 +56,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     const current = gesture;
     if (!current) return;
     gesture = null;
+    svg.removeAttribute('data-dragging');
     if (svg.hasPointerCapture(current.pointerId)) svg.releasePointerCapture(current.pointerId);
     if (cancel) publish(current.original);
   }
@@ -85,6 +86,8 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       gesture = { pointerId: event.pointerId, corner: (corner as Corner | undefined) ?? null, original: rect,
         x: event.clientX, y: event.clientY, mapping: matrix, inverse: invertMatrix(matrix) };
       svg.setPointerCapture(event.pointerId);
+      // The thirds grid shows only while the frame is dragged, so the idle frame stays clean.
+      svg.setAttribute('data-dragging', '');
       event.preventDefault();
     } catch (error) { finishGesture(true); onError(error); }
   }

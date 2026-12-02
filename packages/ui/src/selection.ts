@@ -4,6 +4,8 @@ import { measureAnnotationText } from '@onwrite/quadro-browser';
 
 /** Clearance between a selected shape's painted edge and its outline, in CSS pixels. */
 const outlineGap = 4;
+/** Matches the editor's --selection value; SVG attributes cannot read CSS variables. */
+const selectionColor = '#8b7bff';
 
 /** Position a native button in CSS pixels, independently of image zoom or density. */
 export function positionSelectionDelete(
@@ -50,16 +52,16 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
   svg.innerHTML = `<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><polygon /></clipPath></defs>
     <g clip-path="url(#${clipId})"><g data-outline visibility="hidden" fill="none">
       <path stroke="white" stroke-width="4" vector-effect="non-scaling-stroke" />
-      <path stroke="#345ee8" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
+      <path stroke="${selectionColor}" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" />
     </g><g data-resize-handles visibility="hidden">${['nw', 'ne', 'se', 'sw'].map((corner) => `
       <g data-resize-corner="${corner}">
         <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
-        <ellipse fill="white" stroke="#345ee8" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
+        <ellipse fill="white" stroke="${selectionColor}" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
       </g>`).join('')}
     </g><g data-line-handles visibility="hidden">${['start', 'end'].map((endpoint) => `
       <g data-line-endpoint="${endpoint}">
         <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
-        <ellipse fill="white" stroke="#345ee8" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
+        <ellipse fill="white" stroke="${selectionColor}" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
       </g>`).join('')}
     </g></g>`;
   svg.setAttribute('preserveAspectRatio', 'none');

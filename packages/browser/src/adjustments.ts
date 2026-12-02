@@ -130,18 +130,17 @@ function fitReducedChroma(lightness: number, rgb: Float64Array): void {
   rgb[2] = gray + (rgb[2]! - gray) * scale;
 }
 
-// Along a fixed Oklab hue/lightness, each linear RGB channel is a cubic in
-// added chroma t: v(t) = v + d1*t + d2*t² + d3*t³. For 0 <= t <= 1, the sums
-// of positive/negative coefficients bound its rise/fall. Use that bound to
-// compress the boost smoothly, without an iterative gamut search or RGB clipping.
-function channelPressure(value: number, first: number, second: number, third: number): number {
-  const sum = first + second + third;
-  const magnitude = Math.abs(first) + Math.abs(second) + Math.abs(third);
-  // Permit only matrix round-off (less than 0.001 encoded byte near black).
-  const epsilon = 1e-7;
-  return Math.max((magnitude + sum) / (2 * (1 - value + epsilon)),
-    (magnitude - sum) / (2 * (value + epsilon)));
-}
+// Along a fixed Oklab hue/lightness, each linear RGB channel is a cubic in added chroma t,
+// where the boosted chroma is (1 + t) times the original: v(t) = v + d1*t + d2*t² + d3*t³.
+// A colour's headroom h is the largest t that keeps every channel in [0, 1]. The boost is
+// t = amount * f(h), with f(h) = 0.9h / (1 + (0.9h)⁴)^¼: close to 1 for muted colours, which
+// take the full boost, and below 0.9h for vivid ones, which keep gaining evenly across the
+// slider without reaching the gamut edge.
+const headroomShare = 0.9;
+// Headroom is searched up to this t, where f is already within 0.2% of 1.
+const headroomCap = 4;
+// Halving the search interval 12 times finds the headroom to within 0.001.
+const headroomSteps = 12;
 
 /** Saturation boosts fade out below this Oklab lightness (about sRGB gray 48), so colour noise in
  * deep shadows is not amplified; reductions apply in full. */
@@ -168,9 +167,26 @@ function boostChroma(lightness: number, a: number, b: number, amount: number, rg
   const r3 = 4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
   const g3 = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
   const b3 = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
-  const pressure = Math.max(channelPressure(rgb[0]!, r1, r2, r3),
-    channelPressure(rgb[1]!, g1, g2, g3), channelPressure(rgb[2]!, b1, b2, b3));
-  const t = amount / (1 + pressure);
+  const red = rgb[0]!; const green = rgb[1]!; const blue = rgb[2]!;
+  const fits = (t: number): boolean => {
+    const r = red + t * (r1 + t * (r2 + t * r3));
+    const g = green + t * (g1 + t * (g2 + t * g3));
+    const v = blue + t * (b1 + t * (b2 + t * b3));
+    return r >= 0 && r <= 1 && g >= 0 && g <= 1 && v >= 0 && v <= 1;
+  };
+  // Muted colours fit the cap and keep the full boost; others halve a bracket around their
+  // edge and keep its inside end, so the boost never passes the edge.
+  let headroom = headroomCap;
+  if (!fits(headroomCap)) {
+    headroom = 0;
+    let beyond = headroomCap;
+    for (let step = 0; step < headroomSteps; step++) {
+      const middle = (headroom + beyond) / 2;
+      if (fits(middle)) headroom = middle; else beyond = middle;
+    }
+  }
+  const share = headroomShare * headroom;
+  const t = amount * share / Math.sqrt(Math.sqrt(1 + share ** 4));
   rgb[0] = rgb[0]! + t * (r1 + t * (r2 + t * r3));
   rgb[1] = rgb[1]! + t * (g1 + t * (g2 + t * g3));
   rgb[2] = rgb[2]! + t * (b1 + t * (b2 + t * b3));

@@ -177,7 +177,7 @@ describe('Canvas renderer pixels', () => {
       [1, 2, 1, [57, 115, 173, 255]], [1, 1, 1, colors[0]!],
       [0.5, 2, 1, [40, 84, 128, 255]],
       [1, 1, 0, [116, 116, 116, 255]], [1, 1, 0.5, [91, 119, 148, 255]],
-      [1, 1, 2, [31, 119, 197, 255]], [1, 1, 1, colors[0]!],
+      [1, 1, 2, [14, 118, 203, 255]], [1, 1, 1, colors[0]!],
       [0.5, 2, 0, [81, 81, 81, 255]],
       [1, 2, 0.5, [88, 115, 143, 255]],
     ] as const) {
@@ -199,7 +199,7 @@ describe('Canvas renderer pixels', () => {
     renderer.render(target, updateImageAdjustments(state, { brightness: 1.5, contrast: 2 }));
     expect(pixels(target)[5]).toEqual([107, 127, 212, 255]); // Contrast receives fractional brightness results.
     renderer.render(target, updateImageAdjustments(state, { brightness: 2, contrast: 0.5, saturation: 2 }));
-    expect(pixels(target)[1]).toEqual([231, 106, 16, 255]);
+    expect(pixels(target)[1]).toEqual([232, 105, 9, 255]);
     const legacy = JSON.parse(JSON.stringify(updateImageAdjustments(state, { brightness: 0.5 })));
     Reflect.deleteProperty(legacy.adjustments, 'saturation');
     renderer.render(target, legacy);
@@ -358,8 +358,9 @@ describe('Canvas renderer pixels', () => {
         const after = oklab(output[index]!);
         const chroma = Math.hypot(before[1]!, before[2]!);
         const actualChroma = Math.hypot(after[1]!, after[2]!);
-        // Tolerances include the single final 8-bit quantization and its dither, especially near black.
-        expect(Math.abs(after[0]! - before[0]!)).toBeLessThan(0.006);
+        // Tolerances include the single final 8-bit quantization and its dither; near black one
+        // level moves Oklab lightness by up to 0.01.
+        expect(Math.abs(after[0]! - before[0]!)).toBeLessThan(before[0]! < 0.15 ? 0.01 : 0.006);
         expect(actualChroma).toBeGreaterThanOrEqual(chroma - 0.006);
         expect(actualChroma).toBeLessThanOrEqual(chroma * saturation + 0.006);
         if (chroma > 0.05) {
@@ -392,15 +393,16 @@ describe('Canvas renderer pixels', () => {
   });
 
   it('fades saturation boosts out in deep shadows while reductions apply in full', async () => {
-    // Near-black colour is mostly noise; a mid-tone colour should take the full boost.
-    const colors = [[14, 10, 8, 255], [60, 120, 50, 255]];
+    // The same muted purple in deep shadow and in the midtones: both have ample headroom, so only
+    // the shadow fade separates their boosts. Saturation 2 doubles the midtone's chroma.
+    const colors = [[22, 16, 36, 255], [100, 90, 130, 255]];
     const { renderer, state } = await fixture(2, 1, colors);
     const target = canvas(2, 1);
     const chroma = (pixel: number[]) => { const lab = oklab(pixel); return Math.hypot(lab[1]!, lab[2]!); };
     renderer.render(target, updateImageAdjustments(state, { saturation: 2 }));
     const boosted = pixels(target);
-    expect(chroma(boosted[0]!) / chroma(colors[0]!)).toBeLessThan(1.5);
-    expect(chroma(boosted[1]!) / chroma(colors[1]!)).toBeGreaterThan(1.2);
+    expect(chroma(boosted[0]!) / chroma(colors[0]!)).toBeLessThan(1.8);
+    expect(chroma(boosted[1]!) / chroma(colors[1]!)).toBeGreaterThan(1.9);
     renderer.render(target, updateImageAdjustments(state, { saturation: 0 }));
     for (const [r, g, b] of pixels(target)) expect([g, b]).toEqual([r, r]);
   });

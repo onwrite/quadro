@@ -137,9 +137,9 @@ softest curve, 1 is unchanged, and 2 is strongest.
 
 Saturation adjusts Oklab chroma while retaining lightness and hue. A small
 neutral blend fits the sRGB concavity near deep blue when necessary. A setting of 0 yields
-perceptual grayscale and 1 is unchanged. Above 1, boosts use smooth headroom
-compression: muted colors can approach twice their chroma at 2, while already
-vivid colors receive smaller increases. Boosts fade out in deep shadows so colour
+perceptual grayscale and 1 is unchanged. Above 1, boosts scale with each color's
+headroom: muted colors double their chroma at 2, while already vivid colors receive
+smaller increases that keep growing across the range and never reach the gamut edge. Boosts fade out in deep shadows so colour
 noise there is not amplified. Neutral gray stays gray. All stages keep
 floating-point intermediates and encode/round to 8-bit sRGB only at final output.
 Alpha and annotation paints are unchanged. The pipeline always starts from the original

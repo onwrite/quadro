@@ -93,20 +93,21 @@ perceptual grayscale. The small gamut concavity near deep blue can make even
 reduced chroma fall outside sRGB. In that case a minimal linear-RGB blend toward
 the same-lightness neutral fits the color, accepting a slight perceptual shift
 instead of clipping a channel or making a large chroma jump. Above 1, the boost
-is compressed smoothly into the pixel's remaining sRGB headroom while retaining lightness and hue. A setting of 2 can
-approach twice the chroma in muted colors, with progressively smaller boosts in
-already vivid colors. Fully saturated boundary colors remain unchanged. Boosts fade out
-smoothly below Oklab lightness 0.3 (about sRGB gray 48), reaching none at black, so
-colour noise in deep shadows is not amplified; reductions apply in full at every
-lightness.
+retains lightness and hue and is scaled by how much room the colour has: muted colors
+take the full boost, so a setting of 2 doubles their chroma, and vivid colors take
+smaller boosts that still grow evenly across the slider. Fully saturated boundary
+colors remain unchanged. Boosts fade out smoothly below Oklab lightness 0.3 (about
+sRGB gray 48), reaching none at black, so colour noise in deep shadows is not
+amplified; reductions apply in full at every lightness.
 
-The inverse Oklab conversion is cubic along a fixed lightness/hue. We bound each
-RGB channel's rise and fall using its polynomial coefficients, then divide the
-requested chroma increase by `1 + pressure`, where pressure is the largest ratio
-of these bounds to the available channel headroom. This conservative bound keeps
-colors in range without an iterative gamut search or an early hard plateau.
-Only matrix round-off (0.0000001 in linear RGB) is tolerated. Gray skips color
-conversion to avoid tint from round-off. This is not the CSS gamut-mapping algorithm.
+The inverse Oklab conversion is cubic along a fixed lightness/hue: with the boosted
+chroma `(1 + t)` times the original, each linear RGB channel is
+`v + d1 * t + d2 * t² + d3 * t³`. A colour's headroom `h` is the largest `t` that keeps
+every channel in [0, 1], found by halving a bracket on [0, 4] twelve times and keeping its
+inside end. The boost is `t = (saturation - 1) * f(h)`, with
+`f(h) = 0.9h / (1 + (0.9h)⁴)^¼`: within 0.2% of 1 for muted colours and below `0.9h` for
+all, so no channel reaches the gamut edge. The GPU pass runs the same search. Gray skips
+color conversion to avoid tint from round-off. This is not the CSS gamut-mapping algorithm.
 
 All intermediate values remain floating point. Conversion back to sRGB and 8-bit
 rounding happen once after all four stages. Brightness, contrast, and saturation accept finite values

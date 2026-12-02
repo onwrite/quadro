@@ -65,6 +65,10 @@ vec3 tone(vec3 rgb, float amount, bool contrast) {
   }
   return rgb * (ratio * ratio * ratio);
 }
+bool fits(vec3 rgb, vec3 first, vec3 second, vec3 third, float t) {
+  vec3 value = rgb + t * (first + t * (second + t * third));
+  return all(greaterThanEqual(value, vec3(0.0))) && all(lessThanEqual(value, vec3(1.0)));
+}
 vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
   if (lightness < 0.3) {
     float t = max(0.0, lightness) / 0.3;
@@ -75,11 +79,17 @@ vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
   vec3 first = lmsToRgb(3.0 * lms * lms * k);
   vec3 second = lmsToRgb(3.0 * lms * k * k);
   vec3 third = lmsToRgb(k * k * k);
-  vec3 sum = first + second + third;
-  vec3 magnitude = abs(first) + abs(second) + abs(third);
-  vec3 pressure = max((magnitude + sum) / (2.0 * (1.0 - rgb + 1e-7)),
-    (magnitude - sum) / (2.0 * (rgb + 1e-7)));
-  float t = amount / (1.0 + max(pressure.r, max(pressure.g, pressure.b)));
+  float headroom = 4.0;
+  if (!fits(rgb, first, second, third, 4.0)) {
+    headroom = 0.0;
+    float beyond = 4.0;
+    for (int step = 0; step < 12; step++) {
+      float middle = 0.5 * (headroom + beyond);
+      if (fits(rgb, first, second, third, middle)) headroom = middle; else beyond = middle;
+    }
+  }
+  float share = 0.9 * headroom;
+  float t = amount * share / sqrt(sqrt(1.0 + share * share * share * share));
   return rgb + t * (first + t * (second + t * third));
 }
 void main() {

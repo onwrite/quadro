@@ -49,7 +49,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <button data-tool="finetune" type="button" aria-pressed="false" aria-controls="finetune-panel" disabled>${icon('adjustments-horizontal')}<span>Finetune</span></button>
     <button data-tool="filter" type="button" aria-pressed="false" aria-controls="filter-panel" disabled>${icon('filters')}<span>Filters</span></button>
     <button data-tool="annotate" type="button" aria-pressed="false" aria-controls="annotate-panel" disabled>${icon('pencil')}<span>Annotate</span></button>
-    <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('resize')}<span>Resize</span></button>
+    <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('aspect-ratio')}<span>Resize</span></button>
   </nav>
   <div data-stage class="stage">
     <canvas data-preview tabindex="0" role="img" aria-describedby="annotation-summary" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Left and Right select objects. Delete or Backspace removes the selected object. Escape cancels a gesture."></canvas>

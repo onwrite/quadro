@@ -221,7 +221,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .workbench .tool-rail { grid-column: 1; grid-row: 2 / 4; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; padding: 0 8px 24px 12px; }
   .workbench .tool-rail button { width: auto; height: 64px; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
   .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
-  .workbench .tool-rail svg { width: 22px; height: 22px; }
+  .workbench .tool-rail svg { width: 24px; height: 24px; }
   .workbench .stage { grid-column: 2; grid-row: 2; margin: 8px 20px 0; }
   .workbench .status-bar { grid-column: 2; grid-row: 3; }
   /* A control slides out over the image's edge while its item is hovered or keyboard-focused, stays while it
@@ -231,7 +231,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: 100%; max-width: none; padding: 0 20px 24px 8px; }
   .finetune-panel > .tool-options, .resize-panel .tool-options, .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { display: none; }
   .tune-tabs button, .geometry-tools button, .crop-area, .add-tools button, .style-item, .size-item, .natural-size, .strength-item, .look-item { position: relative; width: 80px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
-  .tune-tabs svg, .geometry-tools svg, .crop-area svg, .add-tools svg, .style-item svg, .size-item svg, .natural-size svg { display: block; width: 22px; height: 22px; }
+  .tune-tabs svg, .geometry-tools svg, .crop-area svg, .add-tools svg, .style-item svg, .size-item svg, .natural-size svg { display: block; width: 24px; height: 24px; }
   .tune-tabs { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
   .tune-tabs button[aria-pressed] { background: transparent; color: var(--text-muted); }
   .tune-tabs button[aria-pressed="true"]:disabled { opacity: .38; }
@@ -353,7 +353,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .filter-panel { flex-direction: column; gap: 8px; }
   .strength-card { flex: none; width: 88%; }
   .filter-looks { max-width: 100%; }
-  .tool-rail svg { width: 22px; height: 22px; }
+  .tool-rail svg { width: 24px; height: 24px; }
   .status-bar { grid-column: 1; grid-row: 5; padding: 0 16px 4px; }
   .tune-tabs { gap: 0; }
   .tune-tabs button { height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }

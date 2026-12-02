@@ -111,8 +111,8 @@ use tabular numerals. The font is the platform's system interface font.
 ### Icons
 
 Icons come from Tabler Icons (outline) with a 1.75 stroke. Buttons use 20px
-icons; the desktop rails use 22px, and the tablet and phone tool bars use 24px and
-22px. Finetune's adjustment icons and the crop area, Style, Size, Natural size, and Strength
+icons; the rails and tool bars use 24px, the grid Tabler draws on, so straight lines
+land on whole pixels and stay sharp. Finetune's adjustment icons and the crop area, Style, Size, Natural size, and Strength
 items appear only in the desktop rails; narrower layouts keep text tabs, inline fields, and
 menus. Add icons through
 [`icons.ts`](../packages/ui/src/icons.ts) and record their license in the third-party

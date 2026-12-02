@@ -21,8 +21,13 @@ export const styles = `
   --h-sm: 32px; --h-md: 36px; --h-lg: 40px;
   --icon-stroke: 1.75;
   --shadow-sm: 0 2px 8px #0005; --shadow-pop: 0 16px 40px #0007, 0 2px 8px #0004;
+  /* Slide-outs are frosted glass over the photo; without backdrop blur they stay solid. */
+  --glass: var(--overlay); --glass-blur: none;
   --checker: repeating-conic-gradient(#75747d 0% 25%, #34343b 0% 50%) 0 0 / 8px 8px;
   all: initial; box-sizing: border-box; color-scheme: dark; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: 76px minmax(260px, 1fr) 108px 20px; width: 100%; height: 100%; min-height: 620px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: var(--fs-md); line-height: 1.4; text-align: start; font-synthesis: none; -webkit-font-smoothing: antialiased;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .workbench { --glass: #2c2c3480; --glass-blur: blur(24px) saturate(1.6); }
 }
 button, input, select { font: inherit; color: inherit; }
 button, select { -webkit-tap-highlight-color: transparent; }
@@ -248,7 +253,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .tune-tabs button[data-changed]::after { opacity: 1; }
   /* One slide-out per item, in rows that line up with the rail. */
   .tune-controls { position: absolute; z-index: 2; top: 0; bottom: 24px; right: calc(100% + 4px); width: 280px; display: grid; grid-auto-rows: 64px; align-content: center; gap: 4px; pointer-events: none; }
-  .adjustment-controls[data-selected] { position: relative; display: flex; justify-content: center; height: 64px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); pointer-events: auto;
+  .adjustment-controls[data-selected] { position: relative; display: flex; justify-content: center; height: 64px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-pop); pointer-events: auto;
     visibility: hidden; opacity: 0; translate: 16px 0; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
   /* Bridges the gap to the rail so the pointer can cross from an item to its slider. */
   .adjustment-controls::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
@@ -274,7 +279,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .crop-fields, .style-card, .size-fields, .strength-card { position: absolute; z-index: 2; top: 50%; right: calc(100% + 12px); width: 280px;
     visibility: hidden; opacity: 0; translate: 16px -50%; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
   /* The style card draws its surface on the selected object's fieldset, so color pickers open beside it. */
-  .crop-fields, .size-fields, .strength-card, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--overlay); box-shadow: var(--shadow-pop); }
+  .crop-fields, .size-fields, .strength-card, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-pop); }
   .crop-fields, .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
   .style-card { display: block; }
   .style-card > .annotation-controls { padding: 16px; }

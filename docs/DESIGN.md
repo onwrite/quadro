@@ -55,6 +55,7 @@ canvas.
 | `--bg` | `#1e1e23` | Editor background |
 | `--raised` | `#27272e` | Fields, selects, color buttons |
 | `--overlay` | `#2c2c34` | Popovers, menus, floating buttons |
+| `--glass` | `#2c2c34` at 50%, 24px blur | Slide-outs over the photo; solid `--overlay` without backdrop blur |
 | `--hover` | `#373740` | Hover fill |
 | `--selected` | `#3c3c47` | Pressed and selected fill |
 | `--line` | `#36363f` | Control borders |
@@ -153,7 +154,8 @@ The editor responds to its container's width, not the page's:
 **Continuity.** Regions are separated by surface and spacing, not divider lines.
 Tools sit on the left and their options on the right, balancing the image between
 them; undo and zoom center on the image's vertical axis. Inside slide-outs, fields
-use the editor background, so they read as set into them.
+use the editor background, so they read as set into them. Slide-outs are frosted glass, so the photo's colors show through
+while the blur keeps their text and sliders legible.
 
 The desktop tool rail fits about 8 labeled tools at typical desktop heights and 6
 at the editor's 620px minimum height.

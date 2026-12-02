@@ -117,8 +117,8 @@ gesture. A canceled gesture stays canceled until its pointer or held key is rele
 Resets change only their own adjustment and are undoable.
 
 Exposure uses a −2.00 to +2.00 EV (stops) scale, with 0.00 unchanged and 0.01-stop
-steps. Positive values use smooth highlight roll-off; negative values reduce light
-by the requested stops. Reset exposure restores 0 without changing other controls.
+steps. Positive values use smooth highlight roll-off, with bright colours fading toward
+white; negative values reduce light by the requested stops. Reset exposure restores 0 without changing other controls.
 
 For brightness, contrast, and saturation, the visible adjustment scale runs from -100 to +100 with 0 unchanged; underlying
 settings remain 0 to 2. Brightness and contrast control tone curves that keep black and

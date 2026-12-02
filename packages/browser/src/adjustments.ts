@@ -143,7 +143,15 @@ function channelPressure(value: number, first: number, second: number, third: nu
     (magnitude - sum) / (2 * (value + epsilon)));
 }
 
+/** Saturation boosts fade out below this Oklab lightness (about sRGB gray 48), so colour noise in
+ * deep shadows is not amplified; reductions apply in full. */
+const boostShadow = 0.3;
+
 function boostChroma(lightness: number, a: number, b: number, amount: number, rgb: Float64Array): void {
+  if (lightness < boostShadow) {
+    const t = Math.max(0, lightness) / boostShadow;
+    amount *= t * t * (3 - 2 * t);
+  }
   const kl = 0.3963377774 * a + 0.2158037573 * b;
   const km = -0.1055613458 * a - 0.0638541728 * b;
   const ks = -0.0894841775 * a - 1.2914855480 * b;
@@ -178,9 +186,9 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
   exposure: number, width: number, toSource: AffineMatrix = identity): void {
   if (brightness === 1 && contrast === 1 && saturation === 1 && exposure === 0) return;
   const exposureGain = 2 ** exposure;
-  // A rational shoulder joins the linear response with matching slope at 0.75.
-  // Its strength tends to zero at neutral, and maps exposed source white to 1.
-  // Negative stops remain an exact light multiplier, including source white.
+  // Positive stops follow a rational shoulder on luminance that joins the linear response with
+  // matching slope at 0.75, tends to zero strength at neutral, and maps exposed source white to
+  // 1. Negative stops remain an exact light multiplier, including source white.
   const knee = 0.75;
   const shoulder = exposure > 0 ? (exposureGain - 1) / ((1 - knee) * (exposureGain - knee)) : 0;
   // The document's neutral values stay 1; 0 means the curve at full strength, not zero light.
@@ -202,15 +210,26 @@ export function applyAdjustments(data: Uint8ClampedArray, brightness: number, co
     let blue = linear[data[offset + 2]!]!;
     if (exposure !== 0) {
       let gain = exposureGain;
-      const peak = Math.max(red, green, blue) * gain;
-      if (shoulder > 0 && peak > knee) {
-        const excess = peak - knee;
-        gain *= (knee + excess / (1 + shoulder * excess)) / peak;
+      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      const exposed = luminance * gain;
+      if (shoulder > 0 && exposed > knee) {
+        const excess = exposed - knee;
+        gain *= (knee + excess / (1 + shoulder * excess)) / exposed;
       }
-      // One gain retains channel proportions; individual channels never clip.
+      // One gain retains channel proportions, so colours brighten as much as grays.
       red *= gain;
       green *= gain;
       blue *= gain;
+      // A colour brighter than its brightest channel can show fades toward white at the same
+      // luminance and hue, as overexposed film does, instead of clipping or stalling.
+      const peak = Math.max(red, green, blue);
+      if (peak > 1) {
+        const target = luminance * gain;
+        const keep = (1 - target) / (peak - target);
+        red = target + (red - target) * keep;
+        green = target + (green - target) * keep;
+        blue = target + (blue - target) * keep;
+      }
     }
     if (brightnessTones) {
       const gain = toneGain(brightnessTones, red, green, blue);

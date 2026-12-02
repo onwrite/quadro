@@ -120,12 +120,23 @@ describe('Canvas renderer pixels', () => {
         expect(new Set(output.slice(192, 255).map(pixel => pixel[0])).size).toBeGreaterThan(3);
       }
       if (exposure === 0) expect(output.slice(0, 257)).toEqual(colors.slice(0, 257));
-      // The shoulder uses a shared gain, preserving linear RGB proportions up to one dithered level.
+      // A colour reaches the luminance a gray would. While it fits, one shared gain keeps its linear
+      // proportions; past white it fades toward white instead, keeping its channels in order.
       const actual = output[256]!.slice(0, 3).map(v => linear(v / 255));
       const source = colors[256]!.slice(0, 3).map(v => linear(v / 255));
-      for (let channel = 1; channel < 3; channel++) {
-        expect(Math.abs(actual[channel]! / actual[0]! - source[channel]! / source[0]!)).toBeLessThan(0.01);
-      }
+      const luminance = (rgb: number[]) => 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!;
+      const gain = 2 ** exposure;
+      const exposed = luminance(source) * gain;
+      const shoulder = (gain - 1) / (0.25 * (gain - 0.75));
+      const expected = exposure > 0 && exposed > 0.75 ? 0.75 + (exposed - 0.75) / (1 + shoulder * (exposed - 0.75)) : exposed;
+      expect(Math.abs(luminance(actual) / expected - 1)).toBeLessThan(0.03);
+      expect(actual[0]).toBeGreaterThan(actual[1]!);
+      expect(actual[1]).toBeGreaterThan(actual[2]!);
+      if (Math.max(...source) * expected / luminance(source) <= 1) {
+        for (let channel = 1; channel < 3; channel++) {
+          expect(Math.abs(actual[channel]! / actual[0]! - source[channel]! / source[0]!)).toBeLessThan(0.01);
+        }
+      } else expect(actual[0]).toBeCloseTo(1, 5);
       // Use equivalent PNG round trips for Firefox's native translucent RGB quantization.
       const nativePng = await new Promise<Blob>((resolve, reject) => target.toBlob(
         blob => blob ? resolve(blob) : reject(new Error('Native PNG encoding failed.')), 'image/png',
@@ -378,6 +389,20 @@ describe('Canvas renderer pixels', () => {
         }
       }
     }
+  });
+
+  it('fades saturation boosts out in deep shadows while reductions apply in full', async () => {
+    // Near-black colour is mostly noise; a mid-tone colour should take the full boost.
+    const colors = [[14, 10, 8, 255], [60, 120, 50, 255]];
+    const { renderer, state } = await fixture(2, 1, colors);
+    const target = canvas(2, 1);
+    const chroma = (pixel: number[]) => { const lab = oklab(pixel); return Math.hypot(lab[1]!, lab[2]!); };
+    renderer.render(target, updateImageAdjustments(state, { saturation: 2 }));
+    const boosted = pixels(target);
+    expect(chroma(boosted[0]!) / chroma(colors[0]!)).toBeLessThan(1.5);
+    expect(chroma(boosted[1]!) / chroma(colors[1]!)).toBeGreaterThan(1.2);
+    renderer.render(target, updateImageAdjustments(state, { saturation: 0 }));
+    for (const [r, g, b] of pixels(target)) expect([g, b]).toEqual([r, r]);
   });
 
   it('uses perceptual grayscale and preserves neutral gray and saturated primaries at higher saturation', async () => {

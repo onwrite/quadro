@@ -64,7 +64,7 @@ color intensity in Oklab while preserving lightness and hue. Boosts use availabl
 sRGB headroom gradually, so vivid colors do not hit an early hard plateau. All three sliders display and announce signed adjustment values.
 Exposure uses a −2.00 to +2.00 EV scale, with 0.00 unchanged. Each stop doubles
 or halves linear light below the highlight shoulder; positive values roll bright
-tones smoothly toward white. Reset exposure returns to 0.
+tones and colours smoothly toward white. Reset exposure returns to 0.
 Source adjustments apply in exposure/brightness/contrast/saturation order, retaining
 floating-point intermediates and encoding/rounding to 8 bits once at the end.
 Annotation paint and alpha are unchanged.

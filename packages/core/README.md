@@ -116,9 +116,10 @@ and malformed scenes are rejected. Every returned snapshot includes all four adj
 
 Exposure applies first in linear RGB. Its −2 to +2 range is measured in stops,
 with 0 unchanged. Negative stops multiply light by `2^exposure`; positive stops
-apply that gain with a smooth highlight shoulder that preserves color proportions.
-A stop doubles/halves light below the shoulder; highlights brighten less as they
-approach white. Black stays black, and darkening cannot recover already clipped
+apply that gain to luminance with a smooth highlight shoulder. A stop doubles/halves
+light below the shoulder; highlights brighten less as they approach white. Colours
+brighten as much as grays, and a colour that would pass white fades toward white at
+the same luminance and hue instead of clipping. Black stays black, and darkening cannot recover already clipped
 source detail. Older documents without exposure restore 0.
 
 Brightness is a midtone lightness curve applied before image geometry and resampling,
@@ -138,7 +139,8 @@ Saturation adjusts Oklab chroma while retaining lightness and hue. A small
 neutral blend fits the sRGB concavity near deep blue when necessary. A setting of 0 yields
 perceptual grayscale and 1 is unchanged. Above 1, boosts use smooth headroom
 compression: muted colors can approach twice their chroma at 2, while already
-vivid colors receive smaller increases. Neutral gray stays gray. All stages keep
+vivid colors receive smaller increases. Boosts fade out in deep shadows so colour
+noise there is not amplified. Neutral gray stays gray. All stages keep
 floating-point intermediates and encode/round to 8-bit sRGB only at final output.
 Alpha and annotation paints are unchanged. The pipeline always starts from the original
 source, without cumulative edits or resampling between stages.

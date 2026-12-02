@@ -66,6 +66,10 @@ vec3 tone(vec3 rgb, float amount, bool contrast) {
   return rgb * (ratio * ratio * ratio);
 }
 vec3 boost(vec3 rgb, float lightness, vec2 chroma, float amount) {
+  if (lightness < 0.3) {
+    float t = max(0.0, lightness) / 0.3;
+    amount *= t * t * (3.0 - 2.0 * t);
+  }
   vec3 k = roots(0.0, chroma);
   vec3 lms = lightness + k;
   vec3 first = lmsToRgb(3.0 * lms * lms * k);
@@ -85,13 +89,18 @@ void main() {
   vec3 rgb = vec3(decode(source.r), decode(source.g), decode(source.b));
   if (settings.w != 0.0) {
     float gain = exp2(settings.w);
-    float peak = max(rgb.r, max(rgb.g, rgb.b)) * gain;
-    if (settings.w > 0.0 && peak > 0.75) {
+    float exposed = dot(rgb, vec3(0.2126, 0.7152, 0.0722)) * gain;
+    if (settings.w > 0.0 && exposed > 0.75) {
       float shoulder = (gain - 1.0) / (0.25 * (gain - 0.75));
-      float excess = peak - 0.75;
-      gain *= (0.75 + excess / (1.0 + shoulder * excess)) / peak;
+      float excess = exposed - 0.75;
+      gain *= (0.75 + excess / (1.0 + shoulder * excess)) / exposed;
     }
     rgb *= gain;
+    float peak = max(rgb.r, max(rgb.g, rgb.b));
+    if (peak > 1.0) {
+      float target = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      rgb = target + (rgb - target) * ((1.0 - target) / (peak - target));
+    }
   }
   if (settings.x != 1.0) rgb = tone(rgb, settings.x - 1.0, false);
   if (settings.y != 1.0) rgb = tone(rgb, 6.0 * (settings.y - 1.0), true);

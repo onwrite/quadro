@@ -41,15 +41,17 @@ source RGB before crop/geometry sampling. All stages share one linear-light pass
 
 Exposure is measured in stops from −2 to +2, with 0 neutral. Its linear gain is
 `G = 2^exposure`. Negative stops apply that gain directly, including to white.
-For positive stops, let `p = G * max(r, g, b)` and `k = 0.75`. Below `k`,
-the gain is exact. Above it the exposed peak becomes
+For positive stops, let `p = G * Y`, where `Y` is the pixel's linear luminance, and
+`k = 0.75`. Below `k`, the gain is exact. Above it the exposed luminance becomes
 `k + (p - k) / (1 + A * (p - k))`, where
 `A = (G - 1) / ((1 - k) * (G - k))`. The shoulder joins with matching value and
 slope, preserves source white at 1, and tends continuously to identity at zero
-exposure. Scaling every channel by the same peak ratio preserves linear RGB
-proportions, avoiding hue shifts from clipping individual channels. Highlights
-therefore receive less than the nominal gain. Already clipped source detail cannot
-be recovered. Missing exposure in older snapshots defaults to 0.
+exposure. Every channel is scaled by the same luminance ratio, so a colour brightens
+as much as a gray of the same luminance. If that would take its brightest channel past
+white, the colour is blended toward the gray of its new luminance just far enough to
+fit: it keeps its luminance and hue and fades toward white, as overexposed film does,
+instead of clipping a channel or stalling. Already clipped source detail cannot be
+recovered. Missing exposure in older snapshots defaults to 0.
 
 Brightness and contrast are tone curves on perceptual lightness `L = cbrt(Y)`, where
 `Y = 0.2126 * r + 0.7152 * g + 0.0722 * b` is linear luminance. Both keep black and white
@@ -93,7 +95,10 @@ the same-lightness neutral fits the color, accepting a slight perceptual shift
 instead of clipping a channel or making a large chroma jump. Above 1, the boost
 is compressed smoothly into the pixel's remaining sRGB headroom while retaining lightness and hue. A setting of 2 can
 approach twice the chroma in muted colors, with progressively smaller boosts in
-already vivid colors. Fully saturated boundary colors remain unchanged.
+already vivid colors. Fully saturated boundary colors remain unchanged. Boosts fade out
+smoothly below Oklab lightness 0.3 (about sRGB gray 48), reaching none at black, so
+colour noise in deep shadows is not amplified; reductions apply in full at every
+lightness.
 
 The inverse Oklab conversion is cubic along a fixed lightness/hue. We bound each
 RGB channel's rise and fall using its polynomial coefficients, then divide the

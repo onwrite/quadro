@@ -358,7 +358,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .tool-dock { grid-column: 1; grid-row: 3; padding: 8px 12px; }
   .tool-rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: center; gap: 6px; padding: 4px 12px; }
   /* Five tools share the bar: each takes an equal share up to 76px, so all fit from 320px. */
-  .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 76px; height: 64px; gap: 4px; padding: 8px 2px; font-size: var(--fs-xs); }
+  .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 76px; height: 64px; gap: 4px; padding: 8px 0; font-size: var(--fs-xs); }
   .filter-panel { flex-direction: column; gap: 8px; }
   .strength-card { flex: none; width: 88%; }
   .filter-looks { max-width: 100%; }

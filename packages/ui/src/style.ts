@@ -77,6 +77,10 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .inline-text::selection { background: color-mix(in srgb, var(--selection) 40%, transparent); color: transparent; }
 .selection-delete { position: absolute; z-index: 1; width: var(--h-md); height: var(--h-md); padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--overlay); color: var(--text-strong); box-shadow: var(--shadow-sm); }
 .selection-delete svg { width: 18px; height: 18px; }
+/* Appears in an applied crop's frame while the view still frames the previous one. */
+.crop-center { position: absolute; z-index: 1; width: 48px; height: 48px; padding: 0; translate: -50% -50%; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: var(--text-strong); box-shadow: var(--shadow-sm); }
+.crop-center svg { width: 24px; height: 24px; }
+.crop-center:hover { background: var(--hover); }
 .selection-delete:hover:enabled { background: var(--danger-fill); color: var(--danger-text); }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
 .selection-overlay[data-drawing-shape] { pointer-events: all; cursor: crosshair; }

@@ -186,10 +186,12 @@ describe('embeddable editor', () => {
     expect(Number(getComputedStyle(revert).opacity)).toBe(.38);
     element('[data-tool="crop"]').click();
     commitValue(element<HTMLInputElement>('[data-crop-field="width"]'), '60');
+    // A crop applies at once, as its own undo step.
+    expect(element('[data-image-info]').textContent).toContain('60 × 80');
     expect(Number(getComputedStyle(revert).opacity)).toBe(1);
     await userEvent.click(revert);
-    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
-    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
+    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(true);
     // Revert returns to Crop with a fresh frame over the whole image.
     expect(element('[data-panel="crop"]').hidden).toBe(false);
     expect(element<HTMLInputElement>('[data-crop-field="width"]').valueAsNumber).toBe(120);
@@ -198,9 +200,9 @@ describe('embeddable editor', () => {
     previewValue(size, '0');
     await userEvent.click(revert);
     expect(size.valueAsNumber).toBe(120);
-    expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
-    element('[data-redo]').click();
+    expect(element('[data-image-info]').textContent).toContain('120 × 80');
     element('[data-tool="finetune"]').click();
+    commitValue(brightness, '140');
     brightness.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     previewValue(brightness, '180');
     // Revert must cancel a held gesture without allowing its late events to reapply it.
@@ -2041,7 +2043,84 @@ describe('embeddable editor', () => {
     expect(results).toHaveLength(1);
   });
 
-  it('exports the current crop directly from Done and keeps its automatic commit undoable', async () => {
+  it.each([360, 1100])('applies a released crop at once, centers it on request with the image around it, and can widen it again at %spx', async width => {
+    const { editor, element, root } = fixture(undefined, width);
+    // A red left half and a blue right half show which part of the image the preview draws.
+    const source = document.createElement('canvas'); source.width = 400; source.height = 200;
+    const context = source.getContext('2d')!;
+    context.fillStyle = 'rgb(200, 40, 40)'; context.fillRect(0, 0, 200, 200);
+    context.fillStyle = 'rgb(40, 40, 200)'; context.fillRect(200, 0, 200, 200);
+    await editor.loadImage(source);
+    const info = () => element('[data-image-info]').textContent;
+    const field = (key: string) => element<HTMLInputElement>(`[data-crop-field="${key}"]`);
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const stage = element('[data-stage]');
+    const frame = root.querySelector('[data-crop-frame]')!;
+    const local = (target: Element) => {
+      const rect = target.getBoundingClientRect(); const box = canvas.getBoundingClientRect();
+      return { x: rect.left - box.left + rect.width / 2, y: rect.top - box.top + rect.height / 2 };
+    };
+    const offCentre = () => {
+      const f = frame.getBoundingClientRect(); const s = stage.getBoundingClientRect();
+      return Math.max(Math.abs(f.left + f.width / 2 - s.left - s.width / 2), Math.abs(f.top + f.height / 2 - s.top - s.height / 2));
+    };
+    // The preview pixel a few CSS pixels left of the frame.
+    const leftOfFrame = () => {
+      const f = frame.getBoundingClientRect(); const box = canvas.getBoundingClientRect();
+      const x = Math.floor((f.left - 6 - box.left) * canvas.width / box.width);
+      const y = Math.floor((f.top + f.height / 2 - box.top) * canvas.height / box.height);
+      return Array.from(canvas.getContext('2d')!.getImageData(x, y, 1, 1).data);
+    };
+    expect(info()).toContain('400 × 200');
+    // Releasing the dragged corner applies the crop right away, as one undo step.
+    const corner = local(root.querySelector('[data-crop-corner="nw"] ellipse:last-child')!);
+    const scale = frame.getBoundingClientRect().width / 400;
+    await commands.uiPointer('down', corner.x, corner.y);
+    await commands.uiPointer('move', corner.x + 100 * scale, corner.y);
+    await commands.uiPointer('up', corner.x + 200 * scale, corner.y);
+    const cropped = field('width').valueAsNumber;
+    expect(Math.abs(cropped - 200)).toBeLessThanOrEqual(1);
+    expect(info()).toContain(`${cropped} × 200`);
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
+    // The view stays put; a button at the frame's center offers to center it.
+    const center = element<HTMLButtonElement>('[data-crop-center]');
+    expect(offCentre()).toBeGreaterThan(10);
+    expect(center.hidden).toBe(false);
+    const button = center.getBoundingClientRect(); const placedFrame = frame.getBoundingClientRect();
+    expect(button.left + button.width / 2).toBeCloseTo(placedFrame.left + placedFrame.width / 2, 0);
+    expect(button.top + button.height / 2).toBeCloseTo(placedFrame.top + placedFrame.height / 2, 0);
+    center.click();
+    expect(center.hidden).toBe(true);
+    await expect.poll(offCentre).toBeLessThan(0.25);
+    // The rest of the image stays drawn around the centered crop.
+    await expect.poll(() => { const [r, , b] = leftOfFrame(); return r! > 150 && b! < 80; }).toBe(true);
+    // Leaving Crop shows only the cropped image, in the same place.
+    const placed = frame.getBoundingClientRect().toJSON();
+    element('[data-tool="finetune"]').click();
+    await expect.poll(() => leftOfFrame()[0]! < 150).toBe(true);
+    element('[data-tool="crop"]').click();
+    const back = frame.getBoundingClientRect();
+    for (const key of ['left', 'top', 'width', 'height'] as const) expect(back[key]).toBeCloseTo(placed[key], 0);
+    // Back in Crop, the whole image is there to widen the crop again.
+    expect(field('width').max).toBe(String(400 - field('x').valueAsNumber));
+    commitValue(field('x'), '0');
+    commitValue(field('width'), '400');
+    expect(info()).toContain('400 × 200');
+    // Enter centers it too, outside form controls.
+    expect(center.hidden).toBe(false);
+    canvas.focus();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }));
+    expect(center.hidden).toBe(true);
+    await expect.poll(offCentre).toBeLessThan(0.25);
+    element('[data-undo]').click();
+    element('[data-undo]').click();
+    expect(info()).toContain(`${cropped} × 200`);
+    element('[data-undo]').click();
+    expect(info()).toContain('400 × 200');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+  });
+
+  it('exports the current crop directly from Done, with each crop field edit its own undo step', async () => {
     const results: ImageEditorExport[] = [];
     const { editor, element } = fixture({ onExport(result) { results.push(result); } });
     await editor.loadImage(imageCanvas(100, 80));
@@ -2058,11 +2137,15 @@ describe('embeddable editor', () => {
     finally { bitmap.close(); }
     expect(element('[data-crop-controls]').hidden).toBe(false);
     expect(element<HTMLInputElement>('[data-crop-field="width"]').valueAsNumber).toBe(60);
+    // Moving the frame keeps its size; undo steps back through each field.
     element('[data-undo]').click();
+    expect(element<HTMLInputElement>('[data-crop-field="y"]').valueAsNumber).toBe(0);
+    expect(element('[data-image-info]').textContent).toContain('60 × 50');
+    for (let step = 0; step < 3; step++) element('[data-undo]').click();
     expect(element('[data-image-info]').textContent).toContain('100 × 80');
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     element('[data-redo]').click();
-    expect(element('[data-image-info]').textContent).toContain('60 × 50');
+    expect(element('[data-image-info]').textContent).toContain('60 × 80');
   });
 
   it('reports callback and decode failures without losing the current image or disabling future exports', async () => {

@@ -311,6 +311,16 @@ describe('vanilla SDK demo', () => {
     expect(root.childElementCount).toBe(0);
   });
 
+  // Crop fields hold the frame over the whole, uncropped image, in its natural pixels.
+  function cropValues(root: ShadowRoot): number[] {
+    return Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber);
+  }
+
+  async function undoTimes(count: number): Promise<void> {
+    for (let step = 0; step < count; step++) await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  }
+
+  // Each field that changes the frame applies the crop as its own undo step.
   async function setCrop(x: number, y: number, width: number, height: number) {
     // The desktop crop rail opens the area fields from their item.
     await page.getByRole('button', { name: 'Crop area', exact: true }).click();
@@ -413,7 +423,10 @@ describe('vanilla SDK demo', () => {
     expect(turned.pixel(5, 5)).toEqual(png.pixel(5, 5));
     expect(turned.pixel(75, 115)).toEqual(png.pixel(115, 75));
     await showTool('Crop');
-    await setCrop(4, 10, 60, 90);
+    // The frame spans the whole image at natural size, where the free resize halved the height.
+    const [frameX, frameY, frameWidth, frameHeight] = cropValues(root);
+    expect([frameWidth, frameHeight]).toEqual([80, 240]);
+    await setCrop(frameX! + 4, frameY! + 20, 60, 180);
     await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 90');
     const cropped = await exportPixels();
@@ -428,7 +441,7 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => outline.getBoundingClientRect().height).toBeCloseTo(96 + 2 * clearance());
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(4); // Width, height, X, and Y.
     expect((await exportPixels()).pixels).toEqual(turned.pixels);
   });
 
@@ -472,7 +485,7 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
   });
 
-  it('keeps repeated natural-size crops inside a fractional source crop after downscaling', async () => {
+  it('keeps the output scale when cropping a downscaled image and restores natural size', async () => {
     const { root } = await fixture();
     await open(await imageFile('fractional.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fractional.png');
@@ -481,7 +494,7 @@ describe('vanilla SDK demo', () => {
     await page.getByLabelText('Output width', { exact: true }).fill('90');
     await commitSize();
     await showTool('Crop');
-    await setCrop(1, 1, 89, 59); // Source crop reaches the original right/bottom edges at fractional scale.
+    await setCrop(1, 1, 119, 79); // Reaches the original right/bottom edges; output keeps the 0.75 scale.
     await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('89 × 59');
     await showTool('Resize');
@@ -494,18 +507,18 @@ describe('vanilla SDK demo', () => {
     await showTool('Finetune');
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
     await showTool('Crop');
-    await setCrop(1, 1, 118, 78);
+    await setCrop(2, 2, 118, 78);
     await showTool('Finetune');
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('118 × 78');
     expect(root.querySelector('[data-message]')!.getAttribute('data-kind')).toBe('info');
     const png = await exportPixels();
     expect([png.width, png.height]).toEqual([118, 78]);
     expect(png.pixel(10, 10)).toEqual([80, 90, 100, 255]);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(4);
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('119 × 79');
   });
 
-  it('crops rotated/flipped image content and annotations with matching preview/PNG pixels and one undo step', async () => {
+  it('crops rotated/flipped image content and annotations with matching preview/PNG pixels and an undo step per field', async () => {
     const { root } = await fixture();
     await open(await quadrantFile());
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('quadrants.png');
@@ -527,7 +540,7 @@ describe('vanilla SDK demo', () => {
     }
     await showTool('Crop');
     await setCrop(20, 10, 240, 80);
-    expect(root.querySelector('[data-image-info]')?.textContent).toContain('480 × 120'); // Draft does not edit the document.
+    expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 80'); // Applied without leaving Crop.
     expect(root.querySelector<HTMLButtonElement>('[data-export]')!.disabled).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(false);
     await showTool('Finetune');
@@ -544,23 +557,23 @@ describe('vanilla SDK demo', () => {
     // The sidebar can leave a fractional CSS width; backing pixels are rounded.
     const cssLeft = (canvas.getBoundingClientRect().width - 240) / 2;
     await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(cssLeft + 124 - clearance());
-    // A second crop must map through the previous source offset and orientation too.
+    // A second crop is placed over the whole oriented image, through the same source mapping.
     await showTool('Crop');
-    await setCrop(10, 20, 100, 40);
+    expect(cropValues(root)).toEqual([20, 10, 240, 80]);
+    await setCrop(30, 30, 100, 40);
     await showTool('Finetune');
     expect((await exportPixels()).pixels).toEqual(region(cropped, 10, 20, 100, 40));
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(4);
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(4);
     expect((await exportPixels()).pixels).toEqual(original.pixels);
-    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(5);
     expect(list.count).toBe(0); // Only the annotation edit preceded the crop.
   });
 
-  it('preserves selection and unchanged-crop redo, commits on tool changes, and discards frames on replacement', async () => {
+  it('preserves selection and unchanged-crop redo, applies crops at once, and starts afresh on replacement', async () => {
     const { root } = await fixture();
     await open(await imageFile('crop-cancel.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-cancel.png');
@@ -580,7 +593,7 @@ describe('vanilla SDK demo', () => {
     await showTool('Annotate');
     expect(root.querySelector('[data-image-info]')!.textContent).toContain('80 × 50');
     expect(list.selectedId).toBe(id);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await undoTimes(4);
     expect(root.querySelector('[data-image-info]')!.textContent).toContain('120 × 80');
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
     expect(list.count).toBe(1);
@@ -588,13 +601,13 @@ describe('vanilla SDK demo', () => {
     await setCrop(10, 5, 80, 50);
     await open(await imageFile('fresh.png', 90, 60));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('fresh.png · 90 × 60');
-    // The replacement discards the draft and starts Crop afresh over the whole new image.
+    // The replacement starts Crop afresh over the whole new image, with its own history.
     expect(root.querySelector('[data-crop-overlay]')!.hasAttribute('hidden')).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     expect(Array.from(root.querySelectorAll<HTMLInputElement>('[data-crop-field]'), input => input.valueAsNumber)).toEqual([0, 0, 90, 60]);
   });
 
-  it('moves and resizes crop drafts at zoom/density, bounds them to image pixels, and cancels a gesture before remapping', async () => {
+  it('moves and resizes crops at zoom/density, bounds them to image pixels, and cancels a gesture before remapping', async () => {
     const { root, dispose } = await fixture();
     await open(await imageFile('crop-pointer.png'));
     await expect.poll(() => root.querySelector('[data-image-info]')?.textContent).toContain('crop-pointer.png');
@@ -619,7 +632,8 @@ describe('vanilla SDK demo', () => {
       await commands.demoPointer('up', start.x - 57, start.y - 27);
       expect(values()).toEqual([0, 0, 90, 65]);
       const nw = corner('nw');
-      start = { x: nw.x + 90, y: nw.y + 65 };
+      // Grab the frame away from its center, where the Center crop button sits.
+      start = { x: nw.x + 30, y: nw.y + 20 };
       await commands.demoPointer('down', start.x, start.y);
       await commands.demoPointer('up', start.x + 200, start.y + 100);
       expect(values()).toEqual([30, 15, 90, 65]);
@@ -647,8 +661,9 @@ describe('vanilla SDK demo', () => {
       expect(values()).toEqual([0, 0, 120, 80]);
       await commands.demoPointer('up', start.x - 30, start.y - 30);
       expect(values()).toEqual([0, 0, 120, 80]);
-      await showTool('Finetune');
-      expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
+      // Canceled gestures add no history: one undo returns to the previous applied crop.
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      expect(values()).toEqual([0, 0, 120, 1]);
     } finally { dispose(); await commands.demoDensity(1); }
   });
 

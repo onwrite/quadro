@@ -4,7 +4,8 @@
 
 - Framework-independent core, Canvas browser adapter, and embeddable Shadow DOM UI.
 - Immutable image documents, affine geometry, coordinate conversion, and bounded undo/redo.
-- Crop, quarter-turn rotation, displayed-axis flips, and output resizing with aspect locking.
+- Crop over the whole image, applied on release, with Center crop to bring it into view, plus quarter-turn
+  rotation, displayed-axis flips, and output resizing with aspect locking.
 - Exposure, brightness, contrast, and saturation adjustments with source-quality PNG export.
 - Eight filter looks (Vivid, Warm, Cool, Fade, Film, Mono, Noir, Dramatic) with adjustable
   strength and live thumbnails, applied before the adjustments.

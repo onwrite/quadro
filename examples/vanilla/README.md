@@ -38,12 +38,13 @@ selected object. Text is edited directly on the image. Drag a rectangle's corner
 it; Escape cancels the gesture. A completed resize is one undo step.
 
 Choose Crop to show its handles immediately. Drag a corner to resize, or drag inside
-the frame to move it. X/Y/Width/Height fields allow exact whole-pixel positioning.
-The surrounding image stays visible while editing, so the frame can expand again.
-Leaving Crop, changing orientation, using history, or pressing Done automatically
-commits one crop edit. Escape cancels only the unfinished drag and keeps the previous
-frame. Undo restores cropped content. Further crop visits operate within the current
-crop. The original image remains unchanged; rotation handles are future work.
+the frame to move it. X/Y/Width/Height fields allow exact whole-pixel positioning over
+the whole image. Crop always shows the whole image, so a crop can be widened again.
+Releasing a drag or entering a field applies the crop as one undo step without moving the
+view; the Center crop button in the frame, or Enter, centers it with the rest of the image
+dimmed around it. Escape cancels only
+the unfinished drag and keeps the previous frame. The original image remains unchanged;
+rotation handles are future work.
 
 Finetune opens on Brightness. Moving a slider previews immediately, and releasing it
 records one undo step for the whole drag. Holding an arrow key groups its repeats
@@ -84,10 +85,9 @@ More contains Restore natural size, accounting for the current crop and rotation
 Unchanged dimensions preserve redo and automatic sizing. Opening another image
 resets the fields and enables the ratio lock.
 
-Quarter turns also swap explicitly resized dimensions. Cropping a resized image reduces
-its output dimensions to the crop box size while preserving scale. A crop may therefore
-cover fractional source pixels. Restoring natural size rounds their dimensions up, following
-the SDK's existing output planning; later crops stay inside that source region.
+Quarter turns also swap explicitly resized dimensions. Cropping a resized image scales
+its output dimensions with the crop, preserving the resize scale. Restoring natural size
+returns to the crop's natural pixels.
 
 Fit centers the image and scales down when needed. The percentage choices measure
 output pixels in CSS pixels. The preview accounts for the canvas backing resolution,
@@ -144,16 +144,15 @@ already-started exports retain their captured document until encoding finishes.
 Vite bundles the worker asset for both development and production. Hosts without worker
 Canvas support use the synchronous renderer.
 
-`packages/ui/src/crop.ts` keeps a preview-only crop draft outside the document and draws the box,
-thirds grid, handles, and shade in an SVG. The overlay receives pointer gestures in
-crop mode. Leaving the tool or invoking an action that needs its result maps the
-frame through the transform plan and calls `editor.updateGeometry` once.
-The core preserves annotation anchoring and the renderer uses the same crop for preview
-and export. Canceled crop drags do not need a history transaction. Zoom/layout/density changes or
-lost pointer capture cancel the current pointer gesture while retaining crop mode and
-the previous draft; Escape restores the current gesture's starting frame. Replacing the image discards the draft.
-The crop adapter clips mapped coordinates to the current source region so rounded
-natural-output padding cannot introduce previously cropped content or exceed the source.
+`packages/ui/src/crop.ts` draws the frame, thirds grid, handles, and shade in an SVG over
+the whole image, in the coordinates of the image uncropped at natural size. The editor
+previews that view with the controller's `uncropped` preview option. A released gesture or
+an entered field maps the frame through the transform plan and calls `editor.updateGeometry`
+once; the frame then restarts from the updated document. The core preserves annotation
+anchoring and the renderer uses the same crop for preview and export. Canceled crop drags
+need no history transaction. Zoom/layout/density changes or lost pointer capture cancel the
+current pointer gesture while retaining crop mode; Escape restores the gesture's starting frame.
+Mapped crops are clipped to the source.
 
 `packages/ui/src/selection.ts` draws preview-only feedback in a separate SVG. It traces rectangle
 edges and line centerlines through each annotation's transform and the preview
@@ -204,11 +203,12 @@ and annotation anchoring, selection, and dragging after geometry changes.
 Crop tests compare cropped PNG pixels with regions of the prior export after rotation
 and flipping, including annotations, repeated crops, and undo/redo. Native pointer tests
 check corner resizing, movement, bounds, minimum size, grab offsets, fixed handle size,
-zoom/density cancellation, and unchanged history on canceled or unchanged crops.
+zoom/density cancellation, and unchanged history on canceled or unchanged crops. Crop
+edits apply on release or field entry, one undo step each.
 Output size tests cover locked rounding, free dimensions, re-locking, validation, pending
 drafts, no-op redo preservation, preview/PNG pixels, annotation scaling, and history.
 Combined edits cover explicit-size quarter turns, cropping without stretching, natural
-size reset, and repeated crops at fractional source coordinates.
+size reset, and repeated crops of a downscaled image.
 Adjustment tests check brightness/contrast/saturation composition, live image pixels beneath unchanged
 annotation paint, whole-edit undo/redo, release/keyboard commit boundaries, Escape, secondary resets, no-op redo
 preservation, and replacement/teardown.

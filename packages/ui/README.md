@@ -147,12 +147,16 @@ High-density previews can use the browser adapter's optional native GPU color pa
 with full-resolution CPU fallback. Worker rendering coalesces rapid input to the
 newest value. Saved output retains the Canvas 2D source-quality path.
 
-Crop keeps the surrounding image visible while its frame is being edited, allowing
-it to be expanded again within the current image bounds. The frame shows a
-rule-of-thirds grid only while it or one of its corners is dragged. Leaving Crop, changing
-orientation, using history, or pressing Done commits the frame automatically as one
-undo step. Escape cancels the current crop drag while retaining the previous frame.
-Undo restores cropped content. Opening another image discards an uncommitted frame.
+Crop shows the whole image at natural size, oriented and edited, with the crop as a frame
+over it, so a crop can always be widened again. The frame shows a rule-of-thirds grid only
+while it or one of its corners is dragged. Releasing a drag, or entering a crop field,
+applies the crop at once as one undo step, and the view stays where it is. A Center crop
+button then appears at the frame's center; it, or Enter outside a form control, centers the
+frame at the size the cropped image will have, with the rest of the image dimmed around it,
+in a 180ms motion that new input or reduced motion skips. Entering Crop or changing
+orientation centers the frame. Crop fields are in the whole image's natural pixels,
+and an explicitly resized image keeps its scale. Escape cancels the current drag and keeps
+the previous frame. Leaving Crop shows the cropped image in the same place.
 
 Resize fields commit valid whole-pixel dimensions on native change or Enter. Switching
 tools and Done also flush valid input; invalid dimensions must be corrected or discarded
@@ -166,7 +170,7 @@ It cancels unfinished interactions, clears invalid field drafts, and returns the
 preview to Fit and the editor to Crop. Previously committed edits remain recoverable
 with one Undo.
 Reverting an unchanged document preserves redo history.
-The button fades when there are no image edits or pending crop changes.
+The button fades when there are no image edits.
 
 Annotate draws rectangles and lines, or adds single-line text. New text opens a
 native editor directly on the image. Double-click existing text, or press Enter on

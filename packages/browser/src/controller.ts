@@ -24,6 +24,16 @@ export interface EditorState {
   readonly isDraggingAnnotation: boolean;
 }
 
+/** Preview settings: how to draw, plus what to show. */
+export interface PreviewOptions extends CanvasRenderOptions {
+  /**
+   * Shows the whole image as if uncropped and at natural size, keeping orientation, pixel
+   * edits, and annotations anchored to their content. `outputToCanvas` then maps that
+   * uncropped output. For crop tools that show the frame over the whole image.
+   */
+  readonly uncropped?: boolean;
+}
+
 export interface EditorControllerOptions {
   readonly maxUndoSteps?: number;
   /** Receives preview and subscriber failures. Defaults to browser error reporting. */
@@ -62,7 +72,7 @@ export interface EditorController {
   /** Synchronous change notifications; returns an idempotent unsubscribe function. */
   readonly subscribe: (listener: (state: EditorState) => void) => () => void;
   /** Sets/replaces the caller-sized preview and schedules a draw; null detaches it. */
-  readonly setPreview: (target: CanvasTarget | null, options?: CanvasRenderOptions) => void;
+  readonly setPreview: (target: CanvasTarget | null, options?: PreviewOptions) => void;
   /**
    * Draws the current image with another filter look into a small canvas, filling it and centred,
    * for a filter thumbnail. Uses the current geometry and adjustments and leaves out annotations.
@@ -109,7 +119,9 @@ export function createEditorController(
   let drag: { annotation: Annotation; origin: Point; canvasToOutput: AffineMatrix } | null = null;
   let state: EditorState = snapshot();
   let disposed = false;
-  let preview: { target: CanvasTarget; options: CanvasRenderOptions } | null = null;
+  let preview: { target: CanvasTarget; options: CanvasRenderOptions; uncropped: boolean } | null = null;
+  // The last uncropped view, reused while the document is unchanged.
+  let uncroppedView: { document: ImageDocument; shown: ImageDocument } | null = null;
   let frame: number | null = null;
   let previewRevision = 0;
   let previewDirty = false;
@@ -185,18 +197,28 @@ export function createEditorController(
     previewDirty = true;
   }
 
+  function uncropped(document: ImageDocument): ImageDocument {
+    if (uncroppedView?.document !== document) {
+      const { width, height } = document.source;
+      uncroppedView = { document, shown: updateImageGeometry(document, { crop: { x: 0, y: 0, width, height }, outputSize: null }) };
+    }
+    return uncroppedView.shown;
+  }
+
   function drawPreview(): void {
     if (disposed || preview === null) return;
     const document = state.document;
     const destination = preview;
     const { target, options } = destination;
+    // Refresh and refinement follow the document; only the drawing uses the uncropped view.
+    const shown = destination.uncropped ? uncropped(document) : document;
     const worker = workerFor(document);
     if (worker && processingPreview) return;
     previewDirty = false;
     const interactive = interactiveAdjustments || finalInteractiveDocument === document;
     if (!worker) {
       try {
-        renderLocally(target, document, options, interactive);
+        renderLocally(target, shown, options, interactive);
         if (interactive) refineAfter(document);
         if (previewDirty) schedulePreview();
       }
@@ -213,7 +235,7 @@ export function createEditorController(
         )
       );
     processingPreview = true;
-    void worker.preview(document, width, height, options, interactive).then(image => {
+    void worker.preview(shown, width, height, options, interactive).then(image => {
       // Completed frames from this gesture provide progress even when another
       // slider value is waiting. Cancel, geometry/history edits, and viewport
       // changes invalidate the gesture; its old frames must never reappear.
@@ -229,7 +251,7 @@ export function createEditorController(
         disableWorker();
         if (current()) {
           try {
-            renderLocally(target, document, options, interactive);
+            renderLocally(target, shown, options, interactive);
             if (interactive) refineAfter(document);
           }
           catch (failure) { report(failure); }
@@ -440,7 +462,7 @@ export function createEditorController(
         outputToCanvas: { a: scale, b: 0, c: 0, d: scale, e: (target.width - width * scale) / 2, f: (target.height - height * scale) / 2 },
       });
     },
-    setPreview(target: CanvasTarget | null, options: CanvasRenderOptions = {}): void {
+    setPreview(target: CanvasTarget | null, options: PreviewOptions = {}): void {
       assertActive();
       if (target === null) {
         previewRevision++;
@@ -456,9 +478,11 @@ export function createEditorController(
       ) {
         throw new Error('Preview scheduling requires animation frame support.');
       }
-      const { outputToCanvas, imageSmoothingEnabled, imageSmoothingQuality } = options;
+      const { outputToCanvas, imageSmoothingEnabled, imageSmoothingQuality, uncropped: whole = false } = options;
+      if (typeof whole !== 'boolean') throw new TypeError('Preview option uncropped must be a boolean.');
       preview = {
         target,
+        uncropped: whole,
         options: {
           // DOMMatrix coefficients are prototype getters, so object spread loses them.
           ...(outputToCanvas === undefined ? {} : {

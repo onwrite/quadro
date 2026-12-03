@@ -216,6 +216,23 @@ describe('Editor controller', () => {
     expect(() => editor.renderFilterThumbnail(thumbnail, null)).toThrow('disposed');
   });
 
+  it('previews the whole image uncropped with annotations anchored, while export keeps the crop', async () => {
+    const frames = animationFrames();
+    const { editor } = await fixture({}, [box('box')]);
+    // The box covers the red source pixel; cropping to the blue pixel moves it out of the output.
+    editor.updateGeometry({ crop: { x: 1, y: 0, width: 1, height: 1 } });
+    const target = canvas();
+    editor.setPreview(target, { uncropped: true });
+    frames.flush();
+    await expect.poll(() => pixels(target)).toEqual([green, blue]);
+    editor.setPreview(target);
+    frames.flush();
+    await expect.poll(() => pixels(target)).toEqual([blue, clear]);
+    expect(pixels(await decode(await editor.exportPng()))).toEqual([blue]);
+    expect(editor.state.document.geometry.crop).toEqual({ x: 1, y: 0, width: 1, height: 1 });
+    expect(() => editor.setPreview(target, { uncropped: 'yes' } as never)).toThrow(TypeError);
+  });
+
   it('previews and exports live geometry/annotation drafts while committing one undo step', async () => {
     const frames = animationFrames();
     const annotation = box('box');

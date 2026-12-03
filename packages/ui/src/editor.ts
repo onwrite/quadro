@@ -76,6 +76,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const line = element<HTMLButtonElement>('[data-line]');
   const text = element<HTMLButtonElement>('[data-text]');
   const remove = element<HTMLButtonElement>('[data-delete]');
+  const cropCenter = element<HTMLButtonElement>('[data-crop-center]');
   const exportButton = element<HTMLButtonElement>('[data-export]');
   const message = element<HTMLElement>('[data-message]');
   const imageInfo = element<HTMLElement>('[data-image-info]');
@@ -167,7 +168,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const canceledAdjustmentKeys = new Set<string>();
   const crop = createCropOverlay(cropOverlay, (rect) => {
     if (disposed) return;
-    const bounds = rect && active ? planImageTransform(active.editor.state.document).outputSize : null;
+    const bounds = rect ? crop.bounds : null;
     for (const field of cropFields) {
       const key = field.dataset.cropField as keyof Rect;
       field.value = rect ? String(rect[key]) : '';
@@ -176,7 +177,29 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       }
     }
     syncControls();
-  }, report);
+  }, report, commitCrop);
+
+  // A released frame or an entered field applies the crop at once, as one undo step, then the
+  // view centres on it with the rest of the image dimmed around it.
+  function commitCrop(sourceRect: Rect, rect: Rect): void {
+    if (!active || disposed) return;
+    const { editor } = active;
+    const document = editor.state.document;
+    const before = crop.initial;
+    // An explicit output size keeps its scale relative to the natural crop.
+    const explicit = document.geometry.outputSize;
+    const size = explicit && before ? {
+      width: Math.max(1, Math.round(rect.width * explicit.width / before.width)),
+      height: Math.max(1, Math.round(rect.height * explicit.height / before.height)),
+    } : null;
+    try { editor.updateGeometry({ crop: sourceRect, outputSize: size }); }
+    catch (error) { report(error); crop.begin(editor.state.document); placeCropCenter(); return; }
+    crop.begin(editor.state.document);
+    placeCropCenter();
+    const output = showOutputSize();
+    status(`Crop applied · ${output.width} × ${output.height}. Press Enter or Center crop to center it.`);
+  }
+
   function applyOutputSize(size: Size | null): void {
     command(({ editor }) => {
       const current = planImageTransform(editor.state.document).outputSize;
@@ -254,11 +277,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     sizeControls.disabled = state === undefined || busy;
     if (sizeControls.disabled && openSlideOut === sizeSlideOut) openSlideOut = null;
     sizeArea.toggleAttribute('data-open', openSlideOut === sizeSlideOut);
-    undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation && !cropChanged());
-    redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || cropChanged() || !state.canRedo;
+    undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation);
+    redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || !state.canRedo;
     // Revert can cancel an unfinished interaction, including invalid field drafts.
     revert.disabled = state === undefined;
-    revert.toggleAttribute('data-unchanged', !hasImageEdits() && !cropChanged());
+    revert.toggleAttribute('data-unchanged', !hasImageEdits());
     rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
@@ -330,6 +353,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     element('[data-scene-empty]').hidden = nodes.length > 0 || drawingTool !== null;
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
     if (state === undefined) imageInfo.textContent = 'No image loaded';
+    placeCropCenter();
     scheduleSelection();
   }
 
@@ -359,14 +383,85 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     return JSON.stringify([document.source, document.geometry, document.adjustments]);
   }
 
-  function refreshViewport(): void {
+  // A refit after a crop moves the view smoothly; any new input or layout change ends it at once.
+  let viewportMotion: number | null = null;
+  // The frame the crop view is centered on. Applying a crop leaves it, so the view stays put
+  // until the user centers it; entering Crop or changing orientation centers it.
+  let cropFocus: Rect | null = null;
+  function stopViewportMotion(): void {
+    if (viewportMotion !== null) cancelAnimationFrame(viewportMotion);
+    viewportMotion = null;
+  }
+
+  function showViewport(next: AffineMatrix): void {
+    viewport = next;
+    active?.editor.setPreview(canvas, { outputToCanvas: next, uncropped: crop.rect !== null });
+    crop.update(next, canvas);
+    placeCropCenter();
+  }
+
+  // Shows the output dimensions in the top bar and the Resize fields.
+  function showOutputSize(): Size {
+    const document = active!.editor.state.document;
+    const output = planImageTransform(document).outputSize;
+    outputSize.update(document.source.id, output);
+    imageInfo.textContent = `${active!.name} · ${output.width} × ${output.height}`;
+    return output;
+  }
+
+  function cropOffCenter(): boolean {
+    const frame = crop.initial;
+    return !!frame && !!cropFocus && (frame.x !== cropFocus.x || frame.y !== cropFocus.y ||
+      frame.width !== cropFocus.width || frame.height !== cropFocus.height);
+  }
+
+  // The button sits at the center of the applied frame, hidden while it is dragged or moving.
+  function placeCropCenter(): void {
+    const frame = crop.rect;
+    const show = !!frame && cropOffCenter() && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging');
+    cropCenter.hidden = !show;
+    if (!show || !frame) return;
+    const box = canvas.getBoundingClientRect();
+    if (box.width <= 0 || canvas.width <= 0) return;
+    const x = (viewport.a * (frame.x + frame.width / 2) + viewport.e) * box.width / canvas.width;
+    const y = (viewport.d * (frame.y + frame.height / 2) + viewport.f) * box.height / canvas.height;
+    cropCenter.style.left = `${x}px`;
+    cropCenter.style.top = `${y}px`;
+  }
+
+  function centerCrop(): void {
+    if (!crop.rect || !crop.initial || !cropOffCenter()) return;
+    cropFocus = crop.initial;
+    refreshViewport(true);
+    status('Crop centered.');
+  }
+
+  // Begins or resyncs the crop frame; a new orientation or visit centers the view on it.
+  function beginCrop(refocus: boolean): void {
+    if (!active) return;
+    crop.begin(active.editor.state.document);
+    if (refocus || !cropFocus) cropFocus = crop.initial;
+  }
+
+  function moveViewport(from: AffineMatrix, to: AffineMatrix): void {
+    const start = performance.now();
+    const step = (time: number): void => {
+      const t = Math.min(1, Math.max(0, (time - start) / 180));
+      const k = 1 - (1 - t) ** 3;
+      const mix = (key: keyof AffineMatrix): number => from[key] + (to[key] - from[key]) * k;
+      showViewport({ a: mix('a'), b: 0, c: 0, d: mix('d'), e: mix('e'), f: mix('f') });
+      viewportMotion = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    viewportMotion = requestAnimationFrame(step);
+  }
+
+  function refreshViewport(animate = false): void {
+    stopViewportMotion();
     if (active === null || disposed) return;
     active.pointers?.cancel();
     active.handles?.cancel();
     active.drawing?.cancel();
-    const output = planImageTransform(active.editor.state.document).outputSize;
-    outputSize.update(active.editor.state.document.source.id, output);
-    imageInfo.textContent = `${active.name} · ${output.width} × ${output.height}`;
+    const output = showOutputSize();
     const { width, height } = stage.getBoundingClientRect();
     if (width <= 0 || height <= 0) return;
     const density = window.devicePixelRatio || 1;
@@ -374,21 +469,30 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     previewBounds = { width, height, density };
     const bitmapWidth = Math.max(1, Math.round(width * density));
     const bitmapHeight = Math.max(1, Math.round(height * density));
+    const resized = canvas.width !== bitmapWidth || canvas.height !== bitmapHeight;
     if (canvas.width !== bitmapWidth) canvas.width = bitmapWidth;
     if (canvas.height !== bitmapHeight) canvas.height = bitmapHeight;
-    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / output.width, Math.max(1, height - 16) / output.height, 1) : Number(zoom.value);
+    // In Crop the view frames the crop over the whole image, at the size the cropped image will
+    // have; elsewhere it frames the output.
+    if (!crop.rect) cropFocus = null;
+    const focus = crop.rect ? cropFocus ?? crop.initial! : { x: 0, y: 0, ...output };
+    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / focus.width, Math.max(1, height - 16) / focus.height, 1) : Number(zoom.value);
     previewScale = scale;
     syncZoomButtons();
     zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : 'Fit';
     // CSS pixels and backing pixels can differ, including from rounded DPR sizes.
-    viewport = {
-      a: scale * bitmapWidth / width, b: 0, c: 0, d: scale * bitmapHeight / height,
-      e: (bitmapWidth - output.width * scale * bitmapWidth / width) / 2,
-      f: (bitmapHeight - output.height * scale * bitmapHeight / height) / 2,
+    const scaleX = scale * bitmapWidth / width;
+    const scaleY = scale * bitmapHeight / height;
+    const next = {
+      a: scaleX, b: 0, c: 0, d: scaleY,
+      e: bitmapWidth / 2 - (focus.x + focus.width / 2) * scaleX,
+      f: bitmapHeight / 2 - (focus.y + focus.height / 2) * scaleY,
     };
-    active.editor.setPreview(canvas, { outputToCanvas: viewport });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (animate && !resized && !reduceMotion) moveViewport(viewport, next);
+    else showViewport(next);
+    placeCropCenter();
     active.inlineText?.sync();
-    crop.update(viewport, canvas);
     scheduleSelection();
   }
 
@@ -453,7 +557,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         (tool, change) => drawing.setStyle(tool, change));
       next.inlineText = bindInlineText(element('[data-inline-text-layer]'), canvas, editor, () => viewport,
         next.annotationControls, report);
-      if (activeTool === 'crop') crop.begin(editor.state.document);
+      cropFocus = null;
+      if (activeTool === 'crop') beginCrop(true);
       refreshViewport();
       syncControls();
       status(`Opened ${name}. Choose a tool to start editing.`);
@@ -470,20 +575,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
   }
 
-  function cropChanged(): boolean {
-    if (!crop.rect || !active) return false;
-    const output = planImageTransform(active.editor.state.document).outputSize;
-    return crop.rect.x !== 0 || crop.rect.y !== 0 || crop.rect.width !== output.width || crop.rect.height !== output.height;
-  }
-
-  function finishCrop(commit: boolean): void {
+  // Crops are applied as they are made, so leaving Crop only drops the frame and its view.
+  function endCrop(): void {
     if (!crop.rect || !active) return;
-    const draft = crop.rect;
-    const sourceRect = crop.sourceRect;
-    if (commit && sourceRect) {
-      active.editor.updateGeometry({ crop: sourceRect, outputSize: active.editor.state.document.geometry.outputSize
-        ? { width: draft.width, height: draft.height } : null });
-    }
     crop.end();
     refreshViewport();
   }
@@ -497,8 +591,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active.inlineText?.finish(true);
       active.annotationControls?.finish(true);
       finishAdjustment(true);
-      finishCrop(true);
+      crop.cancelGesture();
       action(active);
+      if (activeTool !== 'crop') endCrop();
     } catch (error) { report(error); }
   }
 
@@ -581,8 +676,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         editor.updateGeometry({ [axis]: !geometry[axis] });
         status(`Flipped image ${action === 'horizontal' ? 'horizontally' : 'vertically'}.`);
       }
+      if (activeTool === 'crop') beginCrop(true);
       refreshViewport();
-      if (activeTool === 'crop') crop.begin(editor.state.document);
     });
   }
 
@@ -594,8 +689,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active.annotationControls?.finish(true);
       active.drawing?.setTool(null);
       finishAdjustment(true);
-      finishCrop(true);
-      if (activeTool === 'crop') crop.begin(active.editor.state.document);
     }
     catch (error) { report(error); return; }
     const session = active;
@@ -614,24 +707,26 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       session.exports--;
       if (session.retired && session.exports === 0) session.bitmap.close();
       if (!disposed) {
-        if (active === session && activeTool === 'crop' && !crop.rect) crop.begin(session.editor.state.document);
         syncControls();
       }
     }
   }
 
   const listen = { signal: events.signal };
+  // New input ends a refit in progress, so the frame is where the pointer expects it.
+  stage.addEventListener('pointerdown', () => { if (viewportMotion !== null) refreshViewport(); }, { ...listen, capture: true });
   for (const button of toolButtons) button.addEventListener('click', () => {
     if (!active || disposed || (active.editor.state.isTransactionActive && !adjusting && !active.annotationControls?.isEditing)) return;
     if (activeTool === button.dataset.tool) return;
     if (!commitOutputSize()) return;
-    command(({ editor, drawing }) => {
+    command(({ drawing }) => {
       drawing?.setTool(null);
       activeTool = button.dataset.tool!;
       for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
       if (activeTool === 'crop') {
-        crop.begin(editor.state.document);
-        status('Drag the crop frame. Switching tools or Done keeps the crop.');
+        beginCrop(true);
+        status('Drag the crop frame or its corners. Releasing applies the crop.');
+        refreshViewport();
       }
       syncControls();
     });
@@ -655,9 +750,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   text.addEventListener('click', addText, listen);
   function history(direction: 'undo' | 'redo'): void {
     command(({ editor }) => {
+      const before = editor.state.document.geometry;
       editor[direction]();
+      const after = editor.state.document.geometry;
+      // The view keeps its place unless the orientation, and so the crop view's space, changed.
+      if (activeTool === 'crop') beginCrop(before.rotation !== after.rotation || before.flipX !== after.flipX || before.flipY !== after.flipY);
       refreshViewport();
-      if (activeTool === 'crop') crop.begin(editor.state.document);
     });
   }
   undo.addEventListener('click', () => history('undo'), listen);
@@ -674,7 +772,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       crop.end();
       active.editor.revert();
       activeTool = defaultTool;
-      if (activeTool === 'crop') crop.begin(active.editor.state.document);
+      cropFocus = null;
+      if (activeTool === 'crop') beginCrop(true);
       selectedAdjustment = adjustmentControls[0]!;
       openSlideOut = null;
       zoom.value = 'fit';
@@ -819,6 +918,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       finishAdjustment(false);
     }
   }, listen);
+  // In Crop, Enter centers an applied crop the view has not caught up with, from anywhere but a
+  // form control. It runs first so the canvas's text-editing Enter does not take it.
+  root.addEventListener('keydown', event => {
+    const { key, defaultPrevented, isComposing } = event as KeyboardEvent;
+    const target = event.composedPath()[0];
+    if (key !== 'Enter' || defaultPrevented || isComposing || !cropOffCenter()) return;
+    if (target instanceof Element && target.closest('input, select, textarea, button, [contenteditable]')) return;
+    event.preventDefault();
+    centerCrop();
+  }, { ...listen, capture: true });
   root.addEventListener('keydown', event => {
     const { key, defaultPrevented } = event as KeyboardEvent;
     if (key === 'Escape' && adjusting && !defaultPrevented) {
@@ -854,6 +963,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     canvas.focus({ preventScroll: true });
   }
   remove.addEventListener('click', removeSelected, listen);
+  cropCenter.addEventListener('click', () => { centerCrop(); canvas.focus({ preventScroll: true }); }, listen);
   const annotationKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -876,7 +986,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   };
   canvas.addEventListener('keydown', annotationKey, listen);
   remove.addEventListener('keydown', annotationKey, listen);
-  zoom.addEventListener('change', refreshViewport, listen);
+  zoom.addEventListener('change', () => refreshViewport(), listen);
   for (const button of zoomButtons) button.addEventListener('click', () => {
     const next = button.dataset.zoomStep === '1'
       ? zoomLevels.find(value => value > previewScale + 1e-6)
@@ -891,9 +1001,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   // Focus before gesture handlers run: blurring a crop field can commit its draft.
   selection.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }), { ...listen, capture: true });
   cropOverlay.addEventListener('pointerdown', () => cropOverlay.focus({ preventScroll: true }), { ...listen, capture: true });
-  window.addEventListener('resize', refreshViewport, listen);
+  window.addEventListener('resize', () => refreshViewport(), listen);
   watchDensity();
-  const observer = new ResizeObserver(refreshViewport);
+  const observer = new ResizeObserver(() => refreshViewport());
   observer.observe(stage);
   syncControls();
 
@@ -901,6 +1011,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (disposed) return;
     disposed = true;
     if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
+    stopViewportMotion();
     if (thumbnailFrame !== null) cancelAnimationFrame(thumbnailFrame);
     ++loadVersion;
     events.abort();

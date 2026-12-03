@@ -25,7 +25,8 @@ layout, visual style, or assets.
    technology support is a defining Quadro quality, not a follow-up.
 4. **Nothing is lost.** The original image is never modified. Every change is one
    undo step, including Revert. Tools have no Apply or Cancel buttons: edits are
-   kept on release, Enter, blur, switching tools, or Done.
+   kept on release, Enter, blur, switching tools, or Done. A crop applies as its frame
+   is released; the view moves only when asked, with Center crop or Enter.
 5. **Calm and precise.** A small set of values, repeated everywhere. Edges align
    across regions. Each state has one appearance. Motion is short and only
    confirms what changed.
@@ -126,7 +127,9 @@ frame's thirds grid fades in and out the same way while the frame is dragged. Ne
 animate layout in response to state, and turn transitions off when the user prefers
 reduced motion. The one fade is a slide-out, such as Finetune's sliders, Crop's
 area fields, and Annotate's style card: it fades in and slides 16px toward the image in 150ms, and waits 200ms
-before leaving so a pointer can cross from the rail. Future motion, such as switching panels, should be
+before leaving so a pointer can cross from the rail. Center crop moves the view to
+center an applied crop in 180ms, easing out; new input or a layout change ends it at once,
+and reduced motion skips it. Future motion, such as switching panels, should be
 under 200ms, interruptible, and never delay input.
 
 ## Layout

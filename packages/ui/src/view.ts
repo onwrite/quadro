@@ -55,6 +55,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <canvas data-preview tabindex="0" role="img" aria-describedby="annotation-summary" aria-label="Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Left and Right select objects. Delete or Backspace removes the selected object. Escape cancels a gesture."></canvas>
     <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" tabindex="-1" hidden></svg>
     <div data-inline-text-layer class="inline-text-layer" hidden><input data-inline-text class="inline-text" aria-label="Edit text on image" type="text" autocomplete="off" spellcheck="false" dir="ltr" /></div>
+    <button data-crop-center class="crop-center" type="button" aria-label="Center crop" title="Center crop (Enter)" hidden>${icon('focus-centered')}</button>
     <button data-delete class="selection-delete" type="button" aria-label="Remove selected" title="Remove (Delete or Backspace)" hidden disabled>${icon('trash')}</button>
     <p id="annotation-summary" class="sr-only" role="status"><span data-count>0</span> objects. <span data-selected-description>No object selected.</span></p>
     <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>

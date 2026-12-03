@@ -1,11 +1,28 @@
-import { identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect } from '@onwrite/quadro-core';
+import {
+  identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect, updateImageGeometry,
+} from '@onwrite/quadro-core';
 import type { AffineMatrix, ImageDocument, Rect, Size } from '@onwrite/quadro-core';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
+// Quarter-turn mappings are exact up to floating-point noise; keep frame edges readable.
+const snap = (value: number): number => Math.round(value * 1e6) / 1e6;
+const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
-/** A UI draft in output coordinates. Applying it uses the SDK's source crop. */
-export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void) {
+/** The whole image, uncropped and at natural size, as the crop tool shows it. Matches the
+ * controller's `uncropped` preview. */
+export function uncroppedDocument(document: ImageDocument): ImageDocument {
+  const { width, height } = document.source;
+  return updateImageGeometry(document, { crop: { x: 0, y: 0, width, height }, outputSize: null });
+}
+
+/**
+ * The crop frame over the whole image, in its uncropped output coordinates. A released drag or
+ * an entered field reports the new source crop through `onCommit`; the caller applies it and
+ * calls `begin` again with the updated document.
+ */
+export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void,
+  onCommit: (sourceRect: Rect, rect: Rect) => void) {
   svg.innerHTML = `<rect width="100%" height="100%" fill="transparent" />
     <path data-crop-shade fill="#121216cc" fill-rule="evenodd" pointer-events="none" />
     <rect data-crop-frame fill="transparent" stroke="white" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -21,6 +38,8 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
   const events = new AbortController();
   let plan: ReturnType<typeof planImageTransform> | null = null;
   let rect: Rect | null = null;
+  // The frame as the document has it; drags start from and are compared with it.
+  let initial: Rect | null = null;
   let viewport = identityMatrix();
   let size: Size = { width: 1, height: 1 };
   let disposed = false;
@@ -61,12 +80,27 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     svg.removeAttribute('data-dragging');
     if (svg.hasPointerCapture(current.pointerId)) svg.releasePointerCapture(current.pointerId);
     if (cancel) publish(current.original);
+    else commit();
+  }
+
+  function sourceRectOf(frame: Rect): Rect {
+    if (!plan) throw new Error('Crop has not begun.');
+    if (frame.x === 0 && frame.y === 0 && frame.width === plan.outputSize.width && frame.height === plan.outputSize.height) return plan.sourceRect;
+    const sourceRect = intersectRects(transformRect(frame, plan.outputToSource), plan.sourceRect);
+    if (!sourceRect) throw new RangeError('The crop must overlap the image.');
+    return sourceRect;
+  }
+
+  function commit(): void {
+    if (!rect || !initial || sameRect(rect, initial)) return;
+    try { onCommit(sourceRectOf(rect), rect); } catch (error) { onError(error); }
   }
 
   function end(): void {
     if (!rect) return;
-    finishGesture(false);
+    finishGesture(true);
     rect = null;
+    initial = null;
     plan = null;
     draw();
     onChange(null);
@@ -144,18 +178,18 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       return true;
     },
     get rect(): Rect | null { return rect; },
-    get sourceRect(): Rect | null {
-      if (!rect || !plan) return null;
-      if (rect.x === 0 && rect.y === 0 && rect.width === plan.outputSize.width && rect.height === plan.outputSize.height) return plan.sourceRect;
-      // Natural output rounds fractional source crops up. Do not sample that padding
-      // as new source content when cropping again after Reset to natural size.
-      return intersectRects(transformRect(rect, plan.outputToSource), plan.sourceRect);
-    },
+    /** The document's crop as a frame, while cropping. */
+    get initial(): Rect | null { return initial; },
+    /** The whole image's size in frame coordinates, while cropping. */
+    get bounds(): Size | null { return plan?.outputSize ?? null; },
+    /** Shows the document's crop as a frame over the whole image. */
     begin(document: ImageDocument): void {
       if (disposed) return;
-      finishGesture(false);
-      plan = planImageTransform(document);
-      publish({ x: 0, y: 0, ...plan.outputSize });
+      finishGesture(true);
+      plan = planImageTransform(uncroppedDocument(document));
+      const mapped = transformRect(document.geometry.crop, plan.sourceToOutput);
+      initial = { x: snap(mapped.x), y: snap(mapped.y), width: snap(mapped.width), height: snap(mapped.height) };
+      publish(initial);
     },
     setRect(patch: Partial<Rect>): void {
       if (!rect || !plan || disposed) return;
@@ -165,6 +199,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       const height = clamp(Math.round(patch.height ?? rect.height), 1, plan.outputSize.height - rect.y);
       publish({ x: clamp(Math.round(patch.x ?? rect.x), 0, plan.outputSize.width - width),
         y: clamp(Math.round(patch.y ?? rect.y), 0, plan.outputSize.height - height), width, height });
+      commit();
     },
     update(outputToCanvas: AffineMatrix, canvasSize: Size): void {
       finishGesture(true);

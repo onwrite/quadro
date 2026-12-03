@@ -263,6 +263,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       adjustmentControls.some(control => adjustments[control.key] !== control.neutral) || document.filter !== null;
   }
 
+  // Rewriting an unchanged label replaces its text node, and WebKit then drops a click whose press
+  // began on that node, as when a press on Done closes a slide-out. Write only labels that change.
+  function setText(node: Element, text: string): void {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
   function syncControls(): void {
     const state = active?.editor.state;
     const cropping = crop.rect !== null;
@@ -287,9 +293,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
     const annotationHint = element('[data-annotation-hint]');
-    annotationHint.textContent = drawingTool
+    setText(annotationHint, drawingTool
       ? `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
-      : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.';
+      : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.');
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
     cropControls.toggleAttribute('data-open', openSlideOut === cropSlideOut);
@@ -303,7 +309,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
       const relative = Number(control.slider.value) - control.neutral * 100;
       const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} EV` : String(relative);
-      control.value.textContent = `${relative > 0 ? '+' : ''}${displayed}`;
+      setText(control.value, `${relative > 0 ? '+' : ''}${displayed}`);
       control.slider.disabled = state === undefined || busy;
       const position = (Number(control.slider.value) - Number(control.slider.min)) / (Number(control.slider.max) - Number(control.slider.min));
       control.slider.style.setProperty('--range-fill', `${position * 100}%`);
@@ -323,9 +329,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     strength.slider.value = String(percent);
     strength.slider.style.setProperty('--range-fill', `${percent}%`);
     strength.slider.setAttribute('aria-valuetext', filter === null ? 'No look applied' : `${percent}% strength`);
-    strengthValue.textContent = strengthFigure.textContent = filter === null ? '—' : `${percent}%`;
+    const strengthText = filter === null ? '—' : `${percent}%`;
+    setText(strengthValue, strengthText);
+    setText(strengthFigure, strengthText);
     scheduleThumbnails();
-    resetAdjustment.textContent = `Reset ${selectedAdjustment.key}`;
+    setText(resetAdjustment, `Reset ${selectedAdjustment.key}`);
     resetAdjustment.disabled = state === undefined || busy;
     selection.toggleAttribute('hidden', cropping || adjusting !== null);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
@@ -339,20 +347,20 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (remove.dataset.annotationId !== selectedId || remove.disabled || cropping || adjusting) remove.hidden = true;
     remove.dataset.annotationId = selectedId;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
-    exportButton.textContent = (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done';
+    setText(exportButton, (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done');
     zoom.disabled = state === undefined;
     syncZoomButtons();
     element('[data-empty]').hidden = state !== undefined;
     const nodes = state?.document.annotations ?? [];
     const selectedIndex = nodes.findIndex(node => node.id === selectedId);
     const selected = nodes[selectedIndex];
-    element('[data-selected-description]').textContent = selected
-      ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.';
-    element('[data-count]').textContent = String(nodes.length);
+    setText(element('[data-selected-description]'), selected
+      ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.');
+    setText(element('[data-count]'), String(nodes.length));
     // Show one annotation hint: getting started, drawing, or editing.
     element('[data-scene-empty]').hidden = nodes.length > 0 || drawingTool !== null;
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
-    if (state === undefined) imageInfo.textContent = 'No image loaded';
+    if (state === undefined) setText(imageInfo, 'No image loaded');
     placeCropCenter();
     scheduleSelection();
   }

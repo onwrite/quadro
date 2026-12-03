@@ -150,6 +150,8 @@ window.addEventListener('pagehide', () => editor.destroy(), { once: true });
         await page.getByRole('button', { name: 'Crop', exact: true }).click();
         await page.getByRole('button', { name: 'Rotate right', exact: true }).click();
         await page.getByRole('button', { name: 'Finetune', exact: true }).click();
+        // The desktop rail opens an adjustment's slider from its item.
+        await page.getByRole('button', { name: 'Brightness', exact: true }).click();
         await page.getByRole('slider', { name: 'Brightness', exact: true }).press('ArrowRight');
         const exportImage = async dimensions => {
           await page.getByRole('button', { name: 'Done, export PNG', exact: true }).click();

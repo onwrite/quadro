@@ -862,8 +862,8 @@ describe('embeddable editor', () => {
       const bounds = input.getBoundingClientRect();
       expect(bounds.width).toBeGreaterThan(0);
       expect(bounds.left).toBeGreaterThanOrEqual(panel.left);
-      // Fractional grid tracks can exceed the edge by floating-point error in Firefox.
-      expect(bounds.right).toBeLessThanOrEqual(panel.right + 0.01);
+      // Fractional grid tracks can exceed the edge by one Firefox layout unit (1/60 px).
+      expect(bounds.right).toBeLessThanOrEqual(panel.right + 0.02);
       expect(bounds.bottom).toBeLessThan(element('.tool-rail').getBoundingClientRect().top);
     }
     const width = customStrokeWidth(element);
@@ -2007,6 +2007,18 @@ describe('embeddable editor', () => {
     await commands.uiPointer('release');
     expect(element('[data-crop-controls]').hidden).toBe(false);
     expect(element('[data-image-info]').textContent).toContain('100 × 80');
+  });
+
+  it('exports from Done in one click while a desktop rail slider is open', async () => {
+    const results: ImageEditorExport[] = [];
+    const { editor, element, root } = fixture({ onExport(result) { results.push(result); } }, 1100);
+    await editor.loadImage(imageCanvas());
+    element('[data-tool="finetune"]').click();
+    await userEvent.click(element('[data-brightness]'));
+    expect(root.activeElement).toBe(element('[data-brightness-slider]'));
+    // The press closes the slide-out; the click must still reach Done (WebKit dropped it).
+    await userEvent.click(element('[data-export]'));
+    await expect.poll(() => results.length).toBe(1);
   });
 
   it('delivers an edited PNG and captured filename to the host, including asynchronous export handling', async () => {

@@ -85,9 +85,12 @@ describe('interactive adjustment rendering', () => {
         direct.render(expected, edited, options);
         interactive.render(actual, edited, options);
         const before = data(expected); const during = data(actual);
-        let differences = 0;
-        for (let i = 0; i < before.length; i++) if (before[i] !== during[i]) differences++;
-        expect(differences).toBe(0);
+        // Lost detail would differ by the stripes' ~200 levels. The optional GPU pass may round one
+        // level away from the CPU reference (Linux WebKit's software WebGL does past column 1024);
+        // the CPU path's exact match is covered above.
+        let largest = 0;
+        for (let i = 0; i < before.length; i++) largest = Math.max(largest, Math.abs(before[i]! - during[i]!));
+        expect(largest).toBeLessThanOrEqual(1);
       }
     }
   });

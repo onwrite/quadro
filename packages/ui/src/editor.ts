@@ -17,9 +17,15 @@ export interface ImageEditorExport {
   readonly filename: string;
 }
 
+/** Desktop layouts: `panel` puts the tools and their controls in one panel beside the image; `stage` puts
+ * the tools in a column on the left and the active tool's controls in a strip under the image. */
+export type ImageEditorLayout = 'panel' | 'stage';
+
 export interface ImageEditorOptions {
   /** Receives each completed PNG. The host owns saving or uploading the blob. */
   readonly onExport: (result: ImageEditorExport) => void | Promise<void>;
+  /** The layout for containers 900px and wider; narrower containers use compact layouts. Defaults to `panel`. */
+  readonly layout?: ImageEditorLayout;
 }
 
 export interface ImageEditor {
@@ -53,8 +59,11 @@ const annotationLabels: Record<Annotation['type'], string> = {
 export function mountEditor(container: HTMLElement, options: ImageEditorOptions): ImageEditor {
   if (typeof options?.onExport !== 'function') throw new TypeError('An export callback is required.');
   const onExport = options.onExport;
+  const layout = options.layout ?? 'panel';
+  if (layout !== 'panel' && layout !== 'stage') throw new TypeError('Layout must be "panel" or "stage".');
   const host = container.ownerDocument.createElement('div');
   host.setAttribute('data-image-editor', '');
+  host.setAttribute('data-layout', layout);
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${styles}</style>${view}`;
   container.append(host);

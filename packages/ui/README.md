@@ -32,7 +32,7 @@ sample photograph and downloading exports through this callback.
 
 | API | Behavior |
 | --- | --- |
-| `mountEditor(container, { onExport })` | Appends one editor and returns its handle. Starts empty. The callback is required. |
+| `mountEditor(container, { onExport, layout })` | Appends one editor and returns its handle. Starts empty. The callback is required. `layout` chooses the desktop layout, `'panel'` (default) or `'stage'`; any other value throws `TypeError`. |
 | `editor.loadImage(source, name?)` | Decodes a `Blob` (including `File`) or snapshots an `HTMLCanvasElement` into a private bitmap. Replaces the current document on success. |
 | `editor.destroy()` | Cancels drafts, disposes the controller and bindings, disconnects layout observation, removes listeners, and removes only its own editor element. Idempotent. |
 
@@ -86,7 +86,10 @@ saturation, and exposure; Filters contains the looks and their strength; Annotat
 shape and selection controls; Resize contains output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
-At container widths of 900px and above, the image sits on the left and a 320px panel
+At container widths of 900px and above, the layout follows the `layout` option. With
+`'stage'`, tool buttons stack in a labelled column left of the image and the active tool's
+controls sit in a fixed-height strip under it, so the image keeps one size across tools;
+Crop's rotate and flip ride with its frame. With `'panel'`, the default, the image sits on the left and a 320px panel
 sits on the right, under Done. The five tools are tabs on a card at the top of the panel,
 and the active tool's controls show below on cards, all at once, scrolling if they do not
 fit. Finetune shows all four sliders with signed values and individual undoable reset

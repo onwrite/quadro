@@ -1208,6 +1208,47 @@ describe('embeddable editor', () => {
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
   });
 
+  it('lays out the stage option with tools on the left and controls in a strip under the image', async () => {
+    expect(() => fixture({ onExport() {}, layout: 'dock' as never }, 1100)).toThrow(TypeError);
+    const { editor, element, host } = fixture({ onExport() {}, layout: 'stage' }, 1100);
+    expect(host.dataset.layout).toBe('stage');
+    await editor.loadImage(imageCanvas(100, 80));
+    const stage = element('[data-stage]');
+    const bounds = stage.getBoundingClientRect().toJSON();
+    const tools = element('.tool-rail').getBoundingClientRect();
+    const dock = element('.tool-dock').getBoundingClientRect();
+    expect(tools.right).toBeLessThanOrEqual(stage.getBoundingClientRect().left);
+    expect(dock.top).toBeGreaterThanOrEqual(stage.getBoundingClientRect().bottom);
+    const buttons = [...element('.tool-rail').querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    for (const [index, rect] of buttons.entries()) if (index) expect(rect.top).toBeGreaterThanOrEqual(buttons[index - 1]!.bottom);
+    for (const tool of ['crop', 'finetune', 'filter', 'annotate', 'resize']) {
+      element(`[data-tool="${tool}"]`).click();
+      // Switching tools never resizes the image, and every control stays within the strip's width.
+      expect(stage.getBoundingClientRect().toJSON()).toEqual(bounds);
+      for (const control of element(`[data-panel="${tool}"]`).querySelectorAll<HTMLElement>('input, select, button')) {
+        const rect = control.getBoundingClientRect();
+        // The looks scroll within their strip, which is checked below.
+        if (control.closest('[hidden], details, .filter-looks') || rect.width === 0) continue;
+        expect(rect.left, tool).toBeGreaterThanOrEqual(dock.left - 0.5);
+        expect(rect.right, tool).toBeLessThanOrEqual(dock.right + 0.5);
+      }
+    }
+    element('[data-tool="filter"]').click();
+    expect(element('.filter-looks').getBoundingClientRect().right).toBeLessThanOrEqual(dock.right + 0.5);
+    element('[data-tool="finetune"]').click();
+    expect(element('[data-brightness-slider]').getBoundingClientRect().top).toBeGreaterThanOrEqual(dock.top);
+    element('[data-tool="crop"]').click();
+    await expect.poll(() => element('[data-crop-bar]').hidden).toBe(false);
+    // With a shape selected, its style shares the strip and the drawing tools stay clickable.
+    element('[data-tool="annotate"]').click();
+    await drawRectangle(element);
+    expect(element('[data-count]').textContent).toBe('1');
+    const rectangle = element<HTMLButtonElement>('[data-rectangle]');
+    expect(rectangle.getBoundingClientRect().top).toBeGreaterThanOrEqual(dock.top);
+    await userEvent.click(rectangle);
+    expect(rectangle.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('shows the active tool on cards in a desktop panel beside the image, under the tool tabs', async () => {
     const { editor, element, root } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas());

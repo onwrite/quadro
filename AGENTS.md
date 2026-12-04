@@ -127,7 +127,8 @@ The core must have no runtime dependencies initially.
 
 Prepare the first public release. The feature scope is frozen. At the maintainer's
 request on 2026-12-02, Filters (built-in looks with a strength control) joined the
-0.1.0 scope, and Crop now applies on release over the whole image; nothing else is added.
+0.1.0 scope, Crop now applies on release over the whole image, and the UI offers two desktop
+layouts through a `layout` mount option (`panel`, the default, and `stage`); nothing else is added.
 
 Scope:
 

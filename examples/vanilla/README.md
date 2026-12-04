@@ -18,7 +18,9 @@ the command after changing SDK source to rebuild its package exports.
 The original sample photograph is bundled locally, with no external image requests.
 Its [provenance and license](src/assets/README.md) are recorded in the repo.
 On desktop, the image sits on the left and a panel on the right holds the tools as tabs,
-with the active tool's controls on cards below; Crop's rotate and flip ride with its frame. Medium containers put the tools in a column left of the image
+with the active tool's controls on cards below; Crop's rotate and flip ride with its frame.
+Add `?layout=stage` to the demo's URL for the stage layout: tools in a column on the left
+and the active tool's controls in a strip under the image. Medium containers put the tools in a column left of the image
 with options below it; narrow containers put a bar of tools at the bottom.
 Choose Crop, Finetune, Filters, Annotate, or Resize to reveal that tool's controls.
 The image area keeps one size when switching tools. Smaller containers use compact

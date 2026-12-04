@@ -11,7 +11,10 @@ export function mountDemo(root: HTMLElement): () => void {
   const downloads = new Map<string, number>();
   const events = new AbortController();
   let disposed = false;
+  // ?layout=stage previews the stage layout; the panel layout is the default.
+  const layout = new URLSearchParams(location.search).get('layout') === 'stage' ? 'stage' : 'panel';
   const editor = mountEditor(page.querySelector<HTMLElement>('[data-editor]')!, {
+    layout,
     onExport({ blob, filename }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');

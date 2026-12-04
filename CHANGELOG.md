@@ -12,6 +12,9 @@
 - Repeated rectangle/line drawing, selection, movement, corner/endpoint editing, and removal.
 - Direct text editing on the image, single-line text sizing, and paint controls.
 - Color picker with opacity, palette colors, and persistent shape style choices.
+- Two desktop layouts, chosen with the `layout` mount option: `panel` (default), with tools
+  and controls in one panel beside the image, and `stage`, with tools on the left and
+  controls in a strip under the image.
 - Preview zoom, responsive controls, and an undoable Revert action.
 - Background rendering with bounded preview work and CPU fallbacks for unavailable acceleration.
 - Clean package builds and isolated archive installation/production checks.

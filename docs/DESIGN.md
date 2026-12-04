@@ -134,7 +134,7 @@ under 200ms, interruptible, and never delay input.
 
 The editor responds to its container's width, not the page's:
 
-- **900px and wider:** the image sits on the left and a 320px panel on the right,
+- **900px and wider, `panel` layout (default):** the image sits on the left and a 320px panel on the right,
   under Done. The tools are five tabs on a card at the top of the panel; below it,
   the active tool's controls show on cards, every control at once, so nothing hides
   behind a hover and the panel scrolls if needed. Crop's rotate and flip ride with
@@ -142,6 +142,13 @@ The editor responds to its container's width, not the page's:
   room below, or inside its bottom edge. A 64px top bar holds file actions, undo and
   zoom centered over the image, and Done ending at the panel's right edge. The Open
   button's left edge lines up with the image's.
+- **900px and wider, `stage` layout:** hosts can choose this instead of the panel. Tool
+  buttons stack in a labelled 72px column left of the image, and the active tool's
+  controls sit in a 112px strip under it, the same height for every tool, so the image
+  keeps one size; tall controls scroll inside the strip. Finetune shows the chosen
+  adjustment's named slider, value and reset above the adjustment chips; Annotate puts
+  the drawing tools above the selected object's style. Crop's bar rides with its frame
+  as in the panel layout.
 - **561 to 899px:** tool buttons form a column left of the image; options sit
   below it. Filters puts its strength slider beside a scrolling strip of looks.
 - **560px and narrower:** tool buttons form a bar at the bottom; options sit

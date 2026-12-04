@@ -59,6 +59,10 @@ function disposeEditor() {
 }
 ```
 
+Pass `layout: 'stage'` to put the tools in a column left of the image and the active tool's
+controls in a strip under it; the default `'panel'` keeps tools and controls in one panel
+beside the image. Containers narrower than 900px use compact layouts either way.
+
 Open image works immediately. The required `onExport` callback receives a PNG Blob
 and a suggested filename. It may instead upload/store the Blob and return a
 promise; Done remains busy until the promise settles. Rejections are shown in the

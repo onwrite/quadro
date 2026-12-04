@@ -4,7 +4,9 @@ const eachAdjustment = (...patterns: string[]): string => ['brightness', 'contra
   .flatMap(key => patterns.map(pattern => pattern.replaceAll('$', key))).join(',\n  ');
 
 export const styles = `
-:host { display: block; min-width: 0; height: 100%; container-type: inline-size; }
+:host { display: block; min-width: 0; height: 100%; container-type: inline-size; container-name: quadro-panel; }
+/* Each desktop layout's rules query the container by its layout's name. */
+:host([data-layout="stage"]) { container-name: quadro-stage; }
 *, *::before, *::after { box-sizing: border-box; }
 /* Design values are internal: declared on .workbench so host pages cannot restyle the editor through them. */
 .workbench {
@@ -220,7 +222,8 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   /* Escape only matters while a drawing tool is armed or text is typed on the image. */
   .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
 }
-@container (min-width: 900px) {
+/* Panel layout (the default). */
+@container quadro-panel (min-width: 900px) {
   /* The image on the left, then the active tool's options and the tools in two rails on the right, so
      choosing a tool, adjusting it, and pressing Done happen in one corner. Every tool leaves the image the
      same room. */
@@ -375,37 +378,40 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .size-fields { display: grid; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .natural-size { flex-direction: row; width: auto; height: var(--h-md); gap: 8px; }
 }
-/* Dock layout, kept for a future layout option and switched off (this condition never matches): on desktop
-   the tools and the active tool's whole-image controls float in one dock under the photo, so the hand stays
-   near the image; Crop's rotate and flip ride with its frame. The controls reuse the inline layouts narrower
-   editors already have. */
-@container (min-width: 900px) and (max-width: 0px) {
-  /* A fixed dock height keeps the photo one size across tools. */
-  .workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr) 84px auto 28px; }
-  .toolbar { grid-column: 1; }
-  .stage { grid-column: 1; grid-row: 2; margin: 8px 24px 0; }
-  .tool-dock { position: relative; grid-column: 1; grid-row: 3; align-content: end; min-height: 0; padding: 12px 24px 0; }
+/* Stage layout: the tools in a labelled column on the left, the image in the middle, and the active tool's
+   controls in a strip under the image; Crop's rotate and flip ride with its frame. The strip reuses the inline
+   controls narrower editors have, and its fixed height keeps the image one size across tools. */
+@container quadro-stage (min-width: 900px) {
+  .workbench { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr) 112px 28px; }
+  .file-tools { padding-left: 4px; }
+  .tool-rail { grid-column: 1; grid-row: 2 / 4; justify-content: center; gap: 4px; padding: 0 4px 24px 20px; }
+  .tool-rail button { width: 72px; height: 64px; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
+  .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
+  .stage { grid-column: 2; grid-row: 2; margin: 8px 24px 0 8px; }
+  /* Safe centering scrolls a tall tool's controls instead of pushing them up under the image. */
+  .tool-dock { grid-column: 2; grid-row: 3; align-content: safe center; min-height: 0; overflow: hidden auto; padding: 8px 24px 0 8px; }
   .tool-dock > * { max-width: 720px; }
-  .tool-rail { grid-column: 1; grid-row: 4; justify-self: center; flex-direction: row; gap: 2px; margin-top: 12px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
-  .tool-rail button { width: 84px; height: 40px; flex-direction: row; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--r-pill); font-size: var(--fs-sm); }
-  .tool-rail svg { width: 18px; height: 18px; }
-  .status-bar { grid-column: 1; grid-row: 5; }
+  .status-bar { grid-column: 2; grid-row: 4; }
   .crop-bar:not([hidden]) { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px; translate: -50% 0; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
   .crop-bar button { width: 36px; height: 36px; padding: 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); }
   .crop-bar button:enabled:hover { background: var(--hover); color: var(--text-strong); }
   .crop-bar svg { width: 20px; height: 20px; }
   .crop-bar-divider { width: 8px; }
   .crop-panel .geometry-tools { display: none; }
-  /* Finetune's slider floats over the bottom of the photo; its chips stay in the dock. */
-  .finetune-panel { position: static; }
-  .finetune-panel .tune-controls { position: absolute; z-index: 1; left: 50%; bottom: calc(100% + 20px); translate: -50% 0; width: min(440px, 60%); padding: 10px 16px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
-  .finetune-panel .adjustment-slider { width: 100%; }
+  /* Finetune: the chosen adjustment's slider, named, with its value and reset, above the adjustment chips. */
+  .finetune-panel { gap: 8px; }
+  .finetune-panel .adjustment-slider { width: min(480px, 100%); }
   .finetune-panel .adjustment-heading { grid-row: 1; justify-content: space-between; min-height: 24px; }
   .finetune-panel .adjustment-slider input { grid-row: 2; }
   .finetune-panel .adjustment-label { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 500; }
   .finetune-panel .adjustment-reset { display: inline-flex; width: 24px; height: 24px; padding: 4px; border-radius: var(--r-sm); color: var(--text-muted); }
   .finetune-panel .adjustment-reset svg { width: 16px; height: 16px; }
   .finetune-panel > .tool-options { display: none; }
+  /* Annotate: the drawing tools beside the selected object's style, in one row. */
+  .annotation-panel { grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
+  .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { grid-column: 1 / -1; }
+  .shape-controls { grid-template-columns: minmax(90px, 1.5fr) minmax(44px, 1fr) auto minmax(44px, 1fr); column-gap: 8px; }
+  .shape-controls[data-kind="line"] { grid-template-columns: minmax(112px, 1fr) minmax(112px, 1fr); }
 }
 @container (max-width: 800px) {
   .workbench { grid-template-columns: 80px minmax(0, 1fr); grid-template-rows: 76px minmax(260px, 1fr) 144px 20px; }

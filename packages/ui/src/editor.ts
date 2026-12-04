@@ -983,8 +983,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
   }, listen);
   for (const field of cropFields) field.addEventListener('change', () => {
-    try { crop.setRect({ [field.dataset.cropField!]: field.valueAsNumber }); }
-    catch (error) { field.value = String(crop.rect?.[field.dataset.cropField as keyof Rect] ?? ''); report(error); }
+    const key = field.dataset.cropField as keyof Rect;
+    const requested = field.valueAsNumber;
+    try { crop.setRect({ [key]: requested }); }
+    catch (error) { field.value = String(crop.rect?.[key] ?? ''); report(error); return; }
+    // A value past the image's edge is limited to it; say so rather than silently changing the field.
+    const applied = crop.rect?.[key];
+    if (applied !== undefined && applied !== Math.round(requested)) {
+      status(`Crop ${key === 'x' || key === 'y' ? key.toUpperCase() : key} limited to ${applied} by the image's edge.`);
+    }
   }, listen);
   function removeSelected(): void {
     const id = remove.dataset.annotationId;

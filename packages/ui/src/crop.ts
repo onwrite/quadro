@@ -195,10 +195,15 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       if (!rect || !plan || disposed) return;
       finishGesture(true);
       if (!Object.values(patch).every(Number.isFinite)) throw new RangeError('Enter a finite crop position or size.');
-      const width = clamp(Math.round(patch.width ?? rect.width), 1, plan.outputSize.width - rect.x);
-      const height = clamp(Math.round(patch.height ?? rect.height), 1, plan.outputSize.height - rect.y);
-      publish({ x: clamp(Math.round(patch.x ?? rect.x), 0, plan.outputSize.width - width),
-        y: clamp(Math.round(patch.y ?? rect.y), 0, plan.outputSize.height - height), width, height });
+      const bounds = plan.outputSize;
+      let { x, y, width, height } = rect;
+      // X and Y set where the crop starts: the frame keeps its size where it fits and otherwise shrinks
+      // to stay inside the image. Width and height grow only into the pixels past that corner.
+      if (patch.x !== undefined) { x = clamp(Math.round(patch.x), 0, bounds.width - 1); width = Math.min(width, bounds.width - x); }
+      if (patch.y !== undefined) { y = clamp(Math.round(patch.y), 0, bounds.height - 1); height = Math.min(height, bounds.height - y); }
+      if (patch.width !== undefined) width = clamp(Math.round(patch.width), 1, bounds.width - x);
+      if (patch.height !== undefined) height = clamp(Math.round(patch.height), 1, bounds.height - y);
+      publish({ x, y, width, height });
       commit();
     },
     update(outputToCanvas: AffineMatrix, canvasSize: Size): void {

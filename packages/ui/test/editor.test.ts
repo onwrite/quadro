@@ -1816,6 +1816,22 @@ describe('embeddable editor', () => {
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
   });
 
+  it('starts a full-image crop where X and Y say and reports values limited by the image edge', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    const field = (key: string) => element<HTMLInputElement>(`[data-crop-field="${key}"]`);
+    const values = () => ['x', 'y', 'width', 'height'].map(key => field(key).valueAsNumber);
+    // The frame covers the whole image, so it shrinks to start at X and Y rather than snapping back.
+    commitValue(field('x'), '10');
+    commitValue(field('y'), '5');
+    expect(values()).toEqual([10, 5, 90, 75]);
+    expect(element('[data-image-info]').textContent).toContain('90 × 75');
+    // Past the edge, the field keeps the largest value that fits and says why.
+    commitValue(field('width'), '500');
+    expect(values()).toEqual([10, 5, 90, 75]);
+    expect(element('[data-message]').textContent).toBe("Crop width limited to 90 by the image's edge.");
+  });
+
   it('exports the current crop directly from Done, with each crop field edit its own undo step', async () => {
     const results: ImageEditorExport[] = [];
     const { editor, element } = fixture({ onExport(result) { results.push(result); } });

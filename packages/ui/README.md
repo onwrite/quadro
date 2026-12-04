@@ -145,7 +145,8 @@ applies the crop at once as one undo step, and the view stays where it is. A Cen
 button then appears at the frame's center; it, or Enter outside a form control, centers the
 frame at the size the cropped image will have, with the rest of the image dimmed around it,
 in a 180ms motion that new input or reduced motion skips. Entering Crop or changing
-orientation centers the frame. Crop fields are in the whole image's natural pixels,
+orientation centers the frame. Crop fields are in the whole image's natural pixels; X and Y set where the crop starts, shrinking
+a frame that would no longer fit, and a value past the image's edge is limited to it with a status message,
 and an explicitly resized image keeps its scale. Escape cancels the current drag and keeps
 the previous frame. Leaving Crop shows the cropped image in the same place.
 

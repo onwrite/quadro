@@ -164,8 +164,7 @@ describe('vanilla SDK demo', () => {
   }
 
   async function resetAdjustment(key: 'brightness' | 'contrast' | 'saturation'): Promise<void> {
-    // Clicking an item in the desktop rail opens its slider, which holds the reset.
-    await page.getByRole('button', { name: key[0]!.toUpperCase() + key.slice(1), exact: true }).click();
+    // The desktop panel shows every slider with its reset.
     await page.getByRole('button', { name: `Reset ${key}`, exact: true }).click();
   }
 
@@ -179,7 +178,8 @@ describe('vanilla SDK demo', () => {
   }
 
   async function openSize(root: ShadowRoot): Promise<void> {
-    if (!root.querySelector('[data-size-area]')!.hasAttribute('data-open')) await page.getByRole('button', { name: 'Size', exact: true }).click();
+    // The desktop panel shows the size fields; nothing to open.
+    expect(root.querySelector('[data-size-fields], .size-fields')).not.toBeNull();
   }
 
   it('previews brightness beneath annotations, commits on release, and resets from the desktop rail', async () => {
@@ -322,8 +322,6 @@ describe('vanilla SDK demo', () => {
 
   // Each field that changes the frame applies the crop as its own undo step.
   async function setCrop(x: number, y: number, width: number, height: number) {
-    // The desktop crop rail opens the area fields from their item.
-    await page.getByRole('button', { name: 'Crop area', exact: true }).click();
     for (const [label, value] of [['width', width], ['height', height], ['X', x], ['Y', y]] as const) {
       await page.getByLabelText(`Crop ${label}`, { exact: true }).fill(String(value));
     }
@@ -724,7 +722,8 @@ describe('vanilla SDK demo', () => {
     const left = (canvas.getBoundingClientRect().width - 120) / 2;
     const top = (canvas.getBoundingClientRect().height - 80) / 2;
     await commands.demoPointer('down', left + 60, top + 40);
-    expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]'), button => button.disabled)).toEqual([true, true, true, true]);
+    // Rotate and flip, on the crop bar and in the panel, wait for the drag to end.
+    expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]')).every(button => button.disabled)).toBe(true);
     await commands.demoPointer('up', left + 72, top + 48);
     await showTool('Crop');
     await page.getByRole('button', { name: 'Rotate right', exact: true }).click();

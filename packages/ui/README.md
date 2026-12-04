@@ -86,26 +86,17 @@ saturation, and exposure; Filters contains the looks and their strength; Annotat
 shape and selection controls; Resize contains output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
-At container widths of 900px and above, tool buttons stack in a vertically centered
-rail on the left and the image sits in the middle. Every tool shows its options as a
-second rail on the right, each item with an icon and its name. Hovering
-an item, or reaching it with the keyboard, slides its control out over the edge of
-the image; clicking, tapping, or pressing Enter keeps it open until the pointer or
-focus moves elsewhere, and Escape returns to the item. In Finetune each adjustment
-slides out its slider, and a dot marks each adjustment away from neutral. Sliders
-show signed values and individual undoable reset buttons; neutral values disable
-their reset. In Crop, rotate and flip act straight from the rail, and Crop area
-slides out the X, Y, width, and height fields; Escape there discards an unsent value.
-In Annotate, Rectangle, Line, and Text act from the rail, and Style slides out the
-selected object's fields: line width and colors for shapes, or text, size, and color
-for text. Style is disabled while nothing is selected, and its card stays while one of
-its color pickers is open. In Resize, Natural size acts straight from the rail, and
-Size slides out the width, height, and aspect lock; Escape there discards an unsent
-value, and an invalid value opens the fields when you leave Resize or press Done. In
-Filters, Strength shows the current look's strength and slides out its slider; it is
-disabled, showing a dash, while no look is applied. The looks follow below it as thumbnails and scroll
-when they do not fit. The image area keeps one size across tools. The top
-bar centers history and zoom over the image and ends Done over the options.
+At container widths of 900px and above, the image sits on the left and a 320px panel
+sits on the right, under Done. The five tools are tabs on a card at the top of the panel,
+and the active tool's controls show below on cards, all at once, scrolling if they do not
+fit. Finetune shows all four sliders with signed values and individual undoable reset
+buttons; neutral values disable their reset. Crop shows the X, Y, width, and height
+fields, and its rotate and flip buttons ride with the crop frame on the image. Annotate
+shows Rectangle, Line, and Text, then the selected object's fields: line width and colors
+for shapes, or text, size, and color for text. Resize shows the width, height, aspect
+lock, and Natural size. Filters shows Strength, disabled and showing a dash while no look
+is applied, above a grid of look thumbnails. The image area keeps one size across tools.
+The top bar centers history and zoom over the image and ends Done over the panel.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
 to reveal a slider, with More containing its reset. Filters shows the strength slider
 beside or above a horizontally scrolling strip of looks.

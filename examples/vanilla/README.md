@@ -17,9 +17,8 @@ the command after changing SDK source to rebuild its package exports.
 
 The original sample photograph is bundled locally, with no external image requests.
 Its [provenance and license](src/assets/README.md) are recorded in the repo.
-On desktop, tool buttons stack in a rail left of the image, and each tool's options
-form a matching rail on the right whose items act directly or slide a control out
-over the image's edge. Medium containers put the tools in a column left of the image
+On desktop, the image sits on the left and a panel on the right holds the tools as tabs,
+with the active tool's controls on cards below; Crop's rotate and flip ride with its frame. Medium containers put the tools in a column left of the image
 with options below it; narrow containers put a bar of tools at the bottom.
 Choose Crop, Finetune, Filters, Annotate, or Resize to reveal that tool's controls.
 The image area keeps one size when switching tools. Smaller containers use compact

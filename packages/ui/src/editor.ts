@@ -77,6 +77,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const text = element<HTMLButtonElement>('[data-text]');
   const remove = element<HTMLButtonElement>('[data-delete]');
   const cropCenter = element<HTMLButtonElement>('[data-crop-center]');
+  const cropBar = element('[data-crop-bar]');
   const exportButton = element<HTMLButtonElement>('[data-export]');
   const message = element<HTMLElement>('[data-message]');
   const imageInfo = element<HTMLElement>('[data-image-info]');
@@ -423,8 +424,30 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       frame.width !== cropFocus.width || frame.height !== cropFocus.height);
   }
 
+  // Rotate and flip ride with the crop frame: centered under it, or above it when there is no room
+  // below, or inside its bottom edge when there is room for neither. Hidden while the frame moves.
+  function placeCropBar(): void {
+    const frame = crop.rect;
+    const box = canvas.getBoundingClientRect();
+    const show = !!frame && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging') && box.width > 0 && canvas.width > 0;
+    cropBar.hidden = !show;
+    if (!show || !frame) return;
+    const scaleX = box.width / canvas.width; const scaleY = box.height / canvas.height;
+    const left = (viewport.a * frame.x + viewport.e) * scaleX;
+    const right = (viewport.a * (frame.x + frame.width) + viewport.e) * scaleX;
+    const top = (viewport.d * frame.y + viewport.f) * scaleY;
+    const bottom = (viewport.d * (frame.y + frame.height) + viewport.f) * scaleY;
+    const height = cropBar.offsetHeight; const gap = 12;
+    let y = bottom + gap;
+    if (y + height > box.height - 8) y = top - gap - height >= 8 ? top - gap - height : bottom - gap - height;
+    const x = Math.min(Math.max((left + right) / 2, cropBar.offsetWidth / 2 + 8), box.width - cropBar.offsetWidth / 2 - 8);
+    cropBar.style.left = `${x}px`;
+    cropBar.style.top = `${y}px`;
+  }
+
   // The button sits at the center of the applied frame, hidden while it is dragged or moving.
   function placeCropCenter(): void {
+    placeCropBar();
     const frame = crop.rect;
     const show = !!frame && cropOffCenter() && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging');
     cropCenter.hidden = !show;
@@ -459,6 +482,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const mix = (key: keyof AffineMatrix): number => from[key] + (to[key] - from[key]) * k;
       showViewport({ a: mix('a'), b: 0, c: 0, d: mix('d'), e: mix('e'), f: mix('f') });
       viewportMotion = t < 1 ? requestAnimationFrame(step) : null;
+      if (t >= 1) placeCropCenter();
     };
     viewportMotion = requestAnimationFrame(step);
   }
@@ -972,6 +996,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
   remove.addEventListener('click', removeSelected, listen);
   cropCenter.addEventListener('click', () => { centerCrop(); canvas.focus({ preventScroll: true }); }, listen);
+  // A gesture can end without changing the frame; show its actions again either way.
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) cropOverlay.addEventListener(type, () => placeCropCenter(), listen);
   const annotationKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {

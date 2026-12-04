@@ -56,7 +56,7 @@ canvas.
 | `--bg` | `#1e1e23` | Editor background |
 | `--raised` | `#27272e` | Fields, selects, color buttons |
 | `--overlay` | `#2c2c34` | Popovers, menus, floating buttons |
-| `--glass` | `#2c2c34` at 50%, 24px blur | Slide-outs over the photo; solid `--overlay` without backdrop blur |
+| `--glass` | `#2c2c34` at 50%, 24px blur | Controls floating over the photo, such as the crop bar; solid `--overlay` without backdrop blur |
 | `--hover` | `#373740` | Hover fill |
 | `--selected` | `#3c3c47` | Pressed and selected fill |
 | `--line` | `#36363f` | Control borders |
@@ -125,9 +125,7 @@ notices.
 Hover, pressed, and focus changes transition color only, for 120ms; the crop
 frame's thirds grid fades in and out the same way while the frame is dragged. Never
 animate layout in response to state, and turn transitions off when the user prefers
-reduced motion. The one fade is a slide-out, such as Finetune's sliders, Crop's
-area fields, and Annotate's style card: it fades in and slides 16px toward the image in 150ms, and waits 200ms
-before leaving so a pointer can cross from the rail. Center crop moves the view to
+reduced motion. Center crop moves the view to
 center an applied crop in 180ms, easing out; new input or a layout change ends it at once,
 and reduced motion skips it. Future motion, such as switching panels, should be
 under 200ms, interruptible, and never delay input.
@@ -136,18 +134,14 @@ under 200ms, interruptible, and never delay input.
 
 The editor responds to its container's width, not the page's:
 
-- **900px and wider:** tool buttons stack in an 80px rail on the left, centered
-  vertically, and the image sits in the middle. Every tool's options mirror that
-  rail on the right with 80px icon items, so the image keeps one size across tools.
-  Items are 64px tall; Crop's are 72px with two-line captions. Groups sit 16px
-  apart: rotate, flip, and crop area in Crop; the drawing tools and Text, then
-  Style, in Annotate; Size, then Natural size, in Resize; Strength, then the looks,
-  in Filters. Strength's item shows its percentage in place of an icon, and the looks
-  are 80px thumbnail items that scroll when they do not fit. Each slide-out sits level
-  with its item, 12px from it, over the image's edge. A 64px top bar holds
-  file actions, undo and zoom centered over the image, and Done ending at the right
-  edge of the options. The Open button's left edge lines up with the tool tabs, and
-  Done's right edge with the option items.
+- **900px and wider:** the image sits on the left and a 320px panel on the right,
+  under Done. The tools are five tabs on a card at the top of the panel; below it,
+  the active tool's controls show on cards, every control at once, so nothing hides
+  behind a hover and the panel scrolls if needed. Crop's rotate and flip ride with
+  the crop frame in a small frosted bar: centered under it, above it when there is no
+  room below, or inside its bottom edge. A 64px top bar holds file actions, undo and
+  zoom centered over the image, and Done ending at the panel's right edge. The Open
+  button's left edge lines up with the image's.
 - **561 to 899px:** tool buttons form a column left of the image; options sit
   below it. Filters puts its strength slider beside a scrolling strip of looks.
 - **560px and narrower:** tool buttons form a bar at the bottom; options sit
@@ -155,10 +149,10 @@ The editor responds to its container's width, not the page's:
   stacks its strength slider above the strip of looks.
 
 **Continuity.** Regions are separated by surface and spacing, not divider lines.
-Tools sit on the left and their options on the right, balancing the image between
-them; undo and zoom center on the image's vertical axis. Inside slide-outs, fields
-use the editor background, so they read as set into them. Slide-outs are frosted glass, so the photo's colors show through
-while the blur keeps their text and sliders legible.
+On desktop, the tools and their controls sit together in one panel beside the image, under
+Done; undo and zoom center on the image's vertical axis. Fields on cards use the editor
+background, so they read as set into them. Controls floating over the photo are frosted glass,
+so the photo's colors show through while the blur keeps them legible.
 
 The desktop tool rail fits about 8 labeled tools at typical desktop heights and 6
 at the editor's 620px minimum height.
@@ -173,15 +167,11 @@ decided before it ships.
   so stroke edits stay visible. Rectangle handles sit on the outline corners;
   line handles on the endpoints. A delete button floats beside the selection.
 - **Escape.** Cancels the current gesture, typing on the image, or an armed
-  drawing tool, and returns from an opened slide-out to its item, discarding an
-  unsent field value. The "Esc to cancel"
+  drawing tool, and discards an unsent field value. The "Esc to cancel"
   hint appears only while Escape does something.
-- **Slide-outs.** Hovering or keyboard focus previews a rail item's control; a click,
-  tap, or Enter keeps it open until the pointer or focus moves elsewhere. It also
-  stays while in use: while its slider is dragged, one of its fields has focus, or
-  its color picker is open. A dot on the item marks a value away from neutral, so
-  nothing hides a change. Nothing stays open over the image unasked, so a slide-out
-  never hides the object being edited.
+- **Visible controls.** On desktop every control of the active tool is on view, so
+  nothing hides behind a hover. Controls that float over the photo, like the crop bar,
+  attach to what they act on and step aside while it is dragged.
 - **Hints.** One short hint at a time, describing the next useful action. The
   desktop rails show item names instead of panel hints; the status bar keeps the
   Escape hint.
@@ -193,8 +183,8 @@ decided before it ships.
 
 - [ ] One button in the tool row: a Tabler icon and a one-word label.
 - [ ] Options built from existing controls: sliders, fields, pill buttons, tiles,
-      and the color picker. On desktop they become rail items that act directly
-      or open a slide-out; narrower layouts show them in the panel below the image.
+      and the color picker. On desktop they sit on cards in the panel; narrower
+      layouts show them below the image.
 - [ ] Every change is one undo step; Escape cancels gestures in progress.
 - [ ] Works on the image where possible, with its options refining it.
 - [ ] Keyboard operable, with accessible names and announced state.

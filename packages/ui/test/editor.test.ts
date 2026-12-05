@@ -1218,7 +1218,9 @@ describe('embeddable editor', () => {
     element('[data-tool="finetune"]').click();
     expect(element('[data-brightness-slider]').getBoundingClientRect().top).toBeGreaterThanOrEqual(dock.top);
     element('[data-tool="crop"]').click();
-    await expect.poll(() => element('[data-crop-bar]').hidden).toBe(false);
+    expect(element('.crop-panel .geometry-tools').getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(element('.crop-fields').getBoundingClientRect().height).toBe(0);
+    expect(element('[data-crop-bar]').getBoundingClientRect().height).toBe(0);
     // With a shape selected, its style shares the strip and the drawing tools stay clickable.
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);

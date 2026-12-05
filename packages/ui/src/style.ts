@@ -148,13 +148,13 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .divider { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
 .pill-button { height: var(--h-md); padding: 0 16px; border-color: var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-md); }
 .pill-button[aria-pressed="true"] { background: var(--on-fill); border-color: var(--on); color: var(--on-text); }
-.crop-panel { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.crop-controls { display: flex; align-items: end; justify-content: center; flex-wrap: wrap; gap: 8px 16px; }
-.crop-ratios { display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.crop-panel { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.crop-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px; }
+.crop-ratios { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .crop-ratios::-webkit-scrollbar { display: none; }
 .crop-ratios button { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text-muted); flex: 0 0 auto; }
 .crop-ratios button[aria-pressed="true"] { background: var(--selected); border-color: var(--line-selected); color: var(--text-strong); }
-.crop-fields { display: flex; gap: 8px; }
+.crop-fields { display: none; gap: 8px; }
 /* The crop frame takes focus while dragged, only to keep Escape and field commits in the editor. */
 .crop-overlay:focus { outline: none; }
 .crop-fields label, .size-fields > label:not(.aspect-lock) { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
@@ -291,7 +291,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .natural-size { width: 100%; justify-content: center; }
 }
 /* Stage layout: the tools in a labelled column on the left, the image in the middle, and the active tool's
-   controls in a strip under the image; Crop's rotate and flip ride with its frame. */
+   controls in a strip under the image. */
 @container quadro-stage (min-width: 900px) {
   .workbench { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr) 96px 20px; }
   /* Align Undo and Zoom directly over the image column, compensating for the left tool rail. */
@@ -305,12 +305,8 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .tool-dock { grid-column: 2; grid-row: 3; align-content: safe center; min-height: 0; overflow: hidden auto; padding: 2px 24px 0 8px; }
   .tool-dock > * { max-width: 720px; }
   .status-bar { grid-column: 2; grid-row: 4; }
-  .crop-bar:not([hidden]) { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px; translate: -50% 0; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
-  .crop-bar button { width: 36px; height: 36px; padding: 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); }
-  .crop-bar button:enabled:hover { background: var(--hover); color: var(--text-strong); }
-  .crop-bar svg { width: 20px; height: 20px; }
-  .crop-bar-divider { width: 8px; }
-  .crop-panel .geometry-tools { display: none; }
+  .crop-panel { gap: 10px; }
+  .crop-panel .geometry-tools > button { width: 36px; height: 36px; padding: 8px; border-radius: var(--r-pill); }
   .crop-controls { flex-direction: column; align-items: center; gap: 6px; }
   /* Sliders take one row: the name, the track, then the value (and Finetune's reset), so the strip stays short. */
   .finetune-panel .adjustment-slider, .strength-card .adjustment-slider { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; column-gap: 12px; width: min(560px, 100%); }
@@ -385,14 +381,13 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .tune-tabs { gap: 2px; }
   .tune-tabs button { height: var(--h-sm); padding: 0 10px; font-size: var(--fs-xs); }
   .adjustment-slider { width: 92%; }
-  .geometry-tools { gap: 0; }
-  .geometry-tools > button { padding: 4px 6px; min-height: 28px; }
-  .geometry-tools svg { width: 18px; height: 18px; }
+  .geometry-tools { gap: 4px; }
+  .geometry-tools > button { padding: 6px; min-height: var(--h-sm); }
+  .geometry-tools svg { width: 20px; height: 20px; }
   .divider { margin: 0 4px; }
-  .crop-panel { gap: 4px; }
-  .crop-controls { flex-direction: column; gap: 4px; align-items: center; }
-  .crop-ratios button { height: 24px; padding: 0 8px; }
-  .crop-fields input { width: 60px; height: 28px; }
+  .crop-panel { gap: 10px; }
+  .crop-controls { flex-direction: column; gap: 6px; align-items: center; }
+  .crop-ratios button { height: 28px; padding: 0 10px; }
   .size-fields { gap: 8px; flex-wrap: wrap; justify-content: center; }
   .size-fields input[type="number"] { width: 76px; }
   .natural-size { height: var(--h-sm); padding: 0 12px; font-size: var(--fs-xs); }
@@ -403,19 +398,30 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .add-tools { gap: 4px; }
   .add-tools button { height: var(--h-sm); font-size: var(--fs-xs); padding: 0 8px; gap: 4px; }
 }
-@container (max-width: 340px) {
+@container (max-width: 400px) {
   .toolbar { padding: 0 8px; gap: 4px; }
+  .open-button, .revert-button, .compare-button { width: 32px; height: 32px; }
+  .revert-button, .compare-button { padding: 5px; }
+  .open-button svg, .revert-button svg, .compare-button svg { width: 17px; height: 17px; }
+  .file-tools { gap: 4px; }
+  .view-tools { gap: 4px; }
+  .segmented { height: 32px; }
+  .segmented button { width: 24px; padding: 4px; }
+  .segmented button svg { width: 16px; height: 16px; }
+  .zoom-tools select { width: 44px; font-size: var(--fs-xs); padding: 0 2px; }
+  .done-button { height: 32px; min-width: 50px; padding: 0 10px; font-size: var(--fs-sm); }
+  .tune-tabs button { padding: 0 8px; }
+  .shape-controls { column-gap: 8px; }
+}
+@container (max-width: 340px) {
   .open-button, .revert-button, .compare-button { width: 28px; height: 28px; }
   .revert-button, .compare-button { padding: 4px; }
   .open-button svg, .revert-button svg, .compare-button svg { width: 16px; height: 16px; }
   .file-tools { gap: 3px; }
-  .view-tools { gap: 4px; }
   .segmented { height: 30px; }
-  .segmented button { width: 24px; padding: 4px; }
   .segmented button svg { width: 15px; height: 15px; }
-  .zoom-tools select { width: 38px; font-size: var(--fs-xs); padding: 0 2px; }
-  .done-button { height: 30px; min-width: 46px; padding: 0 8px; font-size: var(--fs-sm); }
+  .zoom-tools select { width: 38px; }
+  .done-button { height: 30px; min-width: 46px; padding: 0 8px; }
   .tune-tabs button { padding: 0 7px; }
-  .shape-controls { column-gap: 8px; }
 }
 `;

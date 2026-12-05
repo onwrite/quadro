@@ -145,8 +145,8 @@ The editor responds to its container's width, not the page's:
   controls sit in a 96px strip under it, the same height for every tool, so the image
   keeps one size; tall controls scroll inside the strip. Finetune shows the chosen
   adjustment's named slider, value and reset above the adjustment chips; Annotate puts
-  the drawing tools beside the selected object's style. Crop's bar rides with its frame
-  as in the panel layout.
+  the drawing tools beside the selected object's style; Crop puts rotate, flip, and
+  aspect-ratio presets in the strip below the image without numeric coordinate fields.
 - **561 to 899px:** tool buttons form a column left of the image; options sit
   below it. Filters puts its strength slider beside a scrolling strip of looks.
 - **560px and narrower:** tool buttons form a bar at the bottom; options sit

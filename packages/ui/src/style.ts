@@ -382,14 +382,14 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
    controls in a strip under the image; Crop's rotate and flip ride with its frame. The strip reuses the inline
    controls narrower editors have, and its fixed height keeps the image one size across tools. */
 @container quadro-stage (min-width: 900px) {
-  .workbench { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr) 112px 28px; }
+  .workbench { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr) 88px 20px; }
   .file-tools { padding-left: 4px; }
   .tool-rail { grid-column: 1; grid-row: 2 / 4; justify-content: center; gap: 4px; padding: 0 4px 24px 20px; }
   .tool-rail button { width: 72px; height: 64px; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
   .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
   .stage { grid-column: 2; grid-row: 2; margin: 8px 24px 0 8px; }
   /* Safe centering scrolls a tall tool's controls instead of pushing them up under the image. */
-  .tool-dock { grid-column: 2; grid-row: 3; align-content: safe center; min-height: 0; overflow: hidden auto; padding: 8px 24px 0 8px; }
+  .tool-dock { grid-column: 2; grid-row: 3; align-content: safe center; min-height: 0; overflow: hidden auto; padding: 2px 24px 0 8px; }
   .tool-dock > * { max-width: 720px; }
   .status-bar { grid-column: 2; grid-row: 4; }
   .crop-bar:not([hidden]) { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px; translate: -50% 0; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
@@ -398,18 +398,33 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .crop-bar svg { width: 20px; height: 20px; }
   .crop-bar-divider { width: 8px; }
   .crop-panel .geometry-tools { display: none; }
-  /* Finetune: the chosen adjustment's slider, named, with its value and reset, above the adjustment chips. */
-  .finetune-panel { gap: 8px; }
-  .finetune-panel .adjustment-slider { width: min(480px, 100%); }
-  .finetune-panel .adjustment-heading { grid-row: 1; justify-content: space-between; min-height: 24px; }
-  .finetune-panel .adjustment-slider input { grid-row: 2; }
-  .finetune-panel .adjustment-label { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 500; }
+  /* Sliders take one row: the name, the track, then the value (and Finetune's reset), so the strip stays short. */
+  .finetune-panel .adjustment-slider, .strength-card .adjustment-slider { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; column-gap: 12px; width: min(560px, 100%); }
+  .finetune-panel .adjustment-heading, .strength-card .adjustment-heading { display: contents; }
+  .finetune-panel .adjustment-label, .strength-card .adjustment-label { grid-column: 1; grid-row: 1; display: block; color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+  .finetune-panel .adjustment-slider input, .strength-card .adjustment-slider input { grid-column: 2; grid-row: 1; }
+  .finetune-panel .adjustment-readout, .strength-card .adjustment-readout { grid-column: 3; grid-row: 1; justify-content: flex-end; }
   .finetune-panel .adjustment-reset { display: inline-flex; width: 24px; height: 24px; padding: 4px; border-radius: var(--r-sm); color: var(--text-muted); }
   .finetune-panel .adjustment-reset svg { width: 16px; height: 16px; }
+  /* Finetune: the chosen adjustment's slider above smaller adjustment chips; its reset replaces More. */
+  .finetune-panel { gap: 10px; }
+  .tune-tabs button { height: var(--h-sm); padding: 0 14px; font-size: var(--fs-sm); }
   .finetune-panel > .tool-options { display: none; }
-  /* Annotate: the drawing tools beside the selected object's style, in one row. */
-  .annotation-panel { grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
-  .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { grid-column: 1 / -1; }
+  /* Filters: strength above the looks. */
+  .filter-panel { flex-direction: column; gap: 4px; }
+  .look-item { padding: 2px 4px 0; gap: 3px; }
+  .look-thumb { width: 56px; height: 38px; }
+  .strength-card { flex: none; width: min(560px, 100%); }
+  /* Annotate: the drawing tools and the selected object's style side by side in one centered row, wrapping
+     only when the strip is narrow; the empty scene's hint sits under the tools. */
+  .tool-dock > .annotation-panel { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 6px 24px; max-width: 1040px; }
+  .annotation-panel > .tool-hint { flex-basis: 100%; }
+  .annotation-panel .annotation-controls { flex: 0 1 560px; width: auto; min-width: 0; }
+  /* The selection's handles already say what can be dragged; the empty scene's hint stays. */
+  .annotation-panel > .annotation-hint { display: none; }
+  /* Resize: Natural size acts directly; More held only that. */
+  .resize-panel .tool-options { display: none; }
+  .natural-size { display: inline-flex; height: var(--h-md); padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); }
   .shape-controls { grid-template-columns: minmax(90px, 1.5fr) minmax(44px, 1fr) auto minmax(44px, 1fr); column-gap: 8px; }
   .shape-controls[data-kind="line"] { grid-template-columns: minmax(112px, 1fr) minmax(112px, 1fr); }
 }

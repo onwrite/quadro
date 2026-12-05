@@ -5,6 +5,13 @@ body { margin: 0; }
 .editor-container { height: calc(100dvh - 40px); min-height: 620px; }
 .demo-footer { height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; color: #adaab8; font-size: 11px; letter-spacing: .2px; }
 .demo-label { color: #918e9c; }
+.demo-actions { display: flex; align-items: center; gap: 16px; }
+.layout-switch { display: flex; align-items: center; gap: 2px; }
+.layout-switch .demo-label { margin-right: 6px; }
+.layout-switch a { padding: 3px 8px; border-radius: 6px; color: #a5a2b0; text-decoration: none; }
+.layout-switch a:hover { color: #e0dee7; }
+.layout-switch a[aria-current="page"] { background: #2c2c34; color: #e0dee7; }
+.layout-switch a:focus-visible { outline: 2px solid #8b7bff; outline-offset: 2px; }
 .sample-button { border: 0; padding: 5px 0 5px 12px; background: transparent; font: inherit; color: #a5a2b0; cursor: pointer; }
 .sample-button:hover { color: #e0dee7; }
 .sample-button:focus-visible { outline: 2px solid #8b7bff; outline-offset: 3px; }

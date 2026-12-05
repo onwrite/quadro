@@ -13,6 +13,10 @@ export function mountDemo(root: HTMLElement): () => void {
   let disposed = false;
   // ?layout=stage previews the stage layout; the panel layout is the default.
   const layout = new URLSearchParams(location.search).get('layout') === 'stage' ? 'stage' : 'panel';
+  // The footer's layout links reload the demo with the other layout; mark the current one.
+  for (const link of page.querySelectorAll<HTMLAnchorElement>('[data-layout-link]')) {
+    if (link.dataset.layoutLink === layout) link.setAttribute('aria-current', 'page');
+  }
   const editor = mountEditor(page.querySelector<HTMLElement>('[data-editor]')!, {
     layout,
     onExport({ blob, filename }) {

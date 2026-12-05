@@ -319,6 +319,20 @@ export function neutralEdits(adjustments: ImageAdjustments, filter: ImageFilter 
     adjustments.exposure === 0 && (filter === null || filter.strength === 0);
 }
 
+// Results of the colour stages, by 24-bit colour, in a direct-mapped table reused across calls. A
+// generation stamp marks entries from the current call, so starting a call clears nothing.
+const colourCacheBits = 16;
+let sharedColourCache: { keys: Int32Array; stamps: Int32Array; values: Float64Array; generation: number } | null = null;
+
+function colourCache(): { keys: Int32Array; stamps: Int32Array; values: Float64Array; generation: number } {
+  sharedColourCache ??= {
+    keys: new Int32Array(1 << colourCacheBits), stamps: new Int32Array(1 << colourCacheBits),
+    values: new Float64Array(3 << colourCacheBits), generation: 0,
+  };
+  if (++sharedColourCache.generation === 0x7fffffff) { sharedColourCache.stamps.fill(0); sharedColourCache.generation = 1; }
+  return sharedColourCache;
+}
+
 /** @internal Applies the filter, then the adjustments, to pixels in place, in rows of `width`; alpha
  * is untouched and RGB is quantized only on write. The ordered dither follows the source image's
  * pixel grid: `toSource` maps a buffer pixel's centre to source coordinates, so a preview and an
@@ -338,19 +352,14 @@ export function applyAdjustments(data: Uint8ClampedArray, adjustments: ImageAdju
   const brightnessTones = brightness === 1 ? null : toneTables(brightness - 1, brightnessRatio);
   const contrastTones = contrast === 1 ? null : toneTables(6 * (contrast - 1), contrastRatio);
   const rgb = new Float64Array(3);
-  let column = 0;
-  let row = 0;
-  for (let offset = 0; offset < data.length; offset += 4) {
-    // One offset for all three channels dithers lightness without adding colour noise.
-    const x = column + 0.5;
-    const y = row + 0.5;
-    const sourceX = Math.floor(toSource.a * x + toSource.c * y + toSource.e);
-    const sourceY = Math.floor(toSource.b * x + toSource.d * y + toSource.f);
-    const nudge = dither[((sourceY & 7) << 3) | (sourceX & 7)]!;
-    if (++column === width) { column = 0; row++; }
-    let red = linear[data[offset]!]!;
-    let green = linear[data[offset + 1]!]!;
-    let blue = linear[data[offset + 2]!]!;
+  // Every stage before the dither depends only on a pixel's colour, and photos repeat colours, so each
+  // colour's result is kept for this call; the dither, which depends on position, applies afterwards.
+  const cache = colourCache();
+  const out = new Float64Array(3);
+  const transform = (red8: number, green8: number, blue8: number): void => {
+    let red = linear[red8]!;
+    let green = linear[green8]!;
+    let blue = linear[blue8]!;
     if (prepared) {
       rgb[0] = red; rgb[1] = green; rgb[2] = blue;
       filterPixel(prepared, rgb);
@@ -413,8 +422,29 @@ export function applyAdjustments(data: Uint8ClampedArray, adjustments: ImageAdju
         blue = rgb[2]!;
       }
     }
-    data[offset] = encode(red) + nudge;
-    data[offset + 1] = encode(green) + nudge;
-    data[offset + 2] = encode(blue) + nudge;
+    out[0] = red; out[1] = green; out[2] = blue;
+  };
+  let column = 0;
+  let row = 0;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    // One offset for all three channels dithers lightness without adding colour noise.
+    const x = column + 0.5;
+    const y = row + 0.5;
+    const sourceX = Math.floor(toSource.a * x + toSource.c * y + toSource.e);
+    const sourceY = Math.floor(toSource.b * x + toSource.d * y + toSource.f);
+    const nudge = dither[((sourceY & 7) << 3) | (sourceX & 7)]!;
+    if (++column === width) { column = 0; row++; }
+    const key = (data[offset]! << 16) | (data[offset + 1]! << 8) | data[offset + 2]!;
+    const slot = Math.imul(key, 0x9e3779b1) >>> (32 - colourCacheBits);
+    const at = slot * 3;
+    if (cache.stamps[slot] !== cache.generation || cache.keys[slot] !== key) {
+      transform(data[offset]!, data[offset + 1]!, data[offset + 2]!);
+      cache.stamps[slot] = cache.generation;
+      cache.keys[slot] = key;
+      cache.values[at] = out[0]!; cache.values[at + 1] = out[1]!; cache.values[at + 2] = out[2]!;
+    }
+    data[offset] = encode(cache.values[at]!) + nudge;
+    data[offset + 1] = encode(cache.values[at + 1]!) + nudge;
+    data[offset + 2] = encode(cache.values[at + 2]!) + nudge;
   }
 }

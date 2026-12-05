@@ -123,6 +123,10 @@ per-pixel powers. The encoding approximation differs from the exact sRGB curve b
 less than 0.005 of an 8-bit channel value. Brightness-only and contrast-only edits
 bypass Oklab conversion.
 The filter and all four stages traverse image pixels once, with no extra full-image adjustment buffer.
+Every stage before the dither depends only on a pixel's colour, so each call keeps the result for
+each colour it meets in a reused 65,536-entry table (2 MB); photos repeat colours, which makes
+colour-heavy edits several times faster on them (a look on the 2000 × 1304 sample takes about 45 ms
+rather than 300 to 800 ms). Output is unchanged, and the dither still applies per pixel.
 Perceptual saturation and headroom compression cost more than simple RGB arithmetic.
 The direct renderer processes new adjustment values synchronously; large
 images can exceed a frame budget. Cached redraws avoid that processing. The controller

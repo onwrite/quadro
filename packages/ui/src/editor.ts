@@ -879,8 +879,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const look = button.dataset.look!;
     const label = button.textContent!.trim();
     // A new look keeps the current strength, so trying looks compares like with like. A look at
-    // 0% shows nothing, so the next one starts at full strength instead.
-    editor.updateFilter(look === 'original' ? null : { name: look as ImageFilterName, strength: editor.state.document.filter?.strength || 1 });
+    // 0% shows nothing, so the next one starts at full strength instead. As a one-step transaction it
+    // previews at display resolution first, as slider changes do, then refines from the original.
+    editor.beginTransaction();
+    try { editor.updateFilter(look === 'original' ? null : { name: look as ImageFilterName, strength: editor.state.document.filter?.strength || 1 }); }
+    catch (error) { editor.cancelTransaction(); throw error; }
+    editor.commitTransaction();
     status(look === 'original' ? 'Filter removed.' : `${label} filter applied.`);
   }), listen);
   strengthItem.addEventListener('click', () => {

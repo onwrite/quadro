@@ -76,10 +76,10 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
         <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
         <ellipse fill="white" stroke="${selectionColor}" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
       </g>`).join('')}
-    </g><g data-brush-cursor visibility="hidden" pointer-events="none">
+    </g></g><g data-brush-cursor visibility="hidden" pointer-events="none">
       <ellipse fill="none" stroke="rgba(0,0,0,.55)" stroke-width="3" vector-effect="non-scaling-stroke" />
       <ellipse fill="none" stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-    </g></g>`;
+    </g>`;
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');

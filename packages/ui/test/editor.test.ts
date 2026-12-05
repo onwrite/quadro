@@ -908,7 +908,10 @@ describe('embeddable editor', () => {
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
     await commands.uiPointer('move', cx - 20, cy - 10);
-    await expect.poll(() => root.querySelector('[data-brush-cursor]')!.getAttribute('visibility')).toBe('visible');
+    const brushCursor = root.querySelector<SVGGElement>('[data-brush-cursor]')!;
+    await expect.poll(() => brushCursor.getAttribute('visibility')).toBe('visible');
+    expect(brushCursor.closest('[clip-path]')).toBeNull();
+    expect(brushCursor.getBoundingClientRect().width).toBeGreaterThan(0);
 
     await commands.uiPointer('down', cx - 24, cy - 10);
     await commands.uiPointer('move', cx, cy + 8);

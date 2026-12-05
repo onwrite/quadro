@@ -36,6 +36,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
           <path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2" />
         </svg>
       </button>
+      <button data-compare class="compare-button" type="button" aria-label="Compare with original" title="Hold to compare original" disabled>${icon('eye')}</button>
       <span data-image-info class="image-info">No image loaded</span>
     </div>
     <div class="view-tools">
@@ -58,14 +59,15 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <div data-crop-bar class="crop-bar" role="toolbar" aria-label="Crop actions" hidden><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}</button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}</button><span class="crop-bar-divider" aria-hidden="true"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}</button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}</button></div>
     <button data-crop-center class="crop-center" type="button" aria-label="Center crop" title="Center crop (Enter)" hidden>${icon('focus-centered')}</button>
     <button data-delete class="selection-delete" type="button" aria-label="Remove selected" title="Remove (Delete or Backspace)" hidden disabled>${icon('trash')}</button>
+    <span data-compare-badge class="compare-badge" aria-hidden="true" hidden>Original</span>
+    <div data-drop-overlay class="drop-overlay" aria-hidden="true" hidden><span>Drop image to open</span></div>
     <p id="annotation-summary" class="sr-only" role="status"><span data-count>0</span> objects. <span data-selected-description>No object selected.</span></p>
-    <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open an image to start editing.</span></div>
+    <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open, drop, or paste an image to start editing.</span></div>
   </div>
   <div class="tool-dock">
     <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls" hidden>
       <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
       <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>Exposure</button></div>
-      <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
     </section>
     <section data-panel="filter" id="filter-panel" class="filter-panel" aria-label="Filters" hidden>
       <div data-strength-area class="strength-area">
@@ -81,6 +83,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation">
       <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}</button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}</button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}</button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}</button></div>
       <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
+        <div class="crop-ratios" role="group" aria-label="Crop aspect ratio"><button data-crop-ratio="free" type="button" aria-pressed="true">Free</button><button data-crop-ratio="original" type="button" aria-pressed="false">Original</button><button data-crop-ratio="1:1" type="button" aria-pressed="false">1:1</button><button data-crop-ratio="4:3" type="button" aria-pressed="false">4:3</button><button data-crop-ratio="16:9" type="button" aria-pressed="false">16:9</button></div>
         <div class="crop-fields" id="crop-fields"><label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label><label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label><label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label><label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label></div>
       </div>
     </section>
@@ -135,7 +138,6 @@ export const view = `<section class="workbench" aria-label="Image editor">
           <div class="size-fields" id="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div>
         </div>
         <button data-natural-size class="natural-size" type="button" aria-label="Restore natural size" title="Restore natural size">${icon('maximize')}<span>Natural size</span></button>
-        <details class="tool-options"><summary aria-label="More resize options">More</summary><div class="tool-menu"><button data-output-reset type="button">Restore natural size</button></div></details>
       </fieldset></form>
     </section>
   </div>

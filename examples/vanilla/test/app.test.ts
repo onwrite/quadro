@@ -347,8 +347,10 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('240 × 160');
     const canvas = root.querySelector<HTMLCanvasElement>('[data-preview]')!;
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
-    // Doubling the output doubles the stroke too.
+    // Doubling the output doubles the stroke too; selection chrome shows in Annotate.
+    await showTool('Annotate');
     await expect.poll(() => outline.getBoundingClientRect().width).toBeCloseTo(96 + 2 * clearance(2));
+    await showTool('Resize');
     const resized = await exportPixels();
     expect([resized.width, resized.height]).toEqual([240, 160]);
     expect(resized.pixel(80, 80)).toEqual(original.pixel(40, 40));
@@ -410,6 +412,7 @@ describe('vanilla SDK demo', () => {
     expect(png.pixel(115, 75)).toEqual([20, 180, 40, 255]);
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
     // The free resize halves the width only, so the stroke is 0.5 CSS px wide on the sides.
+    await showTool('Annotate');
     await expect.poll(() => outline.getBoundingClientRect().width).toBeCloseTo(48 + 2 * clearance(0.5));
     expect(outline.getBoundingClientRect().height).toBeCloseTo(32 + 2 * clearance());
     await showTool('Crop');
@@ -436,6 +439,7 @@ describe('vanilla SDK demo', () => {
     expect(root.querySelector('[data-image-info]')?.textContent).toContain('60 × 180');
     const natural = await exportPixels();
     expect([natural.width, natural.height]).toEqual([60, 180]);
+    await showTool('Annotate');
     await expect.poll(() => outline.getBoundingClientRect().height).toBeCloseTo(96 + 2 * clearance());
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     expect((await exportPixels()).pixels).toEqual(cropped.pixels);
@@ -452,7 +456,7 @@ describe('vanilla SDK demo', () => {
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await showTool('Resize');
     await commitSize();
-    await restoreSize();
+    expect(root.querySelector<HTMLButtonElement>('[data-natural-size]')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-redo]')!.disabled).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-undo]')!.disabled).toBe(true);
     await openSize(root);
@@ -553,6 +557,7 @@ describe('vanilla SDK demo', () => {
     await expect.poll(() => Array.from(canvas.getContext('2d')!.getImageData(left + 130, top + 40, 1, 1).data)).toEqual(cropped.pixel(130, 40));
     const outline = root.querySelector<SVGPathElement>('[data-outline] path')!;
     // The sidebar can leave a fractional CSS width; backing pixels are rounded.
+    await showTool('Annotate');
     const cssLeft = (canvas.getBoundingClientRect().width - 240) / 2;
     await expect.poll(() => outline.getBoundingClientRect().left - canvas.getBoundingClientRect().left).toBeCloseTo(cssLeft + 124 - clearance());
     // A second crop is placed over the whole oriented image, through the same source mapping.

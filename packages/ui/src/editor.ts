@@ -1,11 +1,12 @@
 import { createImageDocument, identityMatrix, planImageTransform } from '@onwrite/quadro-core';
 import type { AffineMatrix, Annotation, ImageDocument, ImageFilterName, Rect, Size } from '@onwrite/quadro-core';
-import { bindAnnotationPointerEvents, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
-import type { AnnotationPointerBinding, EditorController } from '@onwrite/quadro-browser';
+import { bindAnnotationPointerEvents, createCanvasRenderer, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
+import type { AnnotationPointerBinding, CanvasRenderer, EditorController } from '@onwrite/quadro-browser';
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
 import { bindShapeDrawing } from './drawing.js';
 import { createCropOverlay } from './crop.js';
+import type { CropAspectPreset } from './crop.js';
 import { bindOutputSize } from './output-size.js';
 import { bindAnnotationControls } from './annotation-controls.js';
 import { bindInlineText } from './inline-text.js';
@@ -39,6 +40,7 @@ interface Session {
   editor: EditorController;
   bitmap: ImageBitmap;
   name: string;
+  compareRenderer: CanvasRenderer | null;
   pointers: AnnotationPointerBinding | null;
   handles: ReturnType<typeof bindAnnotationHandles> | null;
   drawing: ReturnType<typeof bindShapeDrawing> | null;
@@ -72,6 +74,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (found === null) throw new Error(`Missing editor element: ${selector}`);
     return found;
   }
+  const workbench = element<HTMLElement>('.workbench');
   const file = element<HTMLInputElement>('[data-file]');
   const canvas = element<HTMLCanvasElement>('[data-preview]');
   const selection = element<SVGSVGElement>('[data-selection]');
@@ -81,6 +84,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const undo = element<HTMLButtonElement>('[data-undo]');
   const redo = element<HTMLButtonElement>('[data-redo]');
   const revert = element<HTMLButtonElement>('[data-revert]');
+  const compareButton = element<HTMLButtonElement>('[data-compare]');
+  const compareBadge = element<HTMLElement>('[data-compare-badge]');
+  const dropOverlay = element<HTMLElement>('[data-drop-overlay]');
   const rectangle = element<HTMLButtonElement>('[data-rectangle]');
   const line = element<HTMLButtonElement>('[data-line]');
   const text = element<HTMLButtonElement>('[data-text]');
@@ -92,6 +98,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const imageInfo = element<HTMLElement>('[data-image-info]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
   const cropControls = element('[data-crop-controls]');
+  const cropRatioButtons = root.querySelectorAll<HTMLButtonElement>('[data-crop-ratio]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const cropOverlay = element<SVGSVGElement>('[data-crop-overlay]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
@@ -103,11 +110,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const annotationCount = element('[data-count]');
   const sceneEmpty = element('[data-scene-empty]');
   const annotationHint = element('[data-annotation-hint]');
+  const filterLooks = element<HTMLElement>('.filter-looks');
   const toolButtons = root.querySelectorAll<HTMLButtonElement>('[data-tool]');
   const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
   const zoomButtons = root.querySelectorAll<HTMLButtonElement>('[data-zoom-step]');
   const zoomLevels = Array.from(zoom.options).slice(1).map(option => Number(option.value));
-  const resetAdjustment = element<HTMLButtonElement>('[data-adjustment-reset]');
   /** A slider that edits the document in one undoable gesture: an adjustment or filter strength. */
   interface SliderGesture {
     readonly label: string;
@@ -159,6 +166,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   let thumbnailFrame: number | null = null;
   let previewScale = 1;
   let previewBounds = { width: 0, height: 0, density: 0 };
+  let pan = { x: 0, y: 0 };
+  let panLimits = { x: 0, y: 0 };
+  let spaceHeld = false;
+  let panGesture: { pointerId: number; startX: number; startY: number; startPanX: number; startPanY: number } | null = null;
+  let wheelZoomAccum = 0;
+  let comparing = false;
+  let comparePointerId: number | null = null;
+  let dragDepth = 0;
   let adjusting: SliderGesture | null = null;
   let adjustmentPointer: { id: number; slider: HTMLInputElement } | null = null;
   const adjustmentKeys = new Set<string>();
@@ -223,10 +238,69 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     selectionFrame = requestAnimationFrame(() => {
       selectionFrame = null;
       const state = active?.editor.state;
-      const selected = crop.rect || adjusting ? null : state?.selectedAnnotationId ?? null;
+      const show = activeTool === 'annotate' && !crop.rect && !adjusting && !comparing;
+      const selected = show ? state?.selectedAnnotationId ?? null : null;
       updateSelection(state?.document ?? null, selected, viewport, canvas);
       positionSelectionDelete(remove, state?.document ?? null, selected, viewport, canvas);
     });
+  }
+
+  function syncFilterFades(): void {
+    const scrollable = filterLooks.scrollWidth > filterLooks.clientWidth + 1;
+    filterLooks.toggleAttribute('data-fade-left', scrollable && filterLooks.scrollLeft > 2);
+    filterLooks.toggleAttribute('data-fade-right', scrollable && filterLooks.scrollLeft + filterLooks.clientWidth < filterLooks.scrollWidth - 2);
+  }
+
+  function renderCompare(): void {
+    if (!active || disposed || !comparing || canvas.width <= 0 || canvas.height <= 0) return;
+    const document = active.editor.state.document;
+    const original = createImageDocument(document.source);
+    const { width, height } = previewBounds;
+    const unchangedGeometry = document.geometry.rotation === 0 && !document.geometry.flipX && !document.geometry.flipY &&
+      document.geometry.outputSize === null && document.geometry.crop.x === 0 && document.geometry.crop.y === 0 &&
+      document.geometry.crop.width === document.source.width && document.geometry.crop.height === document.source.height;
+    let compareViewport = viewport;
+    if (!unchangedGeometry && width > 0 && height > 0) {
+      const fit = Math.min(Math.max(1, width - 16) / original.source.width, Math.max(1, height - 16) / original.source.height, 1);
+      const scaleX = fit * canvas.width / width;
+      const scaleY = fit * canvas.height / height;
+      compareViewport = {
+        a: scaleX, b: 0, c: 0, d: scaleY,
+        e: canvas.width / 2 - original.source.width / 2 * scaleX,
+        f: canvas.height / 2 - original.source.height / 2 * scaleY,
+      };
+    }
+    try {
+      active.compareRenderer ??= createCanvasRenderer(original.source.id, active.bitmap);
+      active.compareRenderer.render(canvas, original, { outputToCanvas: compareViewport });
+    } catch (error) { report(error); }
+  }
+
+  function startCompare(): void {
+    if (!active || disposed || comparing || !hasImageEdits()) return;
+    comparing = true;
+    active.editor.setPreview(null);
+    compareButton.setAttribute('data-comparing', '');
+    compareBadge.hidden = false;
+    cropOverlay.setAttribute('hidden', '');
+    cropBar.hidden = true;
+    cropCenter.hidden = true;
+    selection.setAttribute('hidden', '');
+    remove.hidden = true;
+    renderCompare();
+  }
+
+  function endCompare(): void {
+    if (!comparing) return;
+    comparing = false;
+    comparePointerId = null;
+    compareButton.removeAttribute('data-comparing');
+    compareBadge.hidden = true;
+    cropOverlay.toggleAttribute('hidden', crop.rect === null);
+    if (active && !disposed) {
+      active.editor.setPreview(canvas, { outputToCanvas: viewport, uncropped: crop.rect !== null });
+      syncControls();
+    }
   }
 
   function status(text: string, error = false): void {
@@ -275,11 +349,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeTool;
     sizeControls.disabled = state === undefined || busy;
+    naturalSize.disabled = state === undefined || busy || state.document.geometry.outputSize === null;
     undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation);
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || !state.canRedo;
+    const edited = hasImageEdits();
     // Revert can cancel an unfinished interaction, including invalid field drafts.
     revert.disabled = state === undefined;
-    revert.toggleAttribute('data-unchanged', !hasImageEdits());
+    revert.toggleAttribute('data-unchanged', !edited);
+    compareButton.disabled = state === undefined || busy || !edited;
+    if (compareButton.disabled && comparing) endCompare();
     rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
@@ -289,9 +367,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.');
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
+    for (const button of cropRatioButtons) {
+      button.disabled = state === undefined || busy;
+      button.setAttribute('aria-pressed', String(crop.aspectPreset === button.dataset.cropRatio));
+    }
     for (const control of adjustmentControls) {
       control.button.disabled = state === undefined || busy;
       control.button.setAttribute('aria-pressed', String(selectedAdjustment === control));
+      control.button.toggleAttribute('data-changed', state !== undefined && state.document.adjustments[control.key] !== control.neutral);
       control.panel.dataset.selected = String(selectedAdjustment === control);
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
       const relative = Number(control.slider.value) - control.neutral * 100;
@@ -299,7 +382,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       setText(control.value, `${relative > 0 ? '+' : ''}${displayed}`);
       control.slider.disabled = state === undefined || busy;
       const position = (Number(control.slider.value) - Number(control.slider.min)) / (Number(control.slider.max) - Number(control.slider.min));
-      control.slider.style.setProperty('--range-fill', `${position * 100}%`);
+      const pct = position * 100;
+      control.slider.style.setProperty('--range-start', `${Math.min(50, pct)}%`);
+      control.slider.style.setProperty('--range-end', `${Math.max(50, pct)}%`);
       control.slider.setAttribute('aria-valuetext', `${control.value.textContent} ${control.key}`);
       control.reset.disabled = state === undefined || busy || state.document.adjustments[control.key] === control.neutral;
     }
@@ -316,14 +401,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     strength.slider.setAttribute('aria-valuetext', filter === null ? 'No look applied' : `${percent}% strength`);
     setText(strengthValue, filter === null ? '—' : `${percent}%`);
     scheduleThumbnails();
-    setText(resetAdjustment, `Reset ${selectedAdjustment.key}`);
-    resetAdjustment.disabled = state === undefined || busy;
-    selection.toggleAttribute('hidden', cropping || adjusting !== null);
+    if (activeTool === 'filter') syncFilterFades();
+    const showSelection = activeTool === 'annotate' && !cropping && adjusting === null && !comparing;
+    selection.toggleAttribute('hidden', !showSelection);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
     remove.disabled = !state?.selectedAnnotationId || busy;
     // Hide a previous object's action until the next frame positions the new one.
     const selectedId = state?.selectedAnnotationId ?? '';
-    if (remove.dataset.annotationId !== selectedId || remove.disabled || cropping || adjusting) remove.hidden = true;
+    if (remove.dataset.annotationId !== selectedId || remove.disabled || !showSelection) remove.hidden = true;
     remove.dataset.annotationId = selectedId;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
     setText(exportButton, (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done');
@@ -382,8 +467,10 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
 
   function showViewport(next: AffineMatrix): void {
     viewport = next;
-    active?.editor.setPreview(canvas, { outputToCanvas: next, uncropped: crop.rect !== null });
+    if (comparing) renderCompare();
+    else active?.editor.setPreview(canvas, { outputToCanvas: next, uncropped: crop.rect !== null });
     crop.update(next, canvas);
+    if (comparing) cropOverlay.setAttribute('hidden', '');
     placeCropCenter();
   }
 
@@ -406,7 +493,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   // below, or inside its bottom edge when there is room for neither. Hidden while the frame moves.
   function placeCropBar(): void {
     const frame = crop.rect;
-    if (!frame || viewportMotion !== null || cropOverlay.hasAttribute('data-dragging') || canvas.width <= 0) {
+    if (!frame || comparing || viewportMotion !== null || cropOverlay.hasAttribute('data-dragging') || canvas.width <= 0) {
       cropBar.hidden = true;
       return;
     }
@@ -433,7 +520,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function placeCropCenter(): void {
     placeCropBar();
     const frame = crop.rect;
-    const show = !!frame && cropOffCenter() && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging');
+    const show = !!frame && !comparing && cropOffCenter() && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging');
     cropCenter.hidden = !show;
     if (!show || !frame) return;
     const box = canvas.getBoundingClientRect();
@@ -447,6 +534,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function centerCrop(): void {
     if (!crop.rect || !crop.initial || !cropOffCenter()) return;
     cropFocus = crop.initial;
+    pan = { x: 0, y: 0 };
     refreshViewport(true);
     status('Crop centered.');
   }
@@ -496,19 +584,27 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     previewScale = scale;
     syncZoomButtons();
     zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : 'Fit';
+    if (zoom.value === 'fit') pan = { x: 0, y: 0 };
+    const maxPanX = zoom.value === 'fit' ? 0 : Math.max(0, (focus.width * scale - width) / 2 + 48);
+    const maxPanY = zoom.value === 'fit' ? 0 : Math.max(0, (focus.height * scale - height) / 2 + 48);
+    panLimits = { x: maxPanX, y: maxPanY };
+    pan.x = Math.max(-maxPanX, Math.min(maxPanX, pan.x));
+    pan.y = Math.max(-maxPanY, Math.min(maxPanY, pan.y));
+    stage.toggleAttribute('data-pan-ready', spaceHeld && zoom.value !== 'fit' && (maxPanX > 0 || maxPanY > 0));
     // CSS pixels and backing pixels can differ, including from rounded DPR sizes.
     const scaleX = scale * bitmapWidth / width;
     const scaleY = scale * bitmapHeight / height;
     const next = {
       a: scaleX, b: 0, c: 0, d: scaleY,
-      e: bitmapWidth / 2 - (focus.x + focus.width / 2) * scaleX,
-      f: bitmapHeight / 2 - (focus.y + focus.height / 2) * scaleY,
+      e: bitmapWidth / 2 - (focus.x + focus.width / 2) * scaleX + pan.x * bitmapWidth / width,
+      f: bitmapHeight / 2 - (focus.y + focus.height / 2) * scaleY + pan.y * bitmapHeight / height,
     };
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (animate && !resized && !reduceMotion) moveViewport(viewport, next);
     else showViewport(next);
     placeCropCenter();
     active.inlineText?.sync();
+    if (activeTool === 'filter') syncFilterFades();
     scheduleSelection();
   }
 
@@ -522,7 +618,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
 
   function retire(session: Session): void {
-    if (active === session) { crop.end(); finishAdjustment(false); }
+    if (active === session) { endCompare(); crop.end(); finishAdjustment(false); }
+    session.compareRenderer?.dispose();
     session.inlineText?.dispose();
     session.annotationControls?.dispose();
     session.unsubscribe();
@@ -550,11 +647,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
-      next = { editor, bitmap, name, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
+      next = { editor, bitmap, name, compareRenderer: null, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
       activeTool = defaultTool;
       selectedAdjustment = adjustmentControls[0]!;
+      crop.setAspectPreset('free', false);
+      pan = { x: 0, y: 0 };
       zoom.value = 'fit';
       next.pointers = bindAnnotationPointerEvents(canvas, editor, {
         getOutputToCanvas: () => viewport,
@@ -600,6 +699,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function command(action: (session: Session) => void): void {
     if (active === null || disposed) return;
     try {
+      endCompare();
       active.pointers?.cancel();
       active.handles?.cancel();
       active.drawing?.cancel();
@@ -692,12 +792,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         status(`Flipped image ${action === 'horizontal' ? 'horizontally' : 'vertically'}.`);
       }
       if (activeTool === 'crop') beginCrop(true);
+      pan = { x: 0, y: 0 };
       refreshViewport();
     });
   }
 
   async function exportPng(): Promise<void> {
     if (!active || disposed || active.exports > 0) return;
+    endCompare();
     if (!commitOutputSize()) return;
     try {
       active.inlineText?.finish(true);
@@ -737,10 +839,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     command(({ drawing }) => {
       drawing?.setTool(null);
       activeTool = button.dataset.tool!;
-      for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
       if (activeTool === 'crop') {
         beginCrop(true);
-        status('Drag the crop frame or its corners. Releasing applies the crop.');
+        status('Drag the crop frame, edges, or corners. Releasing applies the crop.');
         refreshViewport();
       }
       syncControls();
@@ -788,23 +889,32 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active.editor.revert();
       activeTool = defaultTool;
       cropFocus = null;
+      crop.setAspectPreset('free', false);
       if (activeTool === 'crop') beginCrop(true);
       selectedAdjustment = adjustmentControls[0]!;
+      pan = { x: 0, y: 0 };
       zoom.value = 'fit';
       const source = active.editor.state.document.source;
       outputSize.update(source.id, source, true);
       aspectLock.checked = true;
-      for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
       refreshViewport();
       syncControls();
       status('All changes reverted. Undo restores your previous edits.');
     } catch (error) { report(error); }
   }, listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
+  for (const button of cropRatioButtons) button.addEventListener('click', () => command(() => {
+    crop.setAspectPreset(button.dataset.cropRatio as CropAspectPreset);
+    syncControls();
+  }), listen);
   for (const control of adjustmentControls) {
     control.reset.addEventListener('click', () => {
       command(({ editor }) => editor.updateAdjustments({ [control.key]: control.neutral }));
       control.slider.focus({ preventScroll: true });
+    }, listen);
+    control.slider.addEventListener('dblclick', () => {
+      if (!active || active.editor.state.document.adjustments[control.key] === control.neutral) return;
+      command(({ editor }) => editor.updateAdjustments({ [control.key]: control.neutral }));
     }, listen);
     control.slider.addEventListener('focus', () => {
       selectedAdjustment = control;
@@ -860,12 +970,128 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     status(look === 'original' ? 'Filter removed.' : `${label} filter applied.`);
   }), listen);
   naturalSize.addEventListener('click', () => applyOutputSize(null), listen);
-  resetAdjustment.addEventListener('click', () => {
-    command(({ editor }) => editor.updateAdjustments({ [selectedAdjustment.key]: selectedAdjustment.neutral }));
-    const menu = resetAdjustment.closest('details')!;
-    menu.open = false;
-    menu.querySelector('summary')!.focus({ preventScroll: true });
+  filterLooks.addEventListener('scroll', syncFilterFades, { ...listen, passive: true });
+  // Press-and-hold Compare original (pointer or keyboard) without touching document history.
+  compareButton.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || compareButton.disabled) return;
+    comparePointerId = event.pointerId;
+    compareButton.setPointerCapture(event.pointerId);
+    startCompare();
   }, listen);
+  const stopComparePointer = (event: PointerEvent): void => {
+    if (comparePointerId !== event.pointerId) return;
+    if (compareButton.hasPointerCapture(event.pointerId)) compareButton.releasePointerCapture(event.pointerId);
+    endCompare();
+  };
+  compareButton.addEventListener('pointerup', stopComparePointer, listen);
+  compareButton.addEventListener('pointercancel', stopComparePointer, listen);
+  compareButton.addEventListener('lostpointercapture', stopComparePointer, listen);
+  compareButton.addEventListener('keydown', event => {
+    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && !compareButton.disabled) {
+      event.preventDefault();
+      startCompare();
+    }
+  }, listen);
+  compareButton.addEventListener('keyup', event => {
+    if (event.key === ' ' || event.key === 'Enter') endCompare();
+  }, listen);
+  compareButton.addEventListener('blur', endCompare, listen);
+  // Drag-and-drop image files onto the editor.
+  workbench.addEventListener('dragenter', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepth++;
+    dropOverlay.hidden = false;
+  }, listen);
+  workbench.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }, listen);
+  workbench.addEventListener('dragleave', () => {
+    if (dragDepth <= 0) return;
+    if (--dragDepth === 0) dropOverlay.hidden = true;
+  }, listen);
+  workbench.addEventListener('drop', event => {
+    dragDepth = 0;
+    dropOverlay.hidden = true;
+    const files = event.dataTransfer?.files;
+    if (!files?.length) return;
+    event.preventDefault();
+    const imageFile = Array.from(files).find(item => item.type.startsWith('image/')) ?? files[0];
+    if (imageFile) void openImage(imageFile).catch(() => {});
+  }, listen);
+  // Paste an image from the clipboard when not editing a text or number field.
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    if (target instanceof HTMLTextAreaElement || (target as HTMLElement).isContentEditable) return true;
+    if (target instanceof HTMLInputElement) {
+      return !['range', 'checkbox', 'radio', 'button', 'file'].includes(target.type);
+    }
+    return false;
+  }
+  const onPaste = (event: ClipboardEvent): void => {
+    if (disposed || isEditableTarget(event.composedPath()[0] ?? null)) return;
+    const items = event.clipboardData?.files;
+    if (!items?.length) return;
+    const imageFile = Array.from(items).find(item => item.type.startsWith('image/'));
+    if (!imageFile) return;
+    event.preventDefault();
+    void openImage(imageFile).catch(() => {});
+  };
+  root.addEventListener('paste', event => onPaste(event as ClipboardEvent), listen);
+  host.addEventListener('paste', event => onPaste(event as ClipboardEvent), listen);
+  // Zoomed panning (Space + drag, middle-mouse drag, or wheel) and Ctrl/pinch wheel zoom.
+  function endPan(pointerId?: number): void {
+    if (!panGesture || (pointerId !== undefined && panGesture.pointerId !== pointerId)) return;
+    const id = panGesture.pointerId;
+    panGesture = null;
+    stage.removeAttribute('data-panning');
+    if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+  }
+  stage.addEventListener('pointerdown', event => {
+    if (disposed || !active || comparing || zoom.value === 'fit') return;
+    const middle = event.button === 1;
+    const spaceDrag = event.button === 0 && event.isPrimary && spaceHeld;
+    if (!middle && !spaceDrag) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    panGesture = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, startPanX: pan.x, startPanY: pan.y };
+    stage.setPointerCapture(event.pointerId);
+    stage.setAttribute('data-panning', '');
+  }, { ...listen, capture: true });
+  stage.addEventListener('pointermove', event => {
+    if (!panGesture || panGesture.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    pan.x = panGesture.startPanX + (event.clientX - panGesture.startX);
+    pan.y = panGesture.startPanY + (event.clientY - panGesture.startY);
+    refreshViewport();
+  }, listen);
+  stage.addEventListener('pointerup', event => endPan(event.pointerId), listen);
+  stage.addEventListener('pointercancel', event => endPan(event.pointerId), listen);
+  stage.addEventListener('lostpointercapture', event => endPan(event.pointerId), listen);
+  stage.addEventListener('wheel', event => {
+    if (disposed || !active || comparing) return;
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      wheelZoomAccum += event.deltaY;
+      if (Math.abs(wheelZoomAccum) < 24) return;
+      const stepIn = wheelZoomAccum < 0;
+      wheelZoomAccum = 0;
+      const next = stepIn
+        ? zoomLevels.find(value => value > previewScale + 1e-6)
+        : [...zoomLevels].reverse().find(value => value < previewScale - 1e-6);
+      if (next !== undefined) {
+        zoom.value = String(next);
+        refreshViewport();
+      }
+    } else if (zoom.value !== 'fit' && (panLimits.x > 0 || panLimits.y > 0)) {
+      event.preventDefault();
+      pan.x -= event.deltaX;
+      pan.y -= event.deltaY;
+      refreshViewport();
+    }
+  }, { ...listen, passive: false });
   window.addEventListener('pointerup', event => {
     if (adjustmentPointer?.id === event.pointerId) finishAdjustment(true);
     if (canceledAdjustmentPointer === event.pointerId) {
@@ -892,7 +1118,39 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     if (adjustmentKeys.size === 0) finishAdjustment(true);
   }, listen);
-  window.addEventListener('blur', () => finishAdjustment(false), listen);
+  window.addEventListener('blur', () => { finishAdjustment(false); endCompare(); endPan(); spaceHeld = false; stage.removeAttribute('data-pan-ready'); }, listen);
+  // Undo/Redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y) and Space-to-pan when focus is in the editor.
+  root.addEventListener('keydown', event => {
+    const keyEvent = event as KeyboardEvent;
+    const target = event.composedPath()[0] ?? null;
+    if (keyEvent.key === ' ' && !keyEvent.repeat && !keyEvent.defaultPrevented && !isEditableTarget(target) &&
+      !(target instanceof HTMLButtonElement || target instanceof HTMLSelectElement)) {
+      if (active && zoom.value !== 'fit') {
+        keyEvent.preventDefault();
+        spaceHeld = true;
+        stage.setAttribute('data-pan-ready', '');
+      }
+      return;
+    }
+    if (keyEvent.defaultPrevented || keyEvent.isComposing || keyEvent.altKey || !(keyEvent.metaKey || keyEvent.ctrlKey)) return;
+    if (isEditableTarget(target)) return;
+    const lower = keyEvent.key.toLowerCase();
+    if (lower === 'z') {
+      if (!active) return;
+      keyEvent.preventDefault();
+      history(keyEvent.shiftKey ? 'redo' : 'undo');
+    } else if (lower === 'y' && !keyEvent.shiftKey && keyEvent.ctrlKey) {
+      if (!active) return;
+      keyEvent.preventDefault();
+      history('redo');
+    }
+  }, listen);
+  window.addEventListener('keyup', event => {
+    if (event.key === ' ' && spaceHeld) {
+      spaceHeld = false;
+      stage.removeAttribute('data-pan-ready');
+    }
+  }, listen);
   // macOS WebKit can leave a dragged native range unfocused. Route Escape only
   // to the editor that owns the pointer, even when key focus remains in the host.
   window.addEventListener('keydown', event => {
@@ -999,6 +1257,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
     stopViewportMotion();
     if (thumbnailFrame !== null) cancelAnimationFrame(thumbnailFrame);
+    endPan();
     ++loadVersion;
     events.abort();
     observer.disconnect();

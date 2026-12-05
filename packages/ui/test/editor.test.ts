@@ -1355,8 +1355,7 @@ describe('embeddable editor', () => {
     element('[data-redo]').click();
     input('100'); escape(slider);
     expect(slider.valueAsNumber).toBe(-100);
-    element('summary[aria-label="More adjustment options"]').click();
-    element('[data-adjustment-reset]').click();
+    element('[data-reset-exposure]').click();
     expect(slider.valueAsNumber).toBe(0);
     element('[data-undo]').click();
     expect(slider.valueAsNumber).toBe(-100);
@@ -1923,5 +1922,70 @@ describe('embeddable editor', () => {
     cleanup.push(next.destroy);
     await next.loadImage(await imageFile('remounted.png'));
     expect(container.querySelector('[data-image-editor]')!.shadowRoot!.querySelector('[data-image-info]')!.textContent).toContain('remounted.png');
+  });
+
+  it('supports crop edge handles and aspect-ratio presets as single undo steps', async () => {
+    const { editor, element, root } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(200, 100));
+    const field = (key: string) => element<HTMLInputElement>(`[data-crop-field="${key}"]`);
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    const edge = root.querySelector('[data-crop-edge="e"] rect:last-child')!;
+    const box = edge.getBoundingClientRect();
+    const preview = canvas.getBoundingClientRect();
+    const scale = root.querySelector('[data-crop-frame]')!.getBoundingClientRect().width / 200;
+    const x = box.left + box.width / 2 - preview.left;
+    const y = box.top + box.height / 2 - preview.top;
+    await commands.uiPointer('down', x, y);
+    await commands.uiPointer('move', x - 40 * scale, y);
+    await commands.uiPointer('up', x - 40 * scale, y);
+    expect(Math.abs(field('width').valueAsNumber - 160)).toBeLessThanOrEqual(1);
+    expect(field('height').valueAsNumber).toBe(100);
+    // Applying a 1:1 ratio fits a centered square and keeps the ratio when resizing via a field.
+    element('[data-crop-ratio="1:1"]').click();
+    expect(element('[data-crop-ratio="1:1"]').getAttribute('aria-pressed')).toBe('true');
+    expect([field('width').valueAsNumber, field('height').valueAsNumber]).toEqual([100, 100]);
+    commitValue(field('width'), '60');
+    expect([field('width').valueAsNumber, field('height').valueAsNumber]).toEqual([60, 60]);
+    element('[data-undo]').click();
+    expect([field('width').valueAsNumber, field('height').valueAsNumber]).toEqual([100, 100]);
+  });
+
+  it('supports keyboard undo/redo, double-click slider reset, Compare original, and zoomed wheel pan', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(200, 100));
+    const compare = element<HTMLButtonElement>('[data-compare]');
+    const natural = element<HTMLButtonElement>('[data-natural-size]');
+    expect(compare.disabled).toBe(true);
+    expect(natural.disabled).toBe(true);
+    element('[data-tool="finetune"]').click();
+    const brightness = element<HTMLInputElement>('[data-brightness-slider]');
+    commitValue(brightness, '160');
+    expect(compare.disabled).toBe(false);
+    expect(element('[data-brightness]').hasAttribute('data-changed')).toBe(true);
+    // Hold Compare to preview the original without modifying history.
+    compare.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    expect(element('[data-compare-badge]').hidden).toBe(false);
+    compare.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    expect(element('[data-compare-badge]').hidden).toBe(true);
+    // Double-click resets the adjustment to neutral as one undo step.
+    brightness.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(brightness.valueAsNumber).toBe(100);
+    // Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z undo and redo outside text fields.
+    const canvas = element<HTMLCanvasElement>('[data-preview]');
+    canvas.focus();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, composed: true, cancelable: true }));
+    expect(brightness.valueAsNumber).toBe(160);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, composed: true, cancelable: true }));
+    expect(brightness.valueAsNumber).toBe(100);
+    // Selection chrome hides outside Annotate, and zoomed wheel pans cleanly.
+    element('[data-tool="annotate"]').click();
+    await drawRectangle(element);
+    expect(element('[data-selection]').hasAttribute('hidden')).toBe(false);
+    element('[data-tool="resize"]').click();
+    expect(element('[data-selection]').hasAttribute('hidden')).toBe(true);
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    zoom.value = '4'; zoom.dispatchEvent(new Event('change'));
+    element('[data-stage]').dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: 20, bubbles: true, cancelable: true }));
+    expect(zoom.value).toBe('4');
   });
 });

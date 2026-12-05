@@ -51,14 +51,6 @@ export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null)
     event.preventDefault();
     commit(true);
   }, listen);
-  form.querySelector('[data-output-reset]')!.addEventListener('click', () => {
-    if (!controls.disabled) {
-      apply(null);
-      const menu = form.querySelector('details')!;
-      menu.open = false;
-      menu.querySelector('summary')!.focus({ preventScroll: true });
-    }
-  }, listen);
 
   return {
     commit,

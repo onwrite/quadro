@@ -520,7 +520,7 @@ describe('embeddable editor', () => {
     await commands.uiPointer('up', canvas.width / 2 - 39, canvas.height / 2 - 29);
     expect(list.selectedId).toBe('');
     expect(list.count).toBe(1);
-    expect(element('[data-shape-controls]').hidden).toBe(true);
+    expect(element('[data-shape-controls]').hidden).toBe(!drawing);
     await expect.poll(() => root.querySelector('[data-line-handles]')!.getAttribute('visibility')).toBe('hidden');
     expect(element<HTMLButtonElement>('[data-redo]').disabled).toBe(false);
     expect(line.getAttribute('aria-pressed')).toBe(String(drawing));
@@ -874,12 +874,65 @@ describe('embeddable editor', () => {
     previewValue(element<HTMLInputElement>('[data-stroke-color]'), '#0000ff');
     await editor.loadImage(imageCanvas());
     element('[data-tool="annotate"]').click();
-    expect(element('[data-shape-controls]').hidden).toBe(true);
+    expect(element('[data-sharpie]').getAttribute('aria-pressed')).toBe('true');
+    expect(element('[data-shape-controls]').hidden).toBe(false);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     await drawRectangle(element, 24, 16);
     expect(width.valueAsNumber).toBe(1);
     expect(element<HTMLInputElement>('[data-stroke-color]').value).toBe('#1de0bc');
     expect(element<HTMLInputElement>('[data-no-fill]').checked).toBe(false);
+  });
+
+  it('defaults Annotate to Sharpie with pre-draw color and width controls and draws freehand paths', async () => {
+    const { editor, root, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(120, 90));
+    element('[data-tool="annotate"]').click();
+    const sharpie = element<HTMLButtonElement>('[data-sharpie]');
+    const shapeControls = element('[data-shape-controls]');
+    const fillControls = element('[data-rectangle-fill-controls]');
+    const strokeColor = element<HTMLInputElement>('[data-stroke-color]');
+    const strokePreset = element<HTMLSelectElement>('[data-stroke-preset]');
+    expect(sharpie.getAttribute('aria-pressed')).toBe('true');
+    expect(shapeControls.hidden).toBe(false);
+    expect(fillControls.hidden).toBe(true);
+    expect(strokeColor.value).toBe('#9378ff');
+    expect(strokePreset.value).toBe('1.5');
+
+    // Change pre-draw Sharpie color and width before drawing without creating an undo entry.
+    commitValue(strokeColor, '#3b82f6');
+    strokePreset.value = '2';
+    strokePreset.dispatchEvent(new Event('change'));
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    await commands.uiPointer('move', cx - 20, cy - 10);
+    await expect.poll(() => root.querySelector('[data-brush-cursor]')!.getAttribute('visibility')).toBe('visible');
+
+    await commands.uiPointer('down', cx - 24, cy - 10);
+    await commands.uiPointer('move', cx, cy + 8);
+    await commands.uiPointer('move', cx + 24, cy - 6);
+    await commands.uiPointer('up', cx + 28, cy + 4);
+
+    const list = annotationState(root);
+    expect(list.count).toBe(1);
+    expect(list.selectedId).not.toBe('');
+    expect(strokeColor.value).toBe('#3b82f6');
+    expect(strokePreset.value).toBe('2');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
+
+    // Restyle the selected Sharpie stroke, undo, and verify Escape disarms Sharpie and hides controls.
+    commitValue(strokeColor, '#ff0000');
+    expect(strokeColor.value).toBe('#ff0000');
+    element('[data-undo]').click();
+    expect(strokeColor.value).toBe('#3b82f6');
+    element('[data-undo]').click();
+    expect(list.count).toBe(0);
+    escape(element('[data-preview]'));
+    expect(sharpie.getAttribute('aria-pressed')).toBe('false');
+    expect(shapeControls.hidden).toBe(true);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
   });
 
   it.each([360, 1100])('edits text on the image without losing the caret, and keeps typing separate from dragging at %spx', async width => {

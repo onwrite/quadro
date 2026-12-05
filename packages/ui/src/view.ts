@@ -91,6 +91,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
       <div class="add-tools">
+        <button data-sharpie class="pill-button" type="button" aria-pressed="false" disabled>${icon('highlight')} Sharpie</button>
         <button data-rectangle class="pill-button" type="button" aria-pressed="false" disabled>${icon('rectangle')} Rectangle</button>
         <button data-line class="pill-button" type="button" aria-pressed="false" disabled>${icon('line')} Line</button>
         <button data-text class="pill-button" type="button" disabled>
@@ -114,24 +115,28 @@ export const view = `<section class="workbench" aria-label="Image editor">
             ${colorPicker('text', 'Text color', '#ffffff')}
           </fieldset>
           <fieldset data-shape-controls class="annotation-controls shape-controls" hidden disabled>
-            <legend class="sr-only">Selected shape style</legend>
-            <label class="width-control">Line width
-              <select data-stroke-preset aria-label="Line width">
-                <option value="1">Extra small</option><option value="2">Small</option><option value="4">Medium small</option><option value="8">Medium</option><option value="12">Medium large</option><option value="16">Large</option><option value="24">Extra large</option><option value="custom">Custom</option>
-              </select>
+            <legend class="sr-only">Shape style</legend>
+            ${colorPicker('stroke', 'Line color', '#9378ff')}
+            <label class="width-control"><span class="control-label">Line width</span>
+              <span class="select-pill">
+                <span data-stroke-preset-label class="select-pill-label">Medium large</span>
+                <svg class="select-pill-chevron" aria-hidden="true" focusable="false" width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1.25 1.25L5 5l3.75-3.75" /></svg>
+                <select data-stroke-preset aria-label="Line width">
+                  <option value="1">Extra small</option><option value="2">Small</option><option value="4">Medium small</option><option value="8">Medium</option><option value="12">Medium large</option><option value="16">Large</option><option value="24">Extra large</option><option value="custom">Custom</option>
+                </select>
+              </span>
             </label>
-            ${colorPicker('stroke', 'Stroke color', '#1de0bc')}
             <label data-custom-width class="custom-width" hidden>Width in pixels
               <input data-stroke-width aria-label="Stroke width" type="number" min="0" step="any" required />
             </label>
             <div data-rectangle-fill-controls class="fill-controls">
-              <label class="fill-toggle"><input data-no-fill aria-label="No fill" type="checkbox" /> No fill</label>
               ${colorPicker('fill', 'Fill color', '#1de0bc')}
+              <label class="fill-toggle"><input data-no-fill aria-label="No fill" type="checkbox" /> No fill</label>
             </div>
           </fieldset>
         </div>
       </div>
-      <p data-scene-empty class="tool-hint">Choose Rectangle or Line and drag on the image, or add text.</p>
+      <p data-scene-empty class="tool-hint">Drag on the image to draw, or choose a shape or text.</p>
       <p data-annotation-hint class="annotation-hint">Drag to move. Drag corners or line endpoints to reshape.</p>
     </aside>
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>

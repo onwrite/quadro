@@ -36,6 +36,14 @@ export interface LineAnnotation extends AnnotationBase {
   readonly stroke: AnnotationStroke;
 }
 
+/** Freehand stroke in local coordinates; rendered with round caps and joins. */
+export interface PathAnnotation extends AnnotationBase {
+  readonly type: 'path';
+  /** One or more finite points. A single point renders a round dot of diameter stroke.width. */
+  readonly points: readonly Point[];
+  readonly stroke: AnnotationStroke;
+}
+
 /** Single-line text in the browser's built-in sans-serif font. */
 export interface TextAnnotation extends AnnotationBase {
   readonly type: 'text';
@@ -49,7 +57,7 @@ export interface TextAnnotation extends AnnotationBase {
 }
 
 /** Serializable leaf nodes. Document array order runs from back to front. */
-export type Annotation = RectangleAnnotation | LineAnnotation | TextAnnotation;
+export type Annotation = RectangleAnnotation | LineAnnotation | PathAnnotation | TextAnnotation;
 
 function copyColor(color: AnnotationColor): AnnotationColor {
   if (
@@ -84,8 +92,8 @@ function assertMappedPoint(point: Point, transform: AffineMatrix): void {
 
 /** @internal Validates and copies a complete leaf, including getter-backed inputs. */
 function copyAnnotation(annotation: Annotation): Annotation {
-  if (annotation.type !== 'rectangle' && annotation.type !== 'line' && annotation.type !== 'text') {
-    throw new TypeError('Annotation type must be rectangle, line, or text.');
+  if (annotation.type !== 'rectangle' && annotation.type !== 'line' && annotation.type !== 'path' && annotation.type !== 'text') {
+    throw new TypeError('Annotation type must be rectangle, line, path, or text.');
   }
   if (typeof annotation.id !== 'string' || annotation.id.trim().length === 0) {
     throw new TypeError('Annotation id must be a non-empty string.');
@@ -137,6 +145,17 @@ function copyAnnotation(annotation: Annotation): Annotation {
       throw new RangeError('Annotation rectangles require a fill or stroke.');
     }
     return Object.freeze({ ...base, type: 'rectangle', rect: Object.freeze({ x, y, width, height }), fill, stroke });
+  }
+  if (annotation.type === 'path') {
+    if (!Array.isArray(annotation.points) || annotation.points.length === 0) {
+      throw new RangeError('Annotation paths require at least one point.');
+    }
+    const points = annotation.points.map((point) => {
+      const copied = copyPoint(point);
+      assertMappedPoint(copied, transform);
+      return copied;
+    });
+    return Object.freeze({ ...base, type: 'path', points: Object.freeze(points), stroke: copyStroke(annotation.stroke) });
   }
   const start = copyPoint(annotation.start);
   const end = copyPoint(annotation.end);
@@ -193,6 +212,14 @@ export function sameAnnotations(left: readonly Annotation[], right: readonly Ann
       return annotation.rect.x === other.rect.x && annotation.rect.y === other.rect.y &&
         annotation.rect.width === other.rect.width && annotation.rect.height === other.rect.height &&
         sameColor(annotation.fill, other.fill) && sameStroke(annotation.stroke, other.stroke);
+    }
+    if (annotation.type === 'path' && other.type === 'path') {
+      return annotation.points.length === other.points.length &&
+        sameStroke(annotation.stroke, other.stroke) &&
+        annotation.points.every((point, pointIndex) => {
+          const otherPoint = other.points[pointIndex]!;
+          return point.x === otherPoint.x && point.y === otherPoint.y;
+        });
     }
     return annotation.type === 'line' && other.type === 'line' &&
       annotation.start.x === other.start.x && annotation.start.y === other.start.y &&

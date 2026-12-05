@@ -6,7 +6,7 @@ import {
   transformPoint,
 } from '@onwrite/quadro-core';
 import type {
-  AffineMatrix, AnnotationColor, ImageAdjustments, ImageDocument, ImageFilter, ImageTransformPlan, Point, Rect, TextAnnotation,
+  AffineMatrix, AnnotationColor, ImageAdjustments, ImageDocument, ImageFilter, ImageTransformPlan, PathAnnotation, Point, Rect, TextAnnotation,
 } from '@onwrite/quadro-core';
 import { prepareAnnotationPaints } from './annotations.js';
 import { setAnnotationFont, textAnnotationBounds } from './text.js';
@@ -82,6 +82,57 @@ function colorStyle(color: AnnotationColor): string {
 function release(canvas: CanvasTarget): void {
   canvas.width = 0;
   canvas.height = 0;
+}
+
+function drawPathAnnotation(
+  context: CanvasContext,
+  annotation: PathAnnotation,
+  viewport: AffineMatrix,
+  footprint: readonly Point[],
+): void {
+  if (annotation.opacity === 0 || annotation.stroke.color.a === 0) return;
+  context.save();
+  try {
+    context.setTransform(viewport.a, viewport.b, viewport.c, viewport.d, viewport.e, viewport.f);
+    context.beginPath();
+    context.moveTo(footprint[0]!.x, footprint[0]!.y);
+    for (const corner of footprint.slice(1)) context.lineTo(corner.x, corner.y);
+    context.closePath();
+    context.clip();
+    const matrix = multiplyMatrices(viewport, annotation.transform);
+    context.setTransform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+    context.globalAlpha = annotation.opacity;
+    const points = annotation.points;
+    const first = points[0]!;
+    const hasLength = points.some((point) => point.x !== first.x || point.y !== first.y);
+    if (!hasLength) {
+      context.fillStyle = colorStyle(annotation.stroke.color);
+      context.beginPath();
+      context.arc(first.x, first.y, annotation.stroke.width / 2, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.strokeStyle = colorStyle(annotation.stroke.color);
+      context.lineWidth = annotation.stroke.width;
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      context.beginPath();
+      context.moveTo(first.x, first.y);
+      if (points.length === 2) {
+        context.lineTo(points[1]!.x, points[1]!.y);
+      } else {
+        for (let index = 1; index < points.length - 1; index++) {
+          const current = points[index]!;
+          const next = points[index + 1]!;
+          context.quadraticCurveTo(current.x, current.y, (current.x + next.x) / 2, (current.y + next.y) / 2);
+        }
+        const last = points[points.length - 1]!;
+        context.lineTo(last.x, last.y);
+      }
+      context.stroke();
+    }
+  } finally {
+    context.restore();
+  }
 }
 
 function drawTextAnnotation(
@@ -332,6 +383,9 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         case 'line':
           finitePoints([annotation.start, annotation.end], matrix);
           break;
+        case 'path':
+          finitePoints(annotation.points, matrix);
+          break;
         case 'text':
           finitePoints(corners(textAnnotationBounds(annotation)), matrix);
           break;
@@ -399,9 +453,17 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         context.drawImage(sampled.image, x, y, width, height, x, y, width, height);
       }
       context.setTransform(viewport.a, viewport.b, viewport.c, viewport.d, viewport.e, viewport.f);
+      const drawnPaths = new Set<string>();
       for (const paint of paints) {
         if (paint.text) {
           drawTextAnnotation(context, paint.text, viewport, footprint, paint.clipText);
+          continue;
+        }
+        if (paint.path) {
+          if (!drawnPaths.has(paint.id)) {
+            drawnPaths.add(paint.id);
+            drawPathAnnotation(context, paint.path, viewport, footprint);
+          }
           continue;
         }
         context.globalAlpha = paint.opacity;

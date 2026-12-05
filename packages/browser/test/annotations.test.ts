@@ -3,7 +3,7 @@ import {
   createImageDocument, identityMatrix, multiplyMatrices, rotationMatrix, scaleMatrix,
   translationMatrix, updateImageGeometry,
 } from '@onwrite/quadro-core';
-import type { Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, Rect } from '@onwrite/quadro-core';
+import type { Annotation, AnnotationColor, LineAnnotation, PathAnnotation, RectangleAnnotation, Rect } from '@onwrite/quadro-core';
 import { createCanvasRenderer, hitTestAnnotation } from '../src/index.js';
 import type { CanvasTarget } from '../src/index.js';
 
@@ -201,6 +201,49 @@ describe('annotation pixels', () => {
     renderer.render(target, wide);
     expect(pixels(target)[4 * 8 + 4]).toEqual([0, 0, 255, 255]);
     expect(pixels(target)[4 * 8]).toEqual(clear);
+  });
+
+  it('renders curved and single-dot freehand paths identically in preview and PNG export with crop clipping', async () => {
+    const { renderer, source } = await fixture(16, 16);
+    const stroke: PathAnnotation = {
+      type: 'path', id: 'stroke',
+      points: [{ x: 2, y: 4 }, { x: 8, y: 4 }, { x: 12, y: 10 }],
+      transform: identityMatrix(), opacity: 1,
+      stroke: { color: red, width: 3 },
+    };
+    const dot: PathAnnotation = {
+      type: 'path', id: 'dot',
+      points: [{ x: 4, y: 12 }],
+      transform: identityMatrix(), opacity: 1,
+      stroke: { color: blue, width: 4 },
+    };
+    const doc = createImageDocument(source, {}, [stroke, dot]);
+    const target = canvas(16, 16);
+    renderer.render(target, doc);
+    const frame = pixels(target);
+    expect(frame[4 * 16 + 4]).toEqual([255, 0, 0, 255]);
+    expect(frame[12 * 16 + 4]).toEqual([0, 0, 255, 255]);
+    expect(frame[14 * 16 + 14]).toEqual(clear);
+    expect(pixels(await decode(await renderer.exportPng(doc)))).toEqual(frame);
+
+    const cropped = updateImageGeometry(doc, { crop: { x: 0, y: 0, width: 8, height: 8 } });
+    const croppedTarget = canvas(8, 8);
+    renderer.render(croppedTarget, cropped);
+    expect(pixels(croppedTarget)[4 * 8 + 4]).toEqual([255, 0, 0, 255]);
+    expect(pixels(await decode(await renderer.exportPng(cropped)))).toEqual(pixels(croppedTarget));
+
+    // A multi-point translucent path must be stroked once, not accumulated per segment.
+    const translucent: PathAnnotation = {
+      type: 'path', id: 'translucent',
+      points: [{ x: 2, y: 8 }, { x: 6, y: 8 }, { x: 10, y: 8 }, { x: 14, y: 8 }],
+      transform: identityMatrix(), opacity: 1,
+      stroke: { color: { ...red, a: 0.5 }, width: 4 },
+    };
+    const alphaTarget = canvas(16, 16);
+    renderer.render(alphaTarget, createImageDocument(source, {}, [translucent]));
+    const centerAlpha = pixels(alphaTarget)[8 * 16 + 8]![3]!;
+    expect(centerAlpha).toBeGreaterThanOrEqual(120);
+    expect(centerAlpha).toBeLessThanOrEqual(136);
   });
 
   it('validates restored nodes and composed vertex overflow before clearing a valid frame', async () => {

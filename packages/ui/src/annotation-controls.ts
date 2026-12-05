@@ -1,12 +1,14 @@
 import type {
-  Annotation, AnnotationColor, LineAnnotation, RectangleAnnotation, TextAnnotation,
+  Annotation, AnnotationColor, LineAnnotation, PathAnnotation, RectangleAnnotation, TextAnnotation,
 } from '@onwrite/quadro-core';
 import { planImageTransform } from '@onwrite/quadro-core';
 import { measureAnnotationText } from '@onwrite/quadro-browser';
 import type { EditorController } from '@onwrite/quadro-browser';
 import { bindColorPicker } from './color-picker.js';
+import type { DrawingStyle, DrawingTool } from './drawing.js';
 
 export const defaultShapeColor: AnnotationColor = { r: 29, g: 224, b: 188, a: 1 };
+export const defaultSharpieColor: AnnotationColor = { r: 147, g: 120, b: 255, a: 1 };
 export const defaultShapeFill: AnnotationColor = { ...defaultShapeColor, a: 0.18 };
 const strokeWidthFactors = [.25, .5, .75, 1, 1.5, 2, 3];
 
@@ -30,12 +32,13 @@ function fromHex(hex: string, alpha: number): AnnotationColor {
   };
 }
 
-/** One transaction owner for the selected annotation's text and paint controls. */
+/** One transaction owner for the selected annotation's text and paint controls, plus pre-draw styling when a tool is armed. */
 export function bindAnnotationControls(
   panel: HTMLElement,
   editor: EditorController,
   onError: (error: unknown) => void,
-  onStyleChange: (tool: 'line' | 'rectangle', change: ShapeStyleChange) => void = () => {},
+  onStyleChange: (tool: DrawingTool, change: ShapeStyleChange) => void = () => {},
+  getArmedTool: () => { tool: DrawingTool; style: Readonly<DrawingStyle> } | null = () => null,
 ) {
   const textControls = panel.querySelector<HTMLFieldSetElement>('[data-text-controls]')!;
   const shapeControls = panel.querySelector<HTMLFieldSetElement>('[data-shape-controls]')!;
@@ -46,6 +49,7 @@ export function bindAnnotationControls(
   const textAlphaInput = panel.querySelector<HTMLInputElement>('[data-text-alpha]')!;
   const strokeWidthInput = panel.querySelector<HTMLInputElement>('[data-stroke-width]')!;
   const strokePreset = panel.querySelector<HTMLSelectElement>('[data-stroke-preset]')!;
+  const strokePresetLabel = panel.querySelector<HTMLElement>('[data-stroke-preset-label]')!;
   const customWidthControl = panel.querySelector<HTMLElement>('[data-custom-width]')!;
   const strokeColorInput = panel.querySelector<HTMLInputElement>('[data-stroke-color]')!;
   const strokeAlphaInput = panel.querySelector<HTMLInputElement>('[data-stroke-alpha]')!;
@@ -60,6 +64,7 @@ export function bindAnnotationControls(
   let editingField: HTMLInputElement | null = null;
   let customWidth = false;
   let selectedId: string | null = null;
+  let lastArmedTool: DrawingTool | null = null;
 
   function getSelectedAnnotation(): Annotation | null {
     const state = editor.state;
@@ -74,16 +79,23 @@ export function bindAnnotationControls(
     }
 
     const annotation = getSelectedAnnotation();
-    if (selectedId !== annotation?.id) {
+    const armed = annotation === null ? getArmedTool() : null;
+    if (selectedId !== annotation?.id || (annotation === null && lastArmedTool !== (armed?.tool ?? null))) {
       customWidth = false;
       selectedId = annotation?.id ?? null;
+      lastArmedTool = armed?.tool ?? null;
       for (const picker of colorPickers) picker.close();
     }
     const busy = editor.state.isTransactionActive && editingField === null;
     textControls.hidden = annotation?.type !== 'text';
-    shapeControls.hidden = annotation === null || annotation.type === 'text';
-    textControls.disabled = shapeControls.disabled = annotation === null || busy;
-    if (!annotation) { syncPickers(); return; }
+    shapeControls.hidden = annotation !== null ? annotation.type === 'text' : armed === null;
+    textControls.disabled = annotation === null || busy;
+    shapeControls.disabled = (annotation === null && armed === null) || busy;
+    if (!annotation) {
+      if (armed) syncArmedStyle(armed.tool, armed.style);
+      syncPickers();
+      return;
+    }
 
     if (annotation.type !== 'text') {
       syncShapeControls(annotation);
@@ -109,7 +121,38 @@ export function bindAnnotationControls(
     for (const picker of colorPickers) picker.sync();
   }
 
-  function syncShapeControls(annotation: RectangleAnnotation | LineAnnotation): void {
+  function syncWidthPreset(base: number, currentValue: number): void {
+    let matchingPreset = 'custom';
+    for (const [index, factor] of strokeWidthFactors.entries()) {
+      const option = strokePreset.options[index]!;
+      option.value = String(Number((base * factor).toPrecision(10)));
+      if (Math.abs(Number(option.value) - currentValue) <= base * 1e-8) matchingPreset = option.value;
+    }
+    strokePreset.value = customWidth ? 'custom' : matchingPreset;
+    strokePresetLabel.textContent = strokePreset.selectedOptions[0]?.textContent ?? '';
+    customWidthControl.hidden = strokePreset.value !== 'custom';
+  }
+
+  function syncArmedStyle(tool: DrawingTool, style: Readonly<DrawingStyle>): void {
+    shapeControls.dataset.kind = tool;
+    const { width, height } = planImageTransform(editor.state.document).outputSize;
+    const base = Math.max(1, Math.min(width, height) * .008);
+    const pixels = 'factor' in style.width ? Number((base * style.width.factor).toPrecision(10)) : style.width.pixels;
+    if (editingField !== strokeWidthInput) strokeWidthInput.value = String(pixels);
+    syncWidthPreset(base, Number(strokeWidthInput.value));
+    if (editingField !== strokeColorInput) strokeColorInput.value = toHex(style.stroke);
+    if (editingField !== strokeAlphaInput) strokeAlphaInput.value = String(style.stroke.a * 100);
+    fillControls.hidden = tool !== 'rectangle';
+    if (tool !== 'rectangle') return;
+    if (editingField !== fillColorInput) fillColorInput.value = toHex(style.fill);
+    if (editingField !== fillAlphaInput) fillAlphaInput.value = String(style.fill.a * 100);
+    if (editingField !== noFillInput) noFillInput.checked = !style.fillEnabled;
+    fillColorInput.disabled = !style.fillEnabled;
+    fillAlphaInput.disabled = !style.fillEnabled;
+    noFillInput.disabled = false;
+  }
+
+  function syncShapeControls(annotation: RectangleAnnotation | LineAnnotation | PathAnnotation): void {
     shapeControls.dataset.kind = annotation.type;
     if (editingField !== strokeWidthInput) {
       strokeWidthInput.value = annotation.stroke ? String(annotation.stroke.width) : '';
@@ -119,14 +162,7 @@ export function bindAnnotationControls(
     // Keep presets proportional to the image, including scaled annotations.
     const scale = Math.sqrt(Math.hypot(a, b)) * Math.sqrt(Math.hypot(c, d));
     const base = Math.max(1, Math.min(width, height) * .008) / scale;
-    let matchingPreset = 'custom';
-    for (const [index, factor] of strokeWidthFactors.entries()) {
-      const option = strokePreset.options[index]!;
-      option.value = String(Number((base * factor).toPrecision(10)));
-      if (Math.abs(Number(option.value) - Number(strokeWidthInput.value)) <= base * 1e-8) matchingPreset = option.value;
-    }
-    strokePreset.value = customWidth ? 'custom' : matchingPreset;
-    customWidthControl.hidden = strokePreset.value !== 'custom';
+    syncWidthPreset(base, Number(strokeWidthInput.value));
     if (editingField !== strokeColorInput) {
       strokeColorInput.value = toHex(annotation.stroke?.color ?? defaultShapeColor);
     }
@@ -202,6 +238,34 @@ export function bindAnnotationControls(
     }
   }
 
+  function applyArmedEdit(tool: DrawingTool, field: HTMLInputElement): void {
+    if (!field.validity.valid) return;
+    if (field === strokeWidthInput) {
+      const width = strokeWidthInput.valueAsNumber;
+      if (!Number.isFinite(width) || width <= 0) return;
+      const factor = strokeWidthFactors[strokePreset.selectedIndex];
+      onStyleChange(tool, { property: 'width', value: factor !== undefined && !customWidth ? { factor } : { pixels: width } });
+    } else if (field === strokeColorInput) {
+      const { r, g, b } = fromHex(strokeColorInput.value, 1);
+      onStyleChange(tool, { property: 'strokeColor', value: { r, g, b } });
+    } else if (field === strokeAlphaInput) {
+      onStyleChange(tool, { property: 'strokeAlpha', value: strokeAlphaInput.valueAsNumber / 100 });
+    } else if (tool === 'rectangle') {
+      if (field === fillColorInput) {
+        const { r, g, b } = fromHex(fillColorInput.value, 1);
+        lastFill = { ...lastFill, r, g, b };
+        onStyleChange('rectangle', { property: 'fillColor', value: { r, g, b } });
+      } else if (field === fillAlphaInput) {
+        const alpha = fillAlphaInput.valueAsNumber / 100;
+        lastFill = { ...lastFill, a: alpha };
+        onStyleChange('rectangle', { property: 'fillAlpha', value: alpha });
+      } else if (field === noFillInput) {
+        onStyleChange('rectangle', { property: 'fillEnabled', value: !noFillInput.checked });
+      }
+    }
+    syncControls();
+  }
+
   function readTextEdit(annotation: TextAnnotation, field: HTMLInputElement): TextAnnotation {
     if (field === contentInput) {
       return { ...annotation, text: contentInput.value };
@@ -215,7 +279,7 @@ export function bindAnnotationControls(
       : fromHex(colorInput.value, annotation.fill.a) };
   }
 
-  function readShapeEdit(annotation: RectangleAnnotation | LineAnnotation, field: HTMLInputElement): Annotation {
+  function readShapeEdit(annotation: RectangleAnnotation | LineAnnotation | PathAnnotation, field: HTMLInputElement): Annotation {
     if (field === strokeWidthInput || field === strokeColorInput || field === strokeAlphaInput) {
       const stroke = annotation.stroke ?? { color: defaultShapeColor, width: 1 };
       if (field === strokeWidthInput) {
@@ -244,7 +308,12 @@ export function bindAnnotationControls(
     if (field.matches(':disabled')) return;
     field.setCustomValidity('');
     const annotation = getSelectedAnnotation();
-    if (!annotation || (editor.state.isTransactionActive && editingField === null)) return;
+    if (!annotation) {
+      const armed = getArmedTool();
+      if (armed && !editor.state.isTransactionActive) applyArmedEdit(armed.tool, field);
+      return;
+    }
+    if (editor.state.isTransactionActive && editingField === null) return;
 
     if (editingField !== null && editingField !== field) {
       // Finishing the previous field publishes state and resets inactive inputs.
@@ -301,6 +370,7 @@ export function bindAnnotationControls(
 
   strokePreset.addEventListener('change', () => runSafely(() => {
     customWidth = strokePreset.value === 'custom';
+    strokePresetLabel.textContent = strokePreset.selectedOptions[0]?.textContent ?? '';
     customWidthControl.hidden = !customWidth;
     if (customWidth) { strokeWidthInput.focus({ preventScroll: true }); return; }
     strokeWidthInput.value = strokePreset.value;
@@ -315,6 +385,7 @@ export function bindAnnotationControls(
   syncControls();
   return {
     get isEditing(): boolean { return editingField !== null; },
+    sync: syncControls,
     setText(value: string): void {
       contentInput.value = value;
       updateAnnotation(contentInput);

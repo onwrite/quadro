@@ -4,7 +4,7 @@ import {
   planImageTransform, removeAnnotation, reorderAnnotation, rotationMatrix, scaleMatrix,
   transformPoint, translationMatrix, updateAnnotation, updateImageGeometry,
 } from '../src/index.js';
-import type { Annotation, ImageDocument, ImageGeometry, LineAnnotation, RectangleAnnotation, TextAnnotation } from '../src/index.js';
+import type { Annotation, ImageDocument, ImageGeometry, LineAnnotation, PathAnnotation, RectangleAnnotation, TextAnnotation } from '../src/index.js';
 
 const source = { id: 'original', width: 400, height: 300 };
 
@@ -28,6 +28,15 @@ function line(id = 'line'): LineAnnotation {
 function text(): TextAnnotation {
   return { type: 'text', id: 'text', text: 'Olá 世界', position: { x: 5, y: 8 }, fontSize: 24,
     fill: { r: 245, g: 220, b: 200, a: 0.8 }, opacity: 0.75, transform: translationMatrix(30, 40) };
+}
+
+function path(id = 'path'): PathAnnotation {
+  return {
+    type: 'path', id,
+    points: [{ x: 0, y: 0 }, { x: 10, y: 6 }, { x: 18, y: 2 }],
+    transform: translationMatrix(40, 50), opacity: 0.9,
+    stroke: { color: { r: 255, g: 134, b: 27, a: 1 }, width: 6 },
+  };
 }
 
 describe('annotation documents', () => {
@@ -109,6 +118,9 @@ describe('annotation documents', () => {
     { name: 'coordinate overflow', node: {
       ...rectangle(), transform: scaleMatrix(2), rect: { x: 1e308, y: 0, width: 1, height: 1 },
     } },
+    { name: 'empty path', node: { ...path(), points: [] } },
+    { name: 'non-finite path point', node: { ...path(), points: [{ x: 0, y: 0 }, { x: NaN, y: 5 }] } },
+    { name: 'invalid path stroke', node: { ...path(), stroke: { ...path().stroke, width: 0 } } },
   ])('rejects malformed scene data: $name', ({ node }) => {
     expect(() => createImageDocument(source, {}, [node as Annotation])).toThrow();
   });
@@ -238,6 +250,54 @@ describe('text annotations', () => {
       expect(actual.y).toBeCloseTo(expected.y, 8);
     }
     expect(node).toMatchObject({ text: text().text, position: text().position, fontSize: 24, fill: text().fill });
+  });
+});
+
+describe('path annotations', () => {
+  it('copies and freezes path points and stroke, supporting single-point dots and serialization', () => {
+    const input = path();
+    const document = createImageDocument(source, {}, [input]);
+    Reflect.set(input.points[0]!, 'x', 999);
+    Reflect.set(input.stroke.color, 'r', 0);
+    const node = document.annotations[0]!;
+    expect(node).toEqual(path());
+    if (node.type !== 'path') throw new Error('Expected path.');
+    expect(Reflect.set(node.points, '0', { x: 1, y: 1 })).toBe(false);
+    expect(Reflect.set(node.points[0]!, 'y', 10)).toBe(false);
+    expect(Reflect.set(node.stroke, 'width', 20)).toBe(false);
+    expect(createImageHistory(JSON.parse(JSON.stringify(document)) as ImageDocument).document).toEqual(document);
+    const dot = updateAnnotation(document, { ...node, points: [{ x: 4, y: 7 }] });
+    expect(dot.annotations[0]).toMatchObject({ points: [{ x: 4, y: 7 }] });
+  });
+
+  it('anchors path points to source content through crop, rotation, flip, and resize and tracks history edits', () => {
+    const original = createImageDocument(source, {}, [path()]);
+    const edited = updateImageGeometry(original, {
+      crop: { x: 10, y: 20, width: 250, height: 200 },
+      rotation: 0.35, flipX: true, outputSize: { width: 200, height: 150 },
+    });
+    const node = edited.annotations[0]!;
+    if (node.type !== 'path') throw new Error('Expected path.');
+    const outputToSource = planImageTransform(edited).outputToSource;
+    for (const point of path().points) {
+      const expected = transformPoint(point, path().transform);
+      const actual = transformPoint(transformPoint(point, node.transform), outputToSource);
+      expect(actual.x).toBeCloseTo(expected.x, 8);
+      expect(actual.y).toBeCloseTo(expected.y, 8);
+    }
+    expect(node.stroke).toEqual(path().stroke);
+
+    const history = createImageHistory(original);
+    const baseline = history.document;
+    const extended = history.commit(updateAnnotation(baseline, {
+      ...path(),
+      points: [...path().points, { x: 25, y: 10 }],
+    }));
+    expect(extended).not.toBe(baseline);
+    expect(history.undo()).toBe(baseline);
+    expect(history.commit(JSON.parse(JSON.stringify(baseline)) as ImageDocument)).toBe(baseline);
+    expect(history.canRedo).toBe(true);
+    expect(history.redo()).toBe(extended);
   });
 });
 

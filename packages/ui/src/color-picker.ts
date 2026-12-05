@@ -2,11 +2,11 @@ const palette = [
   ['White', '#ffffff'], ['Silver', '#d4d4d4'], ['Gray', '#888888'], ['Black', '#000000'],
   ['Navy', '#153858'], ['Blue', '#087bdf'], ['Sky', '#7ddcf7'], ['Turquoise', '#31c2c4'], ['Teal', '#1de0bc'],
   ['Green', '#3f9974'], ['Lime', '#31c844'], ['Yellow', '#ffdf28'], ['Orange', '#ff861b'],
-  ['Red', '#ff4444'], ['Rose', '#9f205a'], ['Pink', '#f210ad'], ['Purple', '#ac18d3'],
+  ['Red', '#ff4444'], ['Rose', '#9f205a'], ['Pink', '#f210ad'], ['Purple', '#9378ff'],
 ] as const;
 
 export function colorPicker(key: string, label: string, initial: string): string {
-  return `<div class="color-control" data-color-picker>
+  return `<div class="color-control" data-color-picker="${key}">
     <span class="color-label">${label}</span>
     <button data-color-trigger type="button" class="color-trigger" aria-label="${label}" aria-haspopup="dialog" aria-expanded="false" style="--picked-color: ${initial}"><span class="color-chip"></span><span data-color-label>${initial}</span></button>
     <div data-color-popover class="color-popover" popover="auto" role="dialog" aria-label="${label} picker">

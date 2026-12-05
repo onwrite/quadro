@@ -7,6 +7,17 @@ const outlineGap = 4;
 /** Matches the editor's --selection value; SVG attributes cannot read CSS variables. */
 const selectionColor = '#8b7bff';
 
+function pathBounds(points: readonly Point[], halfStroke: number): Rect {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y > maxY) maxY = point.y;
+  }
+  return { x: minX - halfStroke, y: minY - halfStroke, width: Math.max(0, maxX - minX) + halfStroke * 2, height: Math.max(0, maxY - minY) + halfStroke * 2 };
+}
+
 /** Position a native button in CSS pixels, independently of image zoom or density. */
 export function positionSelectionDelete(
   button: HTMLButtonElement,
@@ -27,6 +38,8 @@ export function positionSelectionDelete(
   if (node.type === 'line') {
     const start = transformPoint(node.start, matrix), end = transformPoint(node.end, matrix);
     bounds = { x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
+  } else if (node.type === 'path') {
+    bounds = transformRect(pathBounds(node.points, node.stroke.width / 2), matrix);
   } else {
     const local = node.type === 'rectangle' ? node.rect : measureAnnotationText(node.text, node.fontSize);
     bounds = transformRect(node.type === 'text'
@@ -63,6 +76,9 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
         <ellipse fill="transparent" stroke-width="0" pointer-events="visible" />
         <ellipse fill="white" stroke="${selectionColor}" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
       </g>`).join('')}
+    </g><g data-brush-cursor visibility="hidden" pointer-events="none">
+      <ellipse fill="none" stroke="rgba(0,0,0,.55)" stroke-width="3" vector-effect="non-scaling-stroke" />
+      <ellipse fill="none" stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" />
     </g></g>`;
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
@@ -128,6 +144,10 @@ export function createSelectionOverlay(svg: SVGSVGElement) {
         box = { x: node.rect.x - x, y: node.rect.y - y, width: node.rect.width + x * 2, height: node.rect.height + y * 2 };
         const right = box.x + box.width, bottom = box.y + box.height;
         handlePoints = { nw: { x: box.x, y: box.y }, ne: { x: right, y: box.y }, se: { x: right, y: bottom }, sw: { x: box.x, y: bottom } };
+      } else if (node.type === 'path') {
+        const raw = pathBounds(node.points, node.stroke.width / 2);
+        const gx = gap(1, 0), gy = gap(0, 1);
+        box = { x: raw.x - gx, y: raw.y - gy, width: raw.width + gx * 2, height: raw.height + gy * 2 };
       } else {
         const text = measureAnnotationText(node.text, node.fontSize);
         box = { ...text, x: text.x + node.position.x, y: text.y + node.position.y };

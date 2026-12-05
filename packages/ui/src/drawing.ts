@@ -1,11 +1,18 @@
 import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, transformPoint } from '@onwrite/quadro-core';
-import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, Point, RectangleAnnotation } from '@onwrite/quadro-core';
+import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, PathAnnotation, Point, RectangleAnnotation } from '@onwrite/quadro-core';
 import type { EditorController } from '@onwrite/quadro-browser';
 import { hitTestAnnotation } from '@onwrite/quadro-browser';
-import { defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
+import { defaultSharpieColor, defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 import type { ShapeStyleChange } from './annotation-controls.js';
 
-export type DrawingTool = 'line' | 'rectangle';
+export type DrawingTool = 'path' | 'line' | 'rectangle';
+
+export interface DrawingStyle {
+  width: { factor: number } | { pixels: number };
+  stroke: AnnotationColor;
+  fill: AnnotationColor;
+  fillEnabled: boolean;
+}
 
 type Gesture = {
   pointerId: number;
@@ -16,6 +23,8 @@ type Gesture = {
   tool: DrawingTool;
   id: string;
   start: Point;
+  points: Point[];
+  lastScreen: Point;
   stroke: AnnotationStroke;
   fill: AnnotationColor | null;
   hasDraft: boolean;
@@ -23,7 +32,7 @@ type Gesture = {
   plan: ReturnType<typeof planImageTransform>;
 });
 
-/** Drags on visible annotations move them; empty image space starts a shape. */
+/** Drags on visible annotations move them; empty image space starts a shape or Sharpie stroke. */
 export function bindShapeDrawing(
   svg: SVGSVGElement,
   editor: EditorController,
@@ -32,16 +41,13 @@ export function bindShapeDrawing(
   onToolChange: (tool: DrawingTool | null) => void,
 ) {
   const events = new AbortController();
+  const brushCursor = svg.querySelector<SVGGElement>('[data-brush-cursor]');
   let tool: DrawingTool | null = null;
   let disposed = false;
   let gesture: Gesture | null = null;
   // Explicit choices survive selection, history, and tool changes within this image.
-  const styles: Record<DrawingTool, {
-    width: { factor: number } | { pixels: number };
-    stroke: AnnotationColor;
-    fill: AnnotationColor;
-    fillEnabled: boolean;
-  }> = {
+  const styles: Record<DrawingTool, DrawingStyle> = {
+    path: { width: { factor: 1.5 }, stroke: defaultSharpieColor, fill: defaultShapeFill, fillEnabled: false },
     line: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: false },
     rectangle: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: true },
   };
@@ -56,6 +62,54 @@ export function bindShapeDrawing(
       case 'fillAlpha': style.fill = { ...style.fill, a: change.value }; break;
       case 'fillEnabled': style.fillEnabled = change.value; break;
     }
+  }
+
+  function getStyle(type: DrawingTool): Readonly<DrawingStyle> {
+    return styles[type];
+  }
+
+  function hideBrush(): void {
+    brushCursor?.setAttribute('visibility', 'hidden');
+    svg.removeAttribute('data-brush-visible');
+  }
+
+  function updateBrush(clientX: number, clientY: number): void {
+    if (!brushCursor || disposed || tool !== 'path' || gesture?.action === 'move') {
+      hideBrush();
+      return;
+    }
+    const screen = svg.getScreenCTM();
+    if (!svg.isConnected || !screen) { hideBrush(); return; }
+    try {
+      const viewport = getViewport();
+      const matrix = multiplyMatrices(screen, viewport);
+      const output = transformPoint({ x: clientX, y: clientY }, invertMatrix(matrix));
+      const plan = planImageTransform(editor.state.document);
+      const source = transformPoint(output, plan.outputToSource);
+      const crop = plan.sourceRect;
+      if (source.x < crop.x || source.y < crop.y || source.x > crop.x + crop.width || source.y > crop.y + crop.height) {
+        hideBrush();
+        return;
+      }
+      const style = styles.path;
+      const width = 'factor' in style.width
+        ? Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * .008) * style.width.factor
+        : style.width.pixels;
+      const center = transformPoint(output, viewport);
+      const rx = Math.max(2, Math.hypot(viewport.a, viewport.b) * width / 2);
+      const ry = Math.max(2, Math.hypot(viewport.c, viewport.d) * width / 2);
+      const { r, g, b, a } = style.stroke;
+      const fill = `rgb(${r} ${g} ${b} / ${Math.max(0.25, a)})`;
+      for (const [index, ellipse] of Array.from(brushCursor.querySelectorAll('ellipse')).entries()) {
+        ellipse.setAttribute('cx', String(center.x));
+        ellipse.setAttribute('cy', String(center.y));
+        ellipse.setAttribute('rx', String(rx));
+        ellipse.setAttribute('ry', String(ry));
+        if (index === 1) ellipse.setAttribute('fill', fill);
+      }
+      brushCursor.setAttribute('visibility', 'visible');
+      svg.setAttribute('data-brush-visible', '');
+    } catch { hideBrush(); }
   }
 
   function mapping(): AffineMatrix {
@@ -91,6 +145,7 @@ export function bindShapeDrawing(
     tool = value;
     if (tool) svg.setAttribute('data-drawing-shape', tool);
     else svg.removeAttribute('data-drawing-shape');
+    if (tool !== 'path') hideBrush();
     if (tool) editor.selectAnnotation(null);
     onToolChange(tool);
   }
@@ -122,6 +177,7 @@ export function bindShapeDrawing(
       const common = { pointerId: event.pointerId, previousSelection: editor.state.selectedAnnotationId, mapping: matrix };
       if (hitTestAnnotation(editor.state.document, point, hitOptions) !== null) {
         gesture = { ...common, action: 'move' };
+        hideBrush();
         // Use the controller's drag semantics and history, including zoom/density mapping.
         editor.beginAnnotationDrag(point, hitOptions);
       } else {
@@ -130,11 +186,13 @@ export function bindShapeDrawing(
           ? Math.max(1, Math.min(plan.outputSize.width, plan.outputSize.height) * .008) * style.width.factor
           : style.width.pixels;
         gesture = { ...common, action: 'draw', tool, id: crypto.randomUUID(), start,
+          points: [start], lastScreen: point,
           stroke: { color: style.stroke, width }, fill: style.fillEnabled ? style.fill : null,
           hasDraft: false, inverse, plan };
         // A starting point has no area or length; wait for a valid drag to add it.
         editor.beginTransaction();
         if (gesture) editor.selectAnnotation(null);
+        if (tool === 'path') updateBrush(event.clientX, event.clientY);
       }
       if (!gesture) return;
       svg.setPointerCapture(event.pointerId);
@@ -170,6 +228,31 @@ export function bindShapeDrawing(
         return;
       }
       const end = endpoint(event, current);
+      if (current.tool === 'path') {
+        updateBrush(event.clientX, event.clientY);
+        const step = Math.hypot(event.clientX - current.lastScreen.x, event.clientY - current.lastScreen.y);
+        if (step >= 2 || (commit && current.hasDraft && step > 0)) {
+          current.points.push(end);
+          current.lastScreen = { x: event.clientX, y: event.clientY };
+        }
+        const shouldPaint = current.points.length >= 2 || (commit && current.previousSelection === null);
+        if (shouldPaint) {
+          const pathShape: PathAnnotation = {
+            id: current.id, transform: identityMatrix(), opacity: 1,
+            type: 'path', points: current.points, stroke: current.stroke,
+          };
+          if (current.hasDraft) editor.updateAnnotation(pathShape);
+          else {
+            current.hasDraft = true;
+            editor.addAnnotation(pathShape);
+          }
+          if (gesture !== current) return;
+          if (commit) editor.selectAnnotation(pathShape.id);
+        }
+        event.preventDefault();
+        if (commit && gesture === current) finish(true);
+        return;
+      }
       const startScreen = transformPoint(current.start, matrix);
       const endScreen = transformPoint(end, matrix);
       const dx = end.x - current.start.x;
@@ -206,7 +289,11 @@ export function bindShapeDrawing(
 
   const listen = { signal: events.signal };
   svg.addEventListener('pointerdown', down, listen);
-  svg.addEventListener('pointermove', event => update(event, false), listen);
+  svg.addEventListener('pointermove', event => {
+    if (gesture) update(event, false);
+    else if (tool === 'path' && event.pointerType !== 'touch') updateBrush(event.clientX, event.clientY);
+  }, listen);
+  svg.addEventListener('pointerleave', hideBrush, listen);
   svg.addEventListener('pointerup', event => { if (event.button === 0) update(event, true); }, listen);
   const aborted = (event: PointerEvent): void => { if (gesture?.pointerId === event.pointerId) cancel(); };
   svg.addEventListener('pointercancel', aborted, listen);
@@ -214,7 +301,7 @@ export function bindShapeDrawing(
   svg.ownerDocument.addEventListener('lostpointercapture', event => {
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) aborted(event);
   }, { ...listen, capture: true });
-  svg.ownerDocument.defaultView?.addEventListener('blur', cancel, listen);
+  svg.ownerDocument.defaultView?.addEventListener('blur', () => { hideBrush(); cancel(); }, listen);
   svg.getRootNode().addEventListener('keydown', event => {
     const key = event as KeyboardEvent;
     if (key.key === 'Escape' && tool !== null && !key.defaultPrevented && !key.isComposing) {
@@ -227,12 +314,14 @@ export function bindShapeDrawing(
     get tool(): DrawingTool | null { return tool; },
     setTool,
     setStyle,
+    getStyle,
     cancel,
     dispose(): void {
       if (disposed) return;
       disposed = true;
       events.abort();
       unsubscribe();
+      hideBrush();
       cancel();
       tool = null;
       svg.removeAttribute('data-drawing-shape');

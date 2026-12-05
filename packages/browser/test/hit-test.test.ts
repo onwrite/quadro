@@ -3,7 +3,7 @@ import {
   createImageDocument, identityMatrix, multiplyMatrices, planImageTransform,
   rotationMatrix, scaleMatrix, transformPoint, translationMatrix, updateImageGeometry,
 } from '@onwrite/quadro-core';
-import type { Annotation, AffineMatrix, ImageDocument, LineAnnotation, RectangleAnnotation } from '@onwrite/quadro-core';
+import type { Annotation, AffineMatrix, ImageDocument, LineAnnotation, PathAnnotation, RectangleAnnotation } from '@onwrite/quadro-core';
 import { hitTestAnnotation } from '../src/index.js';
 
 const source = { id: 'original', width: 100, height: 100 };
@@ -86,6 +86,32 @@ describe('annotation hit-testing', () => {
     expect(hitTestAnnotation(scene, { x: 40.4, y: 20 })).toBeNull();
     expect(hitTestAnnotation(scene, { x: 40.4, y: 20 }, { tolerance: 0.5 })).toBe('line');
     expect(hitTestAnnotation(scene, { x: 19.6, y: 20 })).toBeNull();
+  });
+
+  it('hits freehand paths along segments and round caps without hitting enclosed empty interiors', () => {
+    const curve: PathAnnotation = {
+      type: 'path', id: 'sharpie',
+      points: [{ x: 10, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 40 }],
+      transform: identityMatrix(), opacity: 1,
+      stroke: { color, width: 6 },
+    };
+    const scene = document(curve);
+    expect(hitTestAnnotation(scene, { x: 25, y: 10 })).toBe('sharpie');
+    expect(hitTestAnnotation(scene, { x: 40, y: 25 })).toBe('sharpie');
+    // Rounded end cap extends by half stroke width (3px) past (10, 10).
+    expect(hitTestAnnotation(scene, { x: 7.5, y: 10 })).toBe('sharpie');
+    expect(hitTestAnnotation(scene, { x: 6.5, y: 10 })).toBeNull();
+    // Empty corner interior is not filled.
+    expect(hitTestAnnotation(scene, { x: 20, y: 28 })).toBeNull();
+    // Single-point dot path is hit-testable within its radius.
+    const dot: PathAnnotation = {
+      type: 'path', id: 'dot',
+      points: [{ x: 60, y: 60 }],
+      transform: identityMatrix(), opacity: 1,
+      stroke: { color, width: 8 },
+    };
+    expect(hitTestAnnotation(document(dot), { x: 63, y: 60 })).toBe('dot');
+    expect(hitTestAnnotation(document(dot), { x: 65, y: 60 })).toBeNull();
   });
 
   it('tests the actual rotated and reflected shape rather than its axis-aligned bounds', () => {

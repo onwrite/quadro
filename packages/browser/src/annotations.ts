@@ -1,5 +1,5 @@
 import { transformPoint } from '@onwrite/quadro-core';
-import type { Annotation, AnnotationColor, Point, Rect, TextAnnotation } from '@onwrite/quadro-core';
+import type { Annotation, AnnotationColor, PathAnnotation, Point, Rect, TextAnnotation } from '@onwrite/quadro-core';
 import { textAnnotationBounds } from './text.js';
 
 interface AnnotationPaint {
@@ -8,6 +8,7 @@ interface AnnotationPaint {
   readonly color: AnnotationColor;
   readonly opacity: number;
   readonly text: TextAnnotation | null;
+  readonly path: PathAnnotation | null;
   readonly clipText: boolean;
 }
 
@@ -23,6 +24,16 @@ function boxPoints(left: number, top: number, right: number, bottom: number): re
 
 function rectPoints(rect: Rect): readonly Point[] {
   return boxPoints(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
+}
+
+/** 8-sided convex cap approximating a round stroke cap/join for footprint clipping and picking. */
+function capPoints(center: Point, radius: number): readonly Point[] {
+  const points: Point[] = [];
+  for (let index = 0; index < 8; index++) {
+    const angle = index * Math.PI / 4;
+    points.push({ x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius });
+  }
+  return points;
 }
 
 /** Clips a convex paint polygon to the convex, ordered image footprint. */
@@ -90,6 +101,7 @@ export function prepareAnnotationPaints(annotations: readonly Annotation[], foot
           color,
           opacity: annotation.opacity,
           text: annotation.type === 'text' ? annotation : null,
+          path: annotation.type === 'path' ? annotation : null,
           clipText,
         });
       }
@@ -151,6 +163,33 @@ export function prepareAnnotationPaints(annotations: readonly Annotation[], foot
         return point.x !== original.x || point.y !== original.y;
       });
       paint([region], annotation.fill, clipText);
+    } else if (annotation.type === 'path') {
+      const half = annotation.stroke.width / 2;
+      const regions: (readonly Point[])[] = [];
+      const points = annotation.points;
+      regions.push(polygon(capPoints(points[0]!, half)));
+      for (let index = 1; index < points.length; index++) {
+        const start = points[index - 1]!;
+        const end = points[index]!;
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const length = Math.hypot(dx, dy);
+        if (!Number.isFinite(length)) {
+          throw new RangeError('Annotation stroke arithmetic must remain finite.');
+        }
+        if (length > 0) {
+          const x = -dy / length * half;
+          const y = dx / length * half;
+          regions.push(polygon([
+            { x: start.x + x, y: start.y + y },
+            { x: end.x + x, y: end.y + y },
+            { x: end.x - x, y: end.y - y },
+            { x: start.x - x, y: start.y - y },
+          ]));
+          regions.push(polygon(capPoints(end, half)));
+        }
+      }
+      paint(regions, annotation.stroke.color);
     } else {
       const dx = annotation.end.x - annotation.start.x;
       const dy = annotation.end.y - annotation.start.y;

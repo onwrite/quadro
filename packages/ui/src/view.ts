@@ -64,12 +64,11 @@ export const view = `<section class="workbench" aria-label="Image editor">
   <div class="tool-dock">
     <section data-panel="finetune" id="finetune-panel" class="finetune-panel" aria-label="Finetune controls" hidden>
       <div class="tune-controls">${adjustment('brightness', 'Brightness')}${adjustment('contrast', 'Contrast')}${adjustment('saturation', 'Saturation')}${adjustment('exposure', 'Exposure')}</div>
-      <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>${icon('sun')}<span>Brightness</span></button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>${icon('contrast')}<span>Contrast</span></button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>${icon('droplet')}<span>Saturation</span></button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>${icon('exposure')}<span>Exposure</span></button></div>
+      <div class="tune-tabs" role="group" aria-label="Image adjustments"><button data-brightness type="button" aria-pressed="true" aria-controls="brightness-controls" disabled>Brightness</button><button data-contrast type="button" aria-pressed="false" aria-controls="contrast-controls" disabled>Contrast</button><button data-saturation type="button" aria-pressed="false" aria-controls="saturation-controls" disabled>Saturation</button><button data-exposure type="button" aria-pressed="false" aria-controls="exposure-controls" disabled>Exposure</button></div>
       <details class="tool-options"><summary aria-label="More adjustment options">More</summary><div class="tool-menu"><button data-adjustment-reset type="button">Reset brightness</button></div></details>
     </section>
     <section data-panel="filter" id="filter-panel" class="filter-panel" aria-label="Filters" hidden>
       <div data-strength-area class="strength-area">
-        <button data-strength-item class="strength-item" type="button" aria-controls="filter-strength" disabled><span data-strength-figure class="strength-figure">—</span><span>Strength</span></button>
         <div data-strength-controls id="filter-strength" class="strength-card" role="group" aria-label="Filter strength">
           <div class="adjustment-slider">
             <div class="adjustment-heading"><label class="adjustment-label" for="filter-strength-slider">Strength</label><div class="adjustment-readout"><span data-strength-value class="adjustment-value">—</span></div></div>
@@ -80,11 +79,9 @@ export const view = `<section class="workbench" aria-label="Image editor">
       <div class="filter-looks" role="group" aria-label="Filter looks">${looks.map(lookItem).join('')}</div>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="Crop and orientation">
-      <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}<span class="orientation-label">Rotate left</span></button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}<span class="orientation-label">Rotate right</span></button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}<span class="orientation-label">Flip horizontal</span></button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}<span class="orientation-label">Flip vertical</span></button></div>
+      <div class="geometry-tools" role="group" aria-label="Image orientation"><button data-orientation="left" type="button" aria-label="Rotate left" title="Rotate left 90°" disabled>${icon('rotate-2')}</button><button data-orientation="right" type="button" aria-label="Rotate right" title="Rotate right 90°" disabled>${icon('rotate-clockwise-2')}</button><span class="divider"></span><button data-orientation="horizontal" type="button" aria-label="Flip horizontal" title="Flip horizontal" disabled>${icon('flip-vertical')}</button><button data-orientation="vertical" type="button" aria-label="Flip vertical" title="Flip vertical" disabled>${icon('flip-horizontal')}</button></div>
       <div data-crop-controls id="crop-controls" class="crop-controls" role="group" aria-label="Crop area" hidden>
-        <button data-crop-area class="crop-area" type="button" aria-controls="crop-fields" disabled>${icon('dimensions')}<span>Crop area</span></button>
         <div class="crop-fields" id="crop-fields"><label>X <input data-crop-field="x" aria-label="Crop X" type="number" min="0" step="1" /></label><label>Y <input data-crop-field="y" aria-label="Crop Y" type="number" min="0" step="1" /></label><label>Width <input data-crop-field="width" aria-label="Crop width" type="number" min="1" step="1" /></label><label>Height <input data-crop-field="height" aria-label="Crop height" type="number" min="1" step="1" /></label></div>
-
       </div>
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
@@ -100,7 +97,6 @@ export const view = `<section class="workbench" aria-label="Image editor">
         </button>
       </div>
       <div data-style-controls class="style-controls">
-        <button data-annotation-style class="style-item" type="button" aria-controls="annotation-style" disabled>${icon('palette')}<span>Style</span></button>
         <div class="style-card" id="annotation-style">
           <fieldset data-text-controls class="annotation-controls text-controls" hidden disabled>
             <legend class="sr-only">Selected text</legend>
@@ -136,7 +132,6 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
       <form data-output-size class="output-size" aria-label="Output size"><fieldset data-size-controls disabled><legend class="sr-only">Output size in pixels</legend>
         <div data-size-area class="size-area">
-          <button data-size-item class="size-item" type="button" aria-controls="size-fields">${icon('ruler-measure')}<span>Size</span></button>
           <div class="size-fields" id="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div>
         </div>
         <button data-natural-size class="natural-size" type="button" aria-label="Restore natural size" title="Restore natural size">${icon('maximize')}<span>Natural size</span></button>

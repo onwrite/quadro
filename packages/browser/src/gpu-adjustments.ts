@@ -66,9 +66,9 @@ float toneRatio(float lightness, float amount, bool contrast) {
   return contrast ? contrastRatio(lightness, amount) : brightnessRatio(lightness, amount);
 }
 vec3 tone(vec3 rgb, float amount, bool contrast) {
-  float ratio = toneRatio(pow(dot(rgb, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 3.0), amount, contrast);
+  float ratio = toneRatio(pow(max(0.0, dot(rgb, vec3(0.2126, 0.7152, 0.0722))), 1.0 / 3.0), amount, contrast);
   if (ratio > 1.0) {
-    float peak = pow(max(rgb.r, max(rgb.g, rgb.b)), 1.0 / 3.0);
+    float peak = pow(max(0.0, max(rgb.r, max(rgb.g, rgb.b))), 1.0 / 3.0);
     ratio = min(ratio, max(toneRatio(peak, amount, contrast), (1.0 + peak) / (2.0 * peak)));
   }
   return rgb * (ratio * ratio * ratio);
@@ -105,6 +105,7 @@ vec3 fitWhite(vec3 rgb) {
   float peak = max(rgb.r, max(rgb.g, rgb.b));
   if (peak <= 1.0) return rgb;
   float target = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  if (target >= 1.0 || peak <= target) return vec3(1.0);
   return target + (rgb - target) * ((1.0 - target) / (peak - target));
 }
 // A colour outside sRGB blends toward the neutral of its Oklab lightness until it fits.
@@ -119,9 +120,9 @@ vec3 fitNeutral(vec3 rgb, float lightness) {
 }
 // Oklab lightness and a/b chroma of linear RGB.
 float oklab(vec3 rgb, out vec2 chroma) {
-  vec3 lms = pow(vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+  vec3 lms = pow(max(vec3(0.0), vec3(dot(rgb, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
     dot(rgb, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
-    dot(rgb, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
+    dot(rgb, vec3(0.0883024619, 0.2817188376, 0.6299787005)))), vec3(1.0 / 3.0));
   chroma = vec2(dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
     dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
   return dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468));

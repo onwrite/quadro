@@ -74,30 +74,12 @@ function previewValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('input'));
 }
 
-// The desktop rail shows an adjustment's slider while its item is hovered. Resolves
-// with the slider's bounds once it has finished sliding into place.
-async function revealSlider(element: ReturnType<typeof fixture>['element'], key: string): Promise<DOMRect> {
-  const canvas = element('[data-preview]').getBoundingClientRect();
-  const item = element(`[data-${key}]`).getBoundingClientRect();
-  await commands.uiPointer('move', item.left - canvas.left + item.width / 2, item.top - canvas.top + item.height / 2);
-  const panel = element(`[data-${key}-controls]`);
-  await expect.poll(() => getComputedStyle(panel).visibility).toBe('visible');
-  await expect.poll(() => getComputedStyle(panel).translate).toBe('none');
-  return element(`[data-${key}-slider]`).getBoundingClientRect();
-}
-
 function commitValue(input: HTMLInputElement, value: string): void {
   previewValue(input, value);
   input.dispatchEvent(new Event('change'));
 }
 
-// The desktop rail keeps the selected object's fields in a slide-out that its Style item opens.
-function openStyle(element: ReturnType<typeof fixture>['element']): void {
-  element('[data-annotation-style]').click();
-}
-
 function customStrokeWidth(element: ReturnType<typeof fixture>['element']): HTMLInputElement {
-  openStyle(element);
   const preset = element<HTMLSelectElement>('[data-stroke-preset]');
   preset.value = 'custom';
   preset.dispatchEvent(new Event('change'));
@@ -372,7 +354,6 @@ describe('embeddable editor', () => {
     const { editor, root, sibling, element } = fixture(undefined, width);
     await editor.loadImage(imageCanvas(100, 80));
     await drawRectangle(element);
-    openStyle(element);
     const preset = element<HTMLSelectElement>('[data-stroke-preset]');
     preset.value = [...preset.options].find(option => option.text === 'Large')!.value;
     preset.dispatchEvent(new Event('change'));
@@ -1101,7 +1082,6 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas(400, 280));
     element('[data-tool="annotate"]').click();
     element('[data-text]').click();
-    openStyle(element);
     const content = element<HTMLInputElement>('[data-text-content]');
     content.focus();
     content.value = 'Drag me';
@@ -1343,7 +1323,7 @@ describe('embeddable editor', () => {
       return Math.abs(pair[0]! - pair[4]!);
     };
     await expect.poll(gray).toBe(128);
-    const bounds = await revealSlider(element, 'brightness'); const preview = canvas.getBoundingClientRect();
+    const bounds = element('[data-brightness-slider]').getBoundingClientRect(); const preview = canvas.getBoundingClientRect();
     const y = bounds.top - preview.top + bounds.height / 2;
     await commands.uiPointer('down', bounds.left - preview.left + bounds.width / 2, y);
     await commands.uiPointer('move', bounds.left - preview.left + bounds.width * 0.75, y);
@@ -1531,7 +1511,7 @@ describe('embeddable editor', () => {
     await editor.loadImage(imageCanvas());
     element('[data-tool="finetune"]').click();
     const slider = element<HTMLInputElement>('[data-brightness-slider]');
-    const track = await revealSlider(element, 'brightness');
+    const track = slider.getBoundingClientRect();
     const canvas = element('[data-preview]').getBoundingClientRect();
     const x = (fraction: number) => track.left - canvas.left + track.width * fraction;
     const y = track.top - canvas.top + track.height / 2;
@@ -1569,8 +1549,8 @@ describe('embeddable editor', () => {
     expect(pressed()).toEqual(['original']);
     // Without a look there is no strength to show.
     const noStrength = () => [slider.disabled, slider.valueAsNumber, element('[data-strength-value]').textContent,
-      element('[data-strength-figure]').textContent, slider.getAttribute('aria-valuetext')];
-    expect(noStrength()).toEqual([true, 0, '—', '—', 'No look applied']);
+      slider.getAttribute('aria-valuetext')];
+    expect(noStrength()).toEqual([true, 0, '—', 'No look applied']);
     // Each thumbnail shows its full look on the image as it stands.
     const centre = (look: string) => Array.from(
       element<HTMLCanvasElement>(`[data-look="${look}"] canvas`).getContext('2d')!.getImageData(64, 44, 1, 1).data);
@@ -1585,7 +1565,6 @@ describe('embeddable editor', () => {
     expect([slider.disabled, slider.valueAsNumber]).toEqual([false, 100]);
     commitValue(slider, '40');
     expect(element('[data-strength-value]').textContent).toBe('40%');
-    expect(element('[data-strength-figure]').textContent).toBe('40%');
     expect(slider.getAttribute('aria-valuetext')).toBe('40% strength');
     // Held keys make one step, and Escape restores the value before the gesture.
     slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
@@ -1600,7 +1579,7 @@ describe('embeddable editor', () => {
     element('[data-look="mono"]').click();
     expect([pressed(), slider.valueAsNumber]).toEqual([['mono'], 30]);
     element('[data-look="original"]').click();
-    expect([pressed(), noStrength()]).toEqual([['original'], [true, 0, '—', '—', 'No look applied']]);
+    expect([pressed(), noStrength()]).toEqual([['original'], [true, 0, '—', 'No look applied']]);
     undo.click();
     expect([pressed(), slider.valueAsNumber]).toEqual([['mono'], 30]);
     undo.click();

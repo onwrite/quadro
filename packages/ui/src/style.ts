@@ -1,8 +1,3 @@
-// Spells a rail selector out for each adjustment. WebKit misses :has() restyles when :hover or
-// :focus-visible sit inside :is(), so every state gets its own plain selector.
-const eachAdjustment = (...patterns: string[]): string => ['brightness', 'contrast', 'saturation', 'exposure']
-  .flatMap(key => patterns.map(pattern => pattern.replaceAll('$', key))).join(',\n  ');
-
 export const styles = `
 :host { display: block; min-width: 0; height: 100%; container-type: inline-size; container-name: quadro-panel; }
 /* Each desktop layout's rules query the container by its layout's name. */
@@ -23,7 +18,7 @@ export const styles = `
   --h-sm: 32px; --h-md: 36px; --h-lg: 40px;
   --icon-stroke: 1.75;
   --shadow-sm: 0 2px 8px #0005; --shadow-pop: 0 16px 40px #0007, 0 2px 8px #0004;
-  /* Slide-outs are frosted glass over the photo; without backdrop blur they stay solid. */
+  /* Controls floating over the photo are frosted glass; without backdrop blur they stay solid. */
   --glass: var(--overlay); --glass-blur: none;
   --checker: repeating-conic-gradient(#75747d 0% 25%, #34343b 0% 50%) 0 0 / 8px 8px;
   all: initial; box-sizing: border-box; color-scheme: dark; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: 76px minmax(260px, 1fr) 108px 20px; width: 100%; height: 100%; min-height: 620px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: var(--fs-md); line-height: 1.4; text-align: start; font-synthesis: none; -webkit-font-smoothing: antialiased;
@@ -103,7 +98,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .tool-dock { grid-column: 2; grid-row: 3; display: grid; align-items: center; justify-items: center; min-width: 0; padding: 12px 24px 0 12px; }
 .tool-dock > * { width: 100%; max-width: 860px; }
 .finetune-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.orientation-label, .adjustment-label, .adjustment-reset { display: none; }
+.adjustment-label, .adjustment-reset { display: none; }
 .tune-controls { width: 100%; }
 .adjustment-controls { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .adjustment-controls[data-selected="false"] { display: none; }
@@ -120,11 +115,9 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .tune-tabs button { height: var(--h-md); padding: 0 16px; border-radius: var(--r-pill); font-size: var(--fs-md); }
 .tune-tabs button[aria-pressed="true"] { background: var(--selected); border-color: var(--line-selected); color: var(--text-strong); }
 .tune-tabs button[aria-pressed="true"]:disabled { opacity: 1; }
-.tune-tabs svg { display: none; }
 /* Filters: the strength slider beside a strip of looks, each with a thumbnail of the photo. */
 .filter-panel { display: flex; align-items: center; justify-content: center; gap: 16px; min-width: 0; }
 .strength-area { display: contents; }
-.strength-item { display: none; }
 .strength-card { flex: 0 0 200px; min-width: 0; }
 .strength-card .adjustment-slider { width: 100%; }
 .filter-looks { display: flex; gap: 4px; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
@@ -152,7 +145,6 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .crop-panel { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .crop-controls { display: flex; align-items: end; justify-content: center; gap: 12px; }
 .crop-fields { display: flex; gap: 8px; }
-.crop-area { display: none; }
 /* The crop frame takes focus while dragged, only to keep Escape and field commits in the editor. */
 .crop-overlay:focus { outline: none; }
 .crop-fields label, .size-fields > label:not(.aspect-lock) { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
@@ -161,9 +153,8 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 0 8px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums; }
 .annotation-panel { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: center; row-gap: 8px; align-items: center; }
 .add-tools { display: flex; gap: 8px; }
-/* Fields sit in the panel; only the desktop rail turns them into slide-outs with items of their own. */
 .style-controls, .style-card, .size-area { display: contents; }
-.style-item, .size-item, .natural-size { display: none; }
+.natural-size { display: none; }
 .annotation-controls { grid-column: 1 / -1; display: grid; align-items: end; gap: 12px; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
 .annotation-controls label { display: grid; gap: 8px; min-width: 0; font-size: var(--fs-xs); color: var(--text-muted); }
 .annotation-controls input { width: 100%; min-width: 0; height: var(--h-sm); padding: 0 8px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-md); }
@@ -207,7 +198,6 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
 .color-palette button:hover:enabled { background-color: var(--swatch); transform: scale(1.08); }
 .tool-hint, .annotation-hint { grid-column: 1 / -1; margin: 0; text-align: center; color: var(--text-faint); font-size: var(--fs-xs); line-height: 1.5; }
 .annotation-hint { color: var(--text-muted); }
-.count { display: none; }
 .output-size fieldset { display: flex; align-items: end; justify-content: center; flex-wrap: wrap; gap: 24px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .size-fields { display: flex; align-items: end; gap: 12px; }
 .size-fields input[type="number"] { width: 88px; }
@@ -222,55 +212,33 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   /* Escape only matters while a drawing tool is armed or text is typed on the image. */
   .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
 }
-/* Panel layout (the default). */
+/* Panel layout (the default): a card panel on the right with tool tabs atop it and the active
+   tool's controls inline on cards below. Crop's rotate and flip ride with its frame. */
 @container quadro-panel (min-width: 900px) {
-  /* The image on the left, then the active tool's options and the tools in two rails on the right, so
-     choosing a tool, adjusting it, and pressing Done happen in one corner. Every tool leaves the image the
-     same room. */
-  .workbench { --rail-w: 80px; --options-w: 108px; grid-template-columns: minmax(0, 1fr) var(--options-w) var(--rail-w); grid-template-rows: 64px minmax(0, 1fr) 28px; }
-  /* Equal columns either side of history and zoom center them over the image; Done ends over the tools. */
-  .toolbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) var(--options-w) var(--rail-w); gap: 0; padding: 0; }
+  .workbench { --panel-w: 320px; --card: var(--raised); grid-template-columns: minmax(0, 1fr) var(--panel-w); grid-template-rows: 64px auto minmax(0, 1fr) 28px; }
+  /* Equal columns either side of history and zoom center them over the image; Done ends over the panel. */
+  .toolbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) var(--panel-w); gap: 0; padding: 0; }
   .file-tools { grid-column: 1; margin-left: 20px; padding-right: 16px; }
   .view-tools { grid-column: 2; }
-  .done-button { grid-column: 4 / 6; margin-right: 12px; }
-  .workbench .tool-rail { grid-column: 3; grid-row: 2 / 4; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; padding: 0 12px 24px 8px; }
-  .workbench .tool-rail button { width: auto; height: 64px; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
+  .done-button { grid-column: 4; margin-right: 20px; }
+  .workbench .stage { grid-column: 1; grid-row: 2 / 4; margin: 8px 20px 0; }
+  .workbench .status-bar { grid-column: 1; grid-row: 4; }
+  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; align-items: stretch; gap: 2px; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
+  .workbench .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
   .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
-  .workbench .tool-rail svg { width: 24px; height: 24px; }
-  .workbench .stage { grid-column: 1; grid-row: 2; margin: 8px 20px 0; }
-  .workbench .status-bar { grid-column: 1; grid-row: 3; }
-  /* A control slides out over the image's edge while its item is hovered or keyboard-focused, stays while it
-     is in use, and stays open after a click, tap or Enter until focus moves elsewhere. Fields in the
-     slide-outs use the editor background, so they read as set into them. */
-  .workbench .tool-dock { --raised: var(--bg); grid-column: 2; grid-row: 2 / 4; display: block; min-height: 0; padding: 0; }
-  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: 100%; max-width: none; padding: 0 8px 24px 20px; }
-  .finetune-panel > .tool-options, .resize-panel .tool-options, .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint { display: none; }
-  .tune-tabs button, .geometry-tools button, .crop-area, .add-tools button, .style-item, .size-item, .natural-size, .strength-item, .look-item { position: relative; width: 80px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
-  .tune-tabs svg, .geometry-tools svg, .crop-area svg, .add-tools svg, .style-item svg, .size-item svg, .natural-size svg { display: block; width: 24px; height: 24px; }
-  .tune-tabs { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
-  .tune-tabs button[aria-pressed] { background: transparent; color: var(--text-muted); }
-  .tune-tabs button[aria-pressed="true"]:disabled { opacity: .38; }
-  .tune-tabs button:enabled:hover, .tune-tabs button:focus-visible, .geometry-tools button:enabled:hover, .geometry-tools button:focus-visible,
+  .workbench .tool-rail svg { width: 20px; height: 20px; }
+  /* Fields on cards use the editor background, so they read as set into them. */
+  .workbench .tool-dock { --raised: var(--bg); grid-column: 2; grid-row: 3 / 5; display: block; min-height: 0; overflow: hidden auto; padding: 12px 20px 20px 0; scrollbar-width: thin; }
+  .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; height: auto; max-width: none; padding: 0; }
+  .finetune-panel > .tool-options, .resize-panel .tool-options, .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint, .tune-tabs, .crop-panel .geometry-tools { display: none; }
+  .tune-controls, .strength-area, .filter-looks, .crop-fields, .add-tools,
+  .style-card > .annotation-controls, .output-size fieldset { margin: 0; padding: 16px; border: 0; border-radius: var(--r-lg); background: var(--card); }
+  .add-tools button, .natural-size, .look-item { position: relative; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
   .add-tools button:enabled:hover, .add-tools button:focus-visible, .natural-size:enabled:hover, .natural-size:focus-visible,
-  .look-item:enabled:hover, .look-item:focus-visible,
-  .strength-area:hover > .strength-item:enabled, .strength-area:focus-within > .strength-item, .strength-area[data-open] > .strength-item,
-  .size-area:hover > .size-item:enabled, .size-area:focus-within > .size-item, .size-area[data-open] > .size-item,
-  .crop-controls:hover > .crop-area:enabled, .crop-controls:focus-within > .crop-area, .crop-controls[data-open] > .crop-area,
-  .style-controls:hover > .style-item:enabled, .style-controls:focus-within > .style-item, .style-controls[data-open] > .style-item, .style-controls:has(:popover-open) > .style-item,
-  ${eachAdjustment('.finetune-panel:has([data-$-controls][data-open]) [data-$]', '.finetune-panel:has([data-$-controls]:hover) [data-$]')} { background: var(--selected); color: var(--text-strong); }
-  /* With the sliders hidden, a dot marks each adjustment that is away from neutral. */
-  .tune-tabs button::after { content: ''; position: absolute; top: 12px; right: 22px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity .15s ease; }
-  .tune-tabs button[data-changed]::after { opacity: 1; }
-  /* One slide-out per item, in rows that line up with the rail. */
-  /* The panel's 20px leading padding puts each slider 12px from its item. */
-  .tune-controls { position: absolute; z-index: 2; top: 0; bottom: 24px; right: calc(100% - 8px); width: 280px; display: grid; grid-auto-rows: 64px; align-content: center; gap: 4px; pointer-events: none; }
-  .adjustment-controls[data-selected] { position: relative; display: flex; justify-content: center; height: 64px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-pop); pointer-events: auto;
-    visibility: hidden; opacity: 0; translate: 16px 0; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
-  /* Bridges the gap to the rail so the pointer can cross from an item to its slider. */
-  .adjustment-controls::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
-  ${eachAdjustment('.finetune-panel:has([data-$]:enabled:hover) [data-$-controls]', '.finetune-panel:has([data-$]:focus-visible) [data-$-controls]')},
-  .adjustment-controls[data-selected][data-open], .adjustment-controls[data-selected]:hover,
-  .adjustment-controls[data-selected]:has(:focus-visible), .adjustment-controls[data-selected]:has(:active) { visibility: visible; opacity: 1; translate: none; transition: opacity .15s ease, translate .15s ease, visibility 0s; }
+  .look-item:enabled:hover, .look-item:focus-visible { background: var(--selected); color: var(--text-strong); }
+  /* Finetune: every slider at once. */
+  .tune-controls { display: grid; gap: 16px; }
+  .finetune-panel .adjustment-controls[data-selected] { display: flex; }
   .adjustment-slider { width: 100%; gap: 2px; }
   .adjustment-heading { grid-row: 1; justify-content: space-between; min-height: 24px; }
   .adjustment-label { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 500; }
@@ -278,105 +246,39 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .adjustment-reset { display: inline-flex; width: 24px; height: 24px; padding: 4px; border-radius: var(--r-sm); color: var(--text-muted); }
   .adjustment-reset svg { width: 16px; height: 16px; }
   .adjustment-slider input { grid-row: 2; }
-  /* Crop: rotate and flip act straight from the rail; the crop area's fields slide out from their item.
-     Two-line captions keep every Crop item the same height and every name whole. */
-  .geometry-tools { flex-direction: column; gap: 4px; }
-  .geometry-tools .divider { width: auto; height: 8px; margin: 0; background: none; }
-  .crop-panel .geometry-tools button, .crop-area { height: 72px; gap: 5px; white-space: normal; line-height: 13px; }
-  .orientation-label, .crop-area span { display: block; width: min-content; text-align: center; }
-  .crop-controls, .style-controls { position: relative; display: block; margin-top: 16px; }
-  .size-area, .strength-area { position: relative; display: block; }
-  .crop-area, .style-item, .size-item, .natural-size, .strength-item { display: flex; }
-  .crop-fields, .style-card, .size-fields, .strength-card { position: absolute; z-index: 2; top: 50%; right: calc(100% + 12px); width: 280px;
-    visibility: hidden; opacity: 0; translate: 16px -50%; transition: opacity .15s ease .2s, translate .15s ease .2s, visibility 0s linear .35s; }
-  /* The style card draws its surface on the selected object's fieldset, so color pickers open beside it. */
-  .crop-fields, .size-fields, .strength-card, .style-card > .annotation-controls { border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-pop); }
-  .crop-fields, .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; }
-  .style-card { display: block; }
-  .style-card > .annotation-controls { padding: 16px; }
-  .crop-fields::after, .style-card::after, .size-fields::after, .strength-card::after { content: ''; position: absolute; top: -1px; bottom: -1px; left: 100%; width: 13px; }
-  /* The style card also stays while its color picker is open, since the picker opens beside it. */
-  .crop-controls:hover > .crop-fields, .crop-controls:focus-within > .crop-fields, .crop-controls[data-open] > .crop-fields,
-  .size-area:hover > .size-fields, .size-area:focus-within > .size-fields, .size-area[data-open] > .size-fields,
-  .strength-area:hover > .strength-card, .strength-area:focus-within > .strength-card, .strength-area[data-open] > .strength-card,
-  .strength-area:has(:active) > .strength-card,
-  .style-controls:hover > .style-card, .style-controls:focus-within > .style-card, .style-controls[data-open] > .style-card,
-  .style-controls:has(:popover-open) > .style-card { visibility: visible; opacity: 1; translate: 0 -50%; transition: opacity .15s ease, translate .15s ease, visibility 0s; }
+  /* Filters: strength above a grid of looks. */
+  .strength-area { display: block; }
+  .strength-card { display: flex; align-items: center; width: auto; }
+  .filter-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; overflow: visible; }
+  .look-item { width: auto; height: auto; flex-direction: column; gap: 5px; padding: 6px 0 7px; }
+  /* Crop: rotate and flip ride with the frame; crop fields sit in the panel. */
+  .crop-controls { display: block; }
+  .crop-fields, .size-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .crop-fields label, .size-fields > label:not(.aspect-lock) { gap: 8px; font-size: var(--fs-sm); }
   .crop-fields input, .size-fields input[type="number"] { width: 100%; height: var(--h-md); font-size: var(--fs-md); }
-  /* Annotate: the drawing tools and Text are rail items; the selected object's style slides out from its item. */
-  .add-tools { flex-direction: column; gap: 4px; }
+  .crop-bar:not([hidden]) { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px; translate: -50% 0; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
+  .crop-bar button { width: 36px; height: 36px; padding: 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); }
+  .crop-bar button:enabled:hover { background: var(--hover); color: var(--text-strong); }
+  .crop-bar svg { width: 20px; height: 20px; }
+  .crop-bar-divider { width: 8px; }
+  /* Annotate: the drawing tools in a row, then the selected object's style. */
+  .add-tools { flex-direction: row; gap: 4px; }
+  .add-tools button { flex: 1 1 0; width: auto; min-width: 0; height: 64px; flex-direction: column; gap: 6px; padding: 6px 0; }
+  .add-tools svg { display: block; width: 24px; height: 24px; }
   .add-tools button[aria-pressed="true"], .add-tools button[aria-pressed="true"]:hover { background: var(--on-fill); color: var(--on-text); }
+  .style-controls, .style-card { display: block; }
   .text-controls { grid-template-columns: 64px minmax(0, 1fr); gap: 16px 12px; }
   .text-controls .text-content { grid-column: 1 / -1; }
   .annotation-controls input { height: var(--h-md); }
   .shape-controls, .shape-controls[data-kind="line"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .fill-controls { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .annotation-controls .fill-toggle { min-height: var(--h-md); }
-  /* Filters: Strength shows its value and slides out its slider; the looks scroll when they do not fit.
-     Size containment keeps the long looks column from growing an auto-height editor. */
-  .filter-panel { contain: size; }
-  .strength-figure { display: block; height: 22px; font-size: var(--fs-lg); font-weight: 600; line-height: 22px; font-variant-numeric: tabular-nums; }
-  .strength-card { display: flex; align-items: center; height: 64px; padding: 0 16px; }
-  .strength-item:disabled + .strength-card { display: none; }
-  .filter-looks { flex: 0 1 auto; flex-direction: column; gap: 4px; min-height: 0; margin-top: 16px; padding: 0; overflow: hidden auto; }
-  .look-item { height: auto; gap: 5px; padding: 6px 0 7px; }
-  /* Resize: Natural size acts straight from the rail; the size fields slide out from their item. */
-  .output-size fieldset { flex-direction: column; align-items: stretch; gap: 16px; }
-  .aspect-lock { grid-column: 1 / -1; }
-
-  /* Panel: a card panel on the right. The tools are tabs atop it, and the active tool's controls show
-     inline on cards below, without slide-outs. These rules override the rails above. */
-  .workbench { --panel-w: 320px; --card: var(--raised); grid-template-columns: minmax(0, 1fr) var(--panel-w); grid-template-rows: 64px auto minmax(0, 1fr) 28px; }
-  .toolbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) var(--panel-w); }
-  .file-tools { grid-column: 1; }
-  .view-tools { grid-column: 2; }
-  .done-button { grid-column: 4; margin-right: 20px; }
-  .workbench .stage { grid-column: 1; grid-row: 2 / 4; }
-  .workbench .status-bar { grid-column: 1; grid-row: 4; }
-  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; gap: 2px; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
-  .workbench .tool-rail button { flex: 1 1 0; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; }
-  .workbench .tool-rail svg { width: 20px; height: 20px; }
-  .workbench .tool-dock { grid-column: 2; grid-row: 3 / 5; overflow: hidden auto; padding: 12px 20px 20px 0; scrollbar-width: thin; }
-  .tool-dock > [data-panel] { justify-content: flex-start; gap: 12px; height: auto; padding: 0; contain: none; }
-  .tune-controls, .strength-area, .filter-looks, .geometry-tools, .crop-fields, .add-tools,
-  .style-card > .annotation-controls, .output-size fieldset { position: static; margin: 0; padding: 16px; border: 0; border-radius: var(--r-lg); background: var(--card); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .crop-fields, .size-fields, .strength-card, .style-card, .tune-controls, .adjustment-controls[data-selected] {
-    position: static; width: auto; visibility: visible; opacity: 1; translate: none; transition: none; pointer-events: auto; }
-  .crop-fields::after, .style-card::after, .size-fields::after, .strength-card::after, .adjustment-controls::after { content: none; }
-  .tune-tabs, .crop-area, .style-item, .size-item, .strength-item { display: none; }
-  /* The rails' hover, focus and open states used to slide these cards out; at matching specificity, keep them
-     in place. */
-  :is(.crop-controls, .size-area, .strength-area, .style-controls):is(*, :hover, :focus-within, [data-open], :has(:active), :has(:popover-open)) > :is(.crop-fields, .size-fields, .strength-card, .style-card) { translate: none; transition: none; }
-  .finetune-panel .adjustment-controls:is(*, :hover, [data-open], :has(:focus-visible), :has(:active)) { translate: none; transition: none; }
-  /* Finetune: every slider at once. */
-  .tune-controls { display: grid; grid-auto-rows: auto; align-content: start; gap: 16px; }
-  .finetune-panel .adjustment-controls, .finetune-panel .adjustment-controls[data-selected] { display: flex; height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  /* Filters: strength above a grid of looks. */
-  .strength-card, .strength-item:disabled + .strength-card { display: flex; height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .filter-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; overflow: visible; }
-  .look-item { width: auto; }
-  /* Crop: orientation actions in a row, then the crop area's fields. */
-  .geometry-tools { flex-direction: row; gap: 4px; }
-  .geometry-tools .divider { display: none; }
-  .crop-panel .geometry-tools button { flex: 1 1 0; width: auto; min-width: 0; }
-  .crop-controls { margin: 0; }
-  .crop-fields { display: grid; }
-  /* Annotate: the drawing tools in a row, then the selected object's style. */
-  .add-tools { flex-direction: row; gap: 4px; }
-  .add-tools button { flex: 1 1 0; width: auto; min-width: 0; }
-  .style-controls { margin: 0; }
-  .style-card { display: block; }
-  /* Rotate and flip ride with the crop frame, so they stay next to the work. */
-  .crop-bar:not([hidden]) { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px; translate: -50% 0; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-sm); }
-  .crop-bar button { width: 36px; height: 36px; padding: 8px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text); }
-  .crop-bar button:enabled:hover { background: var(--hover); color: var(--text-strong); }
-  .crop-bar svg { width: 20px; height: 20px; }
-  .crop-bar-divider { width: 8px; }
-  .crop-panel .geometry-tools { display: none; }
   /* Resize: the size fields, then Natural size. */
-  .size-fields { display: grid; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .natural-size { flex-direction: row; width: auto; height: var(--h-md); gap: 8px; }
+  .output-size fieldset { flex-direction: column; align-items: stretch; gap: 16px; }
+  .size-area { display: block; }
+  .aspect-lock { grid-column: 1 / -1; }
+  .natural-size { display: flex; flex-direction: row; width: auto; height: var(--h-md); gap: 8px; padding: 6px 0; }
+  .natural-size svg { display: block; width: 24px; height: 24px; }
 }
 /* Stage layout: the tools in a labelled column on the left, the image in the middle, and the active tool's
    controls in a strip under the image; Crop's rotate and flip ride with its frame. The strip reuses the inline

@@ -113,10 +113,9 @@ use tabular numerals. The font is the platform's system interface font.
 ### Icons
 
 Icons come from Tabler Icons (outline) with a 1.75 stroke. Buttons use 20px
-icons; the rails and tool bars use 24px, the grid Tabler draws on, so straight lines
-land on whole pixels and stay sharp. Finetune's adjustment icons and the crop area, Style, Size, Natural size, and Strength
-items appear only in the desktop rails; narrower layouts keep text tabs, inline fields, and
-menus. Add icons through
+icons; the tool bars use 24px, the grid Tabler draws on, so straight lines
+land on whole pixels and stay sharp. The Natural size button appears on desktop
+layouts; narrower layouts keep it in the Resize More menu. Add icons through
 [`icons.ts`](../packages/ui/src/icons.ts) and record their license in the third-party
 notices.
 
@@ -144,10 +143,10 @@ The editor responds to its container's width, not the page's:
   button's left edge lines up with the image's.
 - **900px and wider, `stage` layout:** hosts can choose this instead of the panel. Tool
   buttons stack in a labelled 72px column left of the image, and the active tool's
-  controls sit in a 112px strip under it, the same height for every tool, so the image
+  controls sit in an 88px strip under it, the same height for every tool, so the image
   keeps one size; tall controls scroll inside the strip. Finetune shows the chosen
   adjustment's named slider, value and reset above the adjustment chips; Annotate puts
-  the drawing tools above the selected object's style. Crop's bar rides with its frame
+  the drawing tools beside the selected object's style. Crop's bar rides with its frame
   as in the panel layout.
 - **561 to 899px:** tool buttons form a column left of the image; options sit
   below it. Filters puts its strength slider beside a scrolling strip of looks.
@@ -179,9 +178,8 @@ decided before it ships.
 - **Visible controls.** On desktop every control of the active tool is on view, so
   nothing hides behind a hover. Controls that float over the photo, like the crop bar,
   attach to what they act on and step aside while it is dragged.
-- **Hints.** One short hint at a time, describing the next useful action. The
-  desktop rails show item names instead of panel hints; the status bar keeps the
-  Escape hint.
+- **Hints.** One short hint at a time, describing the next useful action. On desktop,
+  the status bar keeps the Escape hint.
 - **Disabled versus hidden.** Disable a control that will become available in this
   context; hide one that does not apply to it.
 - **Feedback.** Status messages go to a live region; errors are also shown.

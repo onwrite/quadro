@@ -92,16 +92,17 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const imageInfo = element<HTMLElement>('[data-image-info]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
   const cropControls = element('[data-crop-controls]');
-  const cropArea = element<HTMLButtonElement>('[data-crop-area]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const cropOverlay = element<SVGSVGElement>('[data-crop-overlay]');
-  const styleControls = element('[data-style-controls]');
-  const styleItem = element<HTMLButtonElement>('[data-annotation-style]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
   const sizeForm = element<HTMLFormElement>('[data-output-size]');
-  const sizeArea = element('[data-size-area]');
-  const sizeItem = element<HTMLButtonElement>('[data-size-item]');
   const naturalSize = element<HTMLButtonElement>('[data-natural-size]');
+  const aspectLock = element<HTMLInputElement>('[data-aspect-lock]');
+  const emptyPreview = element('[data-empty]');
+  const selectedDescription = element('[data-selected-description]');
+  const annotationCount = element('[data-count]');
+  const sceneEmpty = element('[data-scene-empty]');
+  const annotationHint = element('[data-annotation-hint]');
   const toolButtons = root.querySelectorAll<HTMLButtonElement>('[data-tool]');
   const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
   const zoomButtons = root.querySelectorAll<HTMLButtonElement>('[data-zoom-step]');
@@ -131,9 +132,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     read: (document: ImageDocument) => document.adjustments[key],
     write: (editor: EditorController, value: number) => { editor.updateAdjustments({ [key]: value }); },
   }));
-  const strengthArea = element('[data-strength-area]');
-  const strengthItem = element<HTMLButtonElement>('[data-strength-item]');
-  const strengthFigure = element('[data-strength-figure]');
   const strengthValue = element('[data-strength-value]');
   const strength: SliderGesture = {
     label: 'Filter strength',
@@ -156,18 +154,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const defaultTool = 'crop';
   let activeTool = defaultTool;
   let selectedAdjustment = adjustmentControls[0]!;
-  // The rail item whose slide-out a click, tap or Enter opened: an adjustment's slider,
-  // the crop area's fields, the selected object's style or the output size. View state only: the desktop rail keeps that slide-out
-  // visible until the pointer or focus moves elsewhere.
-  interface SlideOut { readonly button: HTMLButtonElement; readonly panel: HTMLElement }
-  const cropSlideOut: SlideOut = { button: cropArea, panel: cropControls };
-  const styleSlideOut: SlideOut = { button: styleItem, panel: styleControls };
-  const sizeSlideOut: SlideOut = { button: sizeItem, panel: sizeArea };
-  const strengthSlideOut: SlideOut = { button: strengthItem, panel: strengthArea };
   // Filter thumbnails redraw only when what they show changes: the image, its geometry or adjustments.
   let thumbnailsKey = '';
   let thumbnailFrame: number | null = null;
-  let openSlideOut: SlideOut | null = null;
   let previewScale = 1;
   let previewBounds = { width: 0, height: 0, density: 0 };
   let adjusting: SliderGesture | null = null;
@@ -223,14 +212,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
   const outputSize = bindOutputSize(sizeForm, applyOutputSize);
 
-  // Leaving Resize, or pressing Done, commits its fields. An invalid draft keeps Resize open; show
-  // the fields so the browser can point at the problem.
+  // Leaving Resize, or pressing Done, commits its fields. An invalid draft keeps Resize open.
   function commitOutputSize(): boolean {
     if (activeTool !== 'resize') return true;
-    if (!sizeForm.checkValidity()) {
-      openSlideOut = sizeSlideOut;
-      syncControls();
-    }
     return outputSize.commit(true);
   }
 
@@ -274,7 +258,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
 
   // Rewriting an unchanged label replaces its text node, and WebKit then drops a click whose press
-  // began on that node, as when a press on Done closes a slide-out. Write only labels that change.
+  // began on that node. Write only labels that change.
   function setText(node: Element, text: string): void {
     if (node.textContent !== text) node.textContent = text;
   }
@@ -291,8 +275,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeTool;
     sizeControls.disabled = state === undefined || busy;
-    if (sizeControls.disabled && openSlideOut === sizeSlideOut) openSlideOut = null;
-    sizeArea.toggleAttribute('data-open', openSlideOut === sizeSlideOut);
     undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation);
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || !state.canRedo;
     // Revert can cancel an unfinished interaction, including invalid field drafts.
@@ -302,20 +284,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const drawingTool = active?.drawing?.tool ?? null;
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
-    const annotationHint = element('[data-annotation-hint]');
     setText(annotationHint, drawingTool
       ? `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
       : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.');
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
-    cropControls.toggleAttribute('data-open', openSlideOut === cropSlideOut);
-    cropArea.disabled = state === undefined || busy;
     for (const control of adjustmentControls) {
       control.button.disabled = state === undefined || busy;
       control.button.setAttribute('aria-pressed', String(selectedAdjustment === control));
-      control.button.toggleAttribute('data-changed', state !== undefined && state.document.adjustments[control.key] !== control.neutral);
       control.panel.dataset.selected = String(selectedAdjustment === control);
-      control.panel.toggleAttribute('data-open', openSlideOut === control);
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
       const relative = Number(control.slider.value) - control.neutral * 100;
       const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} EV` : String(relative);
@@ -331,27 +308,19 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       button.disabled = state === undefined || busy;
       button.setAttribute('aria-pressed', String((filter?.name ?? 'original') === button.dataset.look));
     }
-    strengthItem.disabled = strength.slider.disabled = state === undefined || busy || filter === null;
-    if (strengthItem.disabled && openSlideOut === strengthSlideOut) openSlideOut = null;
-    strengthArea.toggleAttribute('data-open', openSlideOut === strengthSlideOut);
+    strength.slider.disabled = state === undefined || busy || filter === null;
     // Without a look there is no strength: the disabled slider rests at zero and shows a dash.
     const percent = filter === null ? 0 : Math.round(filter.strength * 100);
     strength.slider.value = String(percent);
     strength.slider.style.setProperty('--range-fill', `${percent}%`);
     strength.slider.setAttribute('aria-valuetext', filter === null ? 'No look applied' : `${percent}% strength`);
-    const strengthText = filter === null ? '—' : `${percent}%`;
-    setText(strengthValue, strengthText);
-    setText(strengthFigure, strengthText);
+    setText(strengthValue, filter === null ? '—' : `${percent}%`);
     scheduleThumbnails();
     setText(resetAdjustment, `Reset ${selectedAdjustment.key}`);
     resetAdjustment.disabled = state === undefined || busy;
     selection.toggleAttribute('hidden', cropping || adjusting !== null);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
     remove.disabled = !state?.selectedAnnotationId || busy;
-    // Style opens the selected object's fields, so it closes once nothing is selected.
-    styleItem.disabled = remove.disabled;
-    if (styleItem.disabled && openSlideOut === styleSlideOut) openSlideOut = null;
-    styleControls.toggleAttribute('data-open', openSlideOut === styleSlideOut);
     // Hide a previous object's action until the next frame positions the new one.
     const selectedId = state?.selectedAnnotationId ?? '';
     if (remove.dataset.annotationId !== selectedId || remove.disabled || cropping || adjusting) remove.hidden = true;
@@ -360,15 +329,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     setText(exportButton, (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done');
     zoom.disabled = state === undefined;
     syncZoomButtons();
-    element('[data-empty]').hidden = state !== undefined;
+    emptyPreview.hidden = state !== undefined;
     const nodes = state?.document.annotations ?? [];
     const selectedIndex = nodes.findIndex(node => node.id === selectedId);
     const selected = nodes[selectedIndex];
-    setText(element('[data-selected-description]'), selected
+    setText(selectedDescription, selected
       ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.');
-    setText(element('[data-count]'), String(nodes.length));
+    setText(annotationCount, String(nodes.length));
     // Show one annotation hint: getting started, drawing, or editing.
-    element('[data-scene-empty]').hidden = nodes.length > 0 || drawingTool !== null;
+    sceneEmpty.hidden = nodes.length > 0 || drawingTool !== null;
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
     if (state === undefined) setText(imageInfo, 'No image loaded');
     placeCropCenter();
@@ -437,10 +406,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   // below, or inside its bottom edge when there is room for neither. Hidden while the frame moves.
   function placeCropBar(): void {
     const frame = crop.rect;
+    if (!frame || viewportMotion !== null || cropOverlay.hasAttribute('data-dragging') || canvas.width <= 0) {
+      cropBar.hidden = true;
+      return;
+    }
     const box = canvas.getBoundingClientRect();
-    const show = !!frame && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging') && box.width > 0 && canvas.width > 0;
-    cropBar.hidden = !show;
-    if (!show || !frame) return;
+    if (box.width <= 0) {
+      cropBar.hidden = true;
+      return;
+    }
+    cropBar.hidden = false;
     const scaleX = box.width / canvas.width; const scaleY = box.height / canvas.height;
     const left = (viewport.a * frame.x + viewport.e) * scaleX;
     const right = (viewport.a * (frame.x + frame.width) + viewport.e) * scaleX;
@@ -580,7 +555,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active = next;
       activeTool = defaultTool;
       selectedAdjustment = adjustmentControls[0]!;
-      openSlideOut = null;
       zoom.value = 'fit';
       next.pointers = bindAnnotationPointerEvents(canvas, editor, {
         getOutputToCanvas: () => viewport,
@@ -816,11 +790,10 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       cropFocus = null;
       if (activeTool === 'crop') beginCrop(true);
       selectedAdjustment = adjustmentControls[0]!;
-      openSlideOut = null;
       zoom.value = 'fit';
       const source = active.editor.state.document.source;
       outputSize.update(source.id, source, true);
-      element<HTMLInputElement>('[data-aspect-lock]').checked = true;
+      aspectLock.checked = true;
       for (const menu of root.querySelectorAll<HTMLDetailsElement>('details')) menu.open = false;
       refreshViewport();
       syncControls();
@@ -840,7 +813,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     control.button.addEventListener('click', () => command(() => {
       activeTool = 'finetune';
       selectedAdjustment = control;
-      openSlideOut = control;
       syncControls();
       control.slider.focus({ preventScroll: true });
     }), listen);
@@ -887,41 +859,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     editor.commitTransaction();
     status(look === 'original' ? 'Filter removed.' : `${label} filter applied.`);
   }), listen);
-  strengthItem.addEventListener('click', () => {
-    openSlideOut = strengthSlideOut;
-    syncControls();
-    strength.slider.focus({ preventScroll: true });
-  }, listen);
-  // Opening the fields changes no document state, so the crop in progress stays open.
-  cropArea.addEventListener('click', () => {
-    openSlideOut = cropSlideOut;
-    syncControls();
-    cropFields[0]?.focus({ preventScroll: true });
-  }, listen);
-  styleItem.addEventListener('click', () => {
-    openSlideOut = styleSlideOut;
-    syncControls();
-    styleControls.querySelector<HTMLElement>('fieldset:not([hidden]) :is(input, select, button):enabled')?.focus({ preventScroll: true });
-  }, listen);
-  sizeItem.addEventListener('click', () => {
-    openSlideOut = sizeSlideOut;
-    syncControls();
-    element<HTMLInputElement>('[data-output-width]').focus({ preventScroll: true });
-  }, listen);
   naturalSize.addEventListener('click', () => applyOutputSize(null), listen);
-  // An opened slide-out closes once the pointer or focus moves outside it and its item.
-  const closeSlideOut = (event: Event): void => {
-    if (!openSlideOut) return;
-    const path = event.composedPath();
-    if (path.includes(openSlideOut.panel) || path.includes(openSlideOut.button)) return;
-    openSlideOut = null;
-    syncControls();
-  };
-  window.addEventListener('pointerdown', closeSlideOut, { ...listen, capture: true });
-  // Focus moving within the editor never leaves its shadow root, so the root hears that; the window
-  // hears focus leaving the editor.
-  root.addEventListener('focusin', closeSlideOut, { ...listen, capture: true });
-  window.addEventListener('focusin', closeSlideOut, { ...listen, capture: true });
   resetAdjustment.addEventListener('click', () => {
     command(({ editor }) => editor.updateAdjustments({ [selectedAdjustment.key]: selectedAdjustment.neutral }));
     const menu = resetAdjustment.closest('details')!;
@@ -975,21 +913,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }, { ...listen, capture: true });
   root.addEventListener('keydown', event => {
     const { key, defaultPrevented } = event as KeyboardEvent;
+    const target = event.composedPath()[0];
     if (key === 'Escape' && adjusting && !defaultPrevented) {
       event.preventDefault();
       finishAdjustment(false);
-    } else if (key === 'Escape' && openSlideOut && !defaultPrevented && event.composedPath().includes(openSlideOut.panel)) {
-      // Escape returns from an opened slide-out to its item, discarding an unsent crop or size draft.
-      event.preventDefault();
-      const field = event.composedPath()[0];
-      if (field instanceof HTMLInputElement && field.dataset.cropField) field.value = String(crop.rect?.[field.dataset.cropField as keyof Rect] ?? '');
-      if (openSlideOut === sizeSlideOut && active) outputSize.update(active.editor.state.document.source.id, planImageTransform(active.editor.state.document).outputSize, true);
-      const { button } = openSlideOut;
-      openSlideOut = null;
-      syncControls();
-      button.focus({ preventScroll: true });
     } else if (key === 'Escape' && !defaultPrevented && crop.cancelGesture()) {
       event.preventDefault();
+    } else if (key === 'Escape' && !defaultPrevented && target instanceof HTMLInputElement && target.dataset.cropField) {
+      event.preventDefault();
+      target.value = String(crop.rect?.[target.dataset.cropField as keyof Rect] ?? '');
     } else if (key === 'Escape' && activeTool === 'resize' && active && !defaultPrevented) {
       event.preventDefault();
       outputSize.update(active.editor.state.document.source.id, planImageTransform(active.editor.state.document).outputSize, true);

@@ -271,8 +271,11 @@ function filterPixel(filter: PreparedFilter, rgb: Float64Array): void {
     const peak = Math.max(red, green, blue);
     if (peak > 1) {
       const target = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-      const keep = (1 - target) / (peak - target);
-      red = target + (red - target) * keep; green = target + (green - target) * keep; blue = target + (blue - target) * keep;
+      if (target >= 1 || peak <= target) { red = green = blue = 1; }
+      else {
+        const keep = (1 - target) / (peak - target);
+        red = target + (red - target) * keep; green = target + (green - target) * keep; blue = target + (blue - target) * keep;
+      }
     }
   }
   if (filter.brightnessTones) {
@@ -382,10 +385,14 @@ export function applyAdjustments(data: Uint8ClampedArray, adjustments: ImageAdju
       const peak = Math.max(red, green, blue);
       if (peak > 1) {
         const target = luminance * gain;
-        const keep = (1 - target) / (peak - target);
-        red = target + (red - target) * keep;
-        green = target + (green - target) * keep;
-        blue = target + (blue - target) * keep;
+        if (target >= 1 || peak <= target) {
+          red = green = blue = 1;
+        } else {
+          const keep = (1 - target) / (peak - target);
+          red = target + (red - target) * keep;
+          green = target + (green - target) * keep;
+          blue = target + (blue - target) * keep;
+        }
       }
     }
     if (brightnessTones) {

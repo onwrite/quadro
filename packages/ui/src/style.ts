@@ -21,7 +21,7 @@ export const styles = `
   /* Controls floating over the photo are frosted glass; without backdrop blur they stay solid. */
   --glass: var(--overlay); --glass-blur: none;
   --checker: repeating-conic-gradient(#75747d 0% 25%, #34343b 0% 50%) 0 0 / 8px 8px;
-  all: initial; box-sizing: border-box; color-scheme: dark; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 72px minmax(260px, 1fr) 120px 20px; width: 100%; height: 100%; min-height: 620px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: var(--fs-md); line-height: 1.4; text-align: start; font-synthesis: none; -webkit-font-smoothing: antialiased;
+  all: initial; box-sizing: border-box; color-scheme: dark; position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: 72px minmax(260px, 1fr) 120px 20px; width: 100%; height: 100%; min-height: 620px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: var(--fs-md); line-height: 1.4; text-align: start; font-synthesis: none; -webkit-font-smoothing: antialiased;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .workbench { --glass: #2c2c3480; --glass-blur: blur(24px) saturate(1.6); }
@@ -41,7 +41,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 input:focus-visible, select:focus-visible { outline-offset: 1px; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.toolbar { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; padding: 0 24px; gap: 16px; }
+.overflow-preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; pointer-events: none; opacity: .28; }
+.toolbar { position: relative; z-index: 2; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; padding: 0 24px; gap: 16px; }
 .file-tools { display: flex; align-items: center; min-width: 0; gap: 10px; }
 .open-button { display: flex; align-items: center; justify-content: center; position: relative; width: var(--h-lg); height: var(--h-lg); border: 1px solid var(--line); border-radius: var(--r-pill); overflow: hidden; flex: 0 0 auto; cursor: pointer; }
 .open-button:hover { background: var(--hover); color: var(--text-strong); }
@@ -65,11 +66,11 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .done-button { justify-self: end; height: var(--h-lg); min-width: 80px; padding: 0 24px; background: var(--accent); color: var(--on-accent); border-radius: var(--r-pill); font-size: var(--fs-lg); font-weight: 600; }
 .done-button:hover:enabled { background: var(--accent-hover); color: var(--on-accent); }
 .done-button:active:enabled { background: var(--accent-pressed); }
-.tool-rail { grid-column: 1; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 8px 12px 12px; }
+.tool-rail { position: relative; z-index: 2; grid-column: 1; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 8px 12px 12px; }
 .tool-rail button { flex: 0 0 auto; width: 72px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 4px; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
 .tool-rail svg { width: 24px; height: 24px; }
 .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
-.stage { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height: 0; overflow: hidden; margin: 0 20px 0 8px; }
+.stage { grid-column: 2; grid-row: 2; position: relative; z-index: 1; min-width: 0; min-height: 0; overflow: hidden; margin: 0 20px 0 8px; }
 .stage canvas, .selection-overlay, .crop-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage canvas { cursor: crosshair; }
 .stage[data-pan-ready] canvas, .stage[data-pan-ready] .selection-overlay { cursor: grab; }
@@ -105,7 +106,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .empty-preview svg { width: 44px; height: 44px; stroke-width: 1.25; margin-bottom: 4px; }
 .empty-preview strong { color: var(--text); font-size: var(--fs-xl); font-weight: 500; }
 .empty-preview span { font-size: var(--fs-md); }
-.tool-dock { grid-column: 2; grid-row: 3; display: grid; align-items: center; justify-items: center; min-width: 0; padding: 8px 24px 0 8px; }
+.tool-dock { position: relative; z-index: 2; grid-column: 2; grid-row: 3; display: grid; align-items: center; justify-items: center; min-width: 0; padding: 8px 24px 0 8px; }
 .tool-dock > * { width: 100%; max-width: 860px; }
 .finetune-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .tune-controls { width: 100%; }
@@ -229,7 +230,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
 .aspect-lock:has(:not(:checked)) .lock-open { display: inline-flex; }
 .aspect-lock svg { width: 18px; height: 18px; }
 .output-size fieldset:disabled .size-field, .output-size fieldset:disabled .aspect-lock { opacity: .38; pointer-events: none; }
-.status-bar { grid-column: 2; grid-row: 4; display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding: 0 24px 4px 12px; color: var(--text-faint); font-size: var(--fs-xs); }
+.status-bar { position: relative; z-index: 2; grid-column: 2; grid-row: 4; display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding: 0 24px 4px 12px; color: var(--text-faint); font-size: var(--fs-xs); }
 .status-bar p { margin: 0 auto 0 0; }
 .status-bar [data-kind="info"], .status-bar p:not([data-kind]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .status-bar [data-kind="error"] { color: var(--danger); }

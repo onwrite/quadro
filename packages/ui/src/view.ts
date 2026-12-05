@@ -147,4 +147,5 @@ export const view = `<section class="workbench" aria-label="Image editor">
     </section>
   </div>
   <div class="status-bar"><p data-message role="status" aria-live="polite">Open an image to start editing.</p><span class="keyboard-hint">Esc to cancel</span></div>
+  <canvas data-overflow-preview class="overflow-preview" aria-hidden="true" hidden></canvas>
 </section>`;

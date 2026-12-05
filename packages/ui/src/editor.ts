@@ -5,7 +5,7 @@ import type { AnnotationPointerBinding, CanvasRenderer, EditorController } from 
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
 import { bindShapeDrawing } from './drawing.js';
-import { createCropOverlay } from './crop.js';
+import { createCropOverlay, uncroppedDocument } from './crop.js';
 import type { CropAspectPreset } from './crop.js';
 import { bindOutputSize } from './output-size.js';
 import { bindAnnotationControls } from './annotation-controls.js';
@@ -41,6 +41,7 @@ interface Session {
   bitmap: ImageBitmap;
   name: string;
   compareRenderer: CanvasRenderer | null;
+  overflowRenderer: CanvasRenderer | null;
   pointers: AnnotationPointerBinding | null;
   handles: ReturnType<typeof bindAnnotationHandles> | null;
   drawing: ReturnType<typeof bindShapeDrawing> | null;
@@ -77,6 +78,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const workbench = element<HTMLElement>('.workbench');
   const file = element<HTMLInputElement>('[data-file]');
   const canvas = element<HTMLCanvasElement>('[data-preview]');
+  const overflowCanvas = element<HTMLCanvasElement>('[data-overflow-preview]');
   const selection = element<SVGSVGElement>('[data-selection]');
   const updateSelection = createSelectionOverlay(selection);
   const stage = element<HTMLElement>('[data-stage]');
@@ -159,6 +161,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   let loadVersion = 0;
   let disposed = false;
   let selectionFrame: number | null = null;
+  let overflowFrame: number | null = null;
   // A new or reverted image starts in Crop, with its frame ready to drag.
   const defaultTool = 'crop';
   let activeTool = defaultTool;
@@ -289,6 +292,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     compareBadge.hidden = false;
     resizeBadge.hidden = true;
     cropOverlay.setAttribute('hidden', '');
+    overflowCanvas.hidden = true;
     cropBar.hidden = true;
     cropCenter.hidden = true;
     selection.setAttribute('hidden', '');
@@ -305,6 +309,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     cropOverlay.toggleAttribute('hidden', crop.rect === null);
     if (active && !disposed) {
       active.editor.setPreview(canvas, { outputToCanvas: viewport, uncropped: crop.rect !== null });
+      renderOverflow();
       syncControls();
     }
   }
@@ -436,6 +441,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       setText(imageDims, '');
     }
     syncResizeBadge();
+    if (!overflowCanvas.hidden) scheduleOverflow();
     placeCropCenter();
     scheduleSelection();
   }
@@ -466,7 +472,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     return JSON.stringify([document.source, document.geometry, document.adjustments]);
   }
 
-  // A refit after a crop moves the view smoothly; any new input or layout change ends it at once.
+  // A refit after a crop or resize moves the view smoothly; any new input or layout change ends it at once.
   let viewportMotion: number | null = null;
   // The frame the crop view is centered on. Applying a crop leaves it, so the view stays put
   // until the user centers it; entering Crop or changing orientation centers it.
@@ -474,6 +480,71 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function stopViewportMotion(): void {
     if (viewportMotion !== null) cancelAnimationFrame(viewportMotion);
     viewportMotion = null;
+  }
+
+  function scheduleOverflow(): void {
+    if (disposed || overflowFrame !== null) return;
+    overflowFrame = requestAnimationFrame(() => {
+      overflowFrame = null;
+      renderOverflow();
+    });
+  }
+
+  // Renders the portion of the image that extends past the stage behind the translucent editor chrome.
+  function renderOverflow(imageSmoothingQuality?: ImageSmoothingQuality): void {
+    if (disposed || !active || comparing || canvas.width <= 0 || canvas.height <= 0) {
+      overflowCanvas.hidden = true;
+      return;
+    }
+    const document = active.editor.state.document;
+    const shown = crop.rect !== null ? uncroppedDocument(document) : document;
+    const output = planImageTransform(shown).outputSize;
+    const imgLeft = viewport.e;
+    const imgTop = viewport.f;
+    const imgRight = viewport.e + viewport.a * output.width;
+    const imgBottom = viewport.f + viewport.d * output.height;
+    const overflows = imgLeft < -0.5 || imgTop < -0.5 || imgRight > canvas.width + 0.5 || imgBottom > canvas.height + 0.5;
+    if (!overflows) {
+      overflowCanvas.hidden = true;
+      return;
+    }
+    const wbBox = workbench.getBoundingClientRect();
+    const stageBox = stage.getBoundingClientRect();
+    if (wbBox.width <= 0 || wbBox.height <= 0 || stageBox.width <= 0 || stageBox.height <= 0) {
+      overflowCanvas.hidden = true;
+      return;
+    }
+    const density = window.devicePixelRatio || 1;
+    const bw = Math.max(1, Math.round(wbBox.width * density));
+    const bh = Math.max(1, Math.round(wbBox.height * density));
+    if (overflowCanvas.width !== bw) overflowCanvas.width = bw;
+    if (overflowCanvas.height !== bh) overflowCanvas.height = bh;
+    overflowCanvas.hidden = false;
+    const scaleX = (stageBox.width / canvas.width) * (bw / wbBox.width);
+    const scaleY = (stageBox.height / canvas.height) * (bh / wbBox.height);
+    const stageX = (stageBox.left - wbBox.left) * bw / wbBox.width;
+    const stageY = (stageBox.top - wbBox.top) * bh / wbBox.height;
+    const overflowViewport: AffineMatrix = {
+      a: viewport.a * scaleX,
+      b: 0,
+      c: 0,
+      d: viewport.d * scaleY,
+      e: stageX + viewport.e * scaleX,
+      f: stageY + viewport.f * scaleY,
+    };
+    try {
+      active.overflowRenderer ??= createCanvasRenderer(document.source.id, active.bitmap);
+      active.overflowRenderer.render(overflowCanvas, shown, {
+        outputToCanvas: overflowViewport,
+        ...(imageSmoothingQuality === undefined ? {} : { imageSmoothingQuality }),
+      });
+      // Clear strictly inside the stage so transparent PNGs never double-blend and edges never leave a 1px seam.
+      const clearX = Math.ceil(stageX);
+      const clearY = Math.ceil(stageY);
+      const clearW = Math.floor(stageX + stageBox.width * bw / wbBox.width) - clearX;
+      const clearH = Math.floor(stageY + stageBox.height * bh / wbBox.height) - clearY;
+      if (clearW > 0 && clearH > 0) overflowCanvas.getContext('2d')?.clearRect(clearX, clearY, clearW, clearH);
+    } catch (error) { report(error); }
   }
 
   function showViewport(next: AffineMatrix, imageSmoothingQuality?: ImageSmoothingQuality): void {
@@ -486,6 +557,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     });
     crop.update(next, canvas);
     if (comparing) cropOverlay.setAttribute('hidden', '');
+    renderOverflow(imageSmoothingQuality);
     placeCropCenter();
   }
 
@@ -659,11 +731,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const focus = crop.rect ? cropFocus ?? crop.initial! : { x: 0, y: 0, ...output };
     const document = active.editor.state.document;
     let scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / focus.width, Math.max(1, height - 16) / focus.height, 1) : Number(zoom.value);
-    // In Resize, cap Fit zoom to the natural image's fit scale so downscaling visibly shrinks the preview.
+    // In Resize, hold Fit zoom at the natural image's fit scale so both downscaling and upscaling
+    // visibly scale the preview (upscaling extrapolates seamlessly behind the translucent chrome).
     if (activeTool === 'resize' && zoom.value === 'fit' && document.geometry.outputSize !== null) {
       const natural = naturalOutputSize(document);
-      const naturalFit = Math.min(Math.max(1, width - 16) / natural.width, Math.max(1, height - 16) / natural.height, 1);
-      scale = Math.min(scale, naturalFit);
+      scale = Math.min(Math.max(1, width - 16) / natural.width, Math.max(1, height - 16) / natural.height, 1);
     }
     previewScale = scale;
     syncZoomButtons();
@@ -704,8 +776,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
 
   function retire(session: Session): void {
-    if (active === session) { endCompare(); crop.end(); finishAdjustment(false); }
+    if (active === session) {
+      if (overflowFrame !== null) { cancelAnimationFrame(overflowFrame); overflowFrame = null; }
+      endCompare(); crop.end(); finishAdjustment(false); overflowCanvas.hidden = true;
+    }
     session.compareRenderer?.dispose();
+    session.overflowRenderer?.dispose();
     session.inlineText?.dispose();
     session.annotationControls?.dispose();
     session.unsubscribe();
@@ -733,7 +809,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
-      next = { editor, bitmap, name, compareRenderer: null, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
+      next = { editor, bitmap, name, compareRenderer: null, overflowRenderer: null, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
       if (active) retire(active);
       active = next;
       activeTool = defaultTool;
@@ -1347,6 +1423,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (disposed) return;
     disposed = true;
     if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
+    if (overflowFrame !== null) cancelAnimationFrame(overflowFrame);
     stopViewportMotion();
     if (thumbnailFrame !== null) cancelAnimationFrame(thumbnailFrame);
     endPan();

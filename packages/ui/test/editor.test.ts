@@ -2025,5 +2025,13 @@ describe('embeddable editor', () => {
     expect(badge.hidden).toBe(true);
     expect(natural.disabled).toBe(true);
     expect(element('[data-image-info]').textContent).toContain('2000 × 1000');
+    // Upscaling extrapolates past the stage behind the translucent editor chrome.
+    const overflow = element<HTMLCanvasElement>('[data-overflow-preview]');
+    expect(overflow.hidden).toBe(true);
+    commitValue(width, '3000');
+    await expect.poll(() => overflow.hidden).toBe(false);
+    expect(badge.textContent).toBe('3000 × 1500 · 150%');
+    element('[data-tool="crop"]').click();
+    expect(overflow.hidden).toBe(true);
   });
 });

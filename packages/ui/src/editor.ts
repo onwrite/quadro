@@ -1,4 +1,4 @@
-import { createImageDocument, identityMatrix, planImageTransform } from '@onwrite/quadro-core';
+import { createImageDocument, identityMatrix, planImageTransform, updateImageGeometry } from '@onwrite/quadro-core';
 import type { AffineMatrix, Annotation, ImageDocument, ImageFilterName, Rect, Size } from '@onwrite/quadro-core';
 import { bindAnnotationPointerEvents, createCanvasRenderer, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
 import type { AnnotationPointerBinding, CanvasRenderer, EditorController } from '@onwrite/quadro-browser';
@@ -86,6 +86,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const revert = element<HTMLButtonElement>('[data-revert]');
   const compareButton = element<HTMLButtonElement>('[data-compare]');
   const compareBadge = element<HTMLElement>('[data-compare-badge]');
+  const resizeBadge = element<HTMLElement>('[data-resize-badge]');
   const dropOverlay = element<HTMLElement>('[data-drop-overlay]');
   const rectangle = element<HTMLButtonElement>('[data-rectangle]');
   const line = element<HTMLButtonElement>('[data-line]');
@@ -95,7 +96,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const cropBar = element('[data-crop-bar]');
   const exportButton = element<HTMLButtonElement>('[data-export]');
   const message = element<HTMLElement>('[data-message]');
-  const imageInfo = element<HTMLElement>('[data-image-info]');
+  const imageName = element<HTMLElement>('[data-image-name]');
+  const imageDims = element<HTMLElement>('[data-image-dims]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
   const cropControls = element('[data-crop-controls]');
   const cropRatioButtons = root.querySelectorAll<HTMLButtonElement>('[data-crop-ratio]');
@@ -218,10 +220,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     command(({ editor }) => {
       const current = planImageTransform(editor.state.document).outputSize;
       // Applying unchanged dimensions should retain automatic sizing and redo history.
+      const changed = size === null
+        ? editor.state.document.geometry.outputSize !== null
+        : size.width !== current.width || size.height !== current.height;
       if (size === null || size.width !== current.width || size.height !== current.height) editor.updateGeometry({ outputSize: size });
       const output = planImageTransform(editor.state.document).outputSize;
       outputSize.update(editor.state.document.source.id, output, size === null);
-      refreshViewport();
+      refreshViewport(changed, changed ? scaledViewport(current, output) : undefined, 380);
       status(`${size === null ? 'Natural size restored' : 'Output size applied'} · ${output.width} × ${output.height}.`);
     });
   }
@@ -282,6 +287,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     active.editor.setPreview(null);
     compareButton.setAttribute('data-comparing', '');
     compareBadge.hidden = false;
+    resizeBadge.hidden = true;
     cropOverlay.setAttribute('hidden', '');
     cropBar.hidden = true;
     cropCenter.hidden = true;
@@ -349,6 +355,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     for (const panel of panels) panel.hidden = panel.dataset.panel !== activeTool;
     sizeControls.disabled = state === undefined || busy;
+    naturalSize.hidden = activeTool !== 'resize';
     naturalSize.disabled = state === undefined || busy || state.document.geometry.outputSize === null;
     undo.disabled = state === undefined || busy || (!state.canUndo && !adjusting && !editingAnnotation);
     redo.disabled = state === undefined || busy || !!adjusting || editingAnnotation || !state.canRedo;
@@ -424,7 +431,11 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     // Show one annotation hint: getting started, drawing, or editing.
     sceneEmpty.hidden = nodes.length > 0 || drawingTool !== null;
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
-    if (state === undefined) setText(imageInfo, 'No image loaded');
+    if (state === undefined) {
+      setText(imageName, 'No image loaded');
+      setText(imageDims, '');
+    }
+    syncResizeBadge();
     placeCropCenter();
     scheduleSelection();
   }
@@ -465,13 +476,36 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     viewportMotion = null;
   }
 
-  function showViewport(next: AffineMatrix): void {
+  function showViewport(next: AffineMatrix, imageSmoothingQuality?: ImageSmoothingQuality): void {
     viewport = next;
     if (comparing) renderCompare();
-    else active?.editor.setPreview(canvas, { outputToCanvas: next, uncropped: crop.rect !== null });
+    else active?.editor.setPreview(canvas, {
+      outputToCanvas: next,
+      uncropped: crop.rect !== null,
+      ...(imageSmoothingQuality === undefined ? {} : { imageSmoothingQuality }),
+    });
     crop.update(next, canvas);
     if (comparing) cropOverlay.setAttribute('hidden', '');
     placeCropCenter();
+  }
+
+  function naturalOutputSize(document: ImageDocument): Size {
+    return planImageTransform(
+      document.geometry.outputSize === null ? document : updateImageGeometry(document, { outputSize: null }),
+    ).outputSize;
+  }
+
+  function syncResizeBadge(): void {
+    const document = active?.editor.state.document;
+    const show = !!document && activeTool === 'resize' && !comparing && document.geometry.outputSize !== null;
+    resizeBadge.hidden = !show;
+    if (!show) return;
+    const output = planImageTransform(document).outputSize;
+    const natural = naturalOutputSize(document);
+    const pctW = Math.round((output.width / natural.width) * 100);
+    const pctH = Math.round((output.height / natural.height) * 100);
+    const scaleLabel = Math.abs(pctW - pctH) <= 1 ? `${pctW}%` : `${pctW}% × ${pctH}%`;
+    setText(resizeBadge, `${output.width} × ${output.height} · ${scaleLabel}`);
   }
 
   // Shows the output dimensions in the top bar and the Resize fields.
@@ -479,7 +513,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const document = active!.editor.state.document;
     const output = planImageTransform(document).outputSize;
     outputSize.update(document.source.id, output);
-    imageInfo.textContent = `${active!.name} · ${output.width} × ${output.height}`;
+    setText(imageName, active!.name);
+    setText(imageDims, ` · ${output.width} × ${output.height}`);
+    syncResizeBadge();
     return output;
   }
 
@@ -546,20 +582,61 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (refocus || !cropFocus) cropFocus = crop.initial;
   }
 
-  function moveViewport(from: AffineMatrix, to: AffineMatrix): void {
-    const start = performance.now();
+  // Critically damped spring normalized to [0, 1]: zero velocity at rest and settle, with a
+  // gentle start and long, weightless deceleration that feels natural to the human eye.
+  const springOmega = 7.2;
+  const springNorm = 1 - (1 + springOmega) * Math.exp(-springOmega);
+  function springEase(t: number): number {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const s = t * springOmega;
+    return (1 - (1 + s) * Math.exp(-s)) / springNorm;
+  }
+
+  // Maps the current on-canvas image rectangle into the new output coordinate space so a size
+  // change starts from the exact pixels on screen and eases smoothly to the target viewport.
+  function scaledViewport(fromOutput: Size, toOutput: Size): AffineMatrix {
+    return {
+      a: viewport.a * fromOutput.width / toOutput.width,
+      b: 0,
+      c: 0,
+      d: viewport.d * fromOutput.height / toOutput.height,
+      e: viewport.e,
+      f: viewport.f,
+    };
+  }
+
+  function moveViewport(from: AffineMatrix, to: AffineMatrix, output: Size, duration: number): void {
+    showViewport(from, 'medium');
+    const fromCx = from.e + from.a * output.width / 2;
+    const toCx = to.e + to.a * output.width / 2;
+    const fromCy = from.f + from.d * output.height / 2;
+    const toCy = to.f + to.d * output.height / 2;
+    let start: number | null = null;
     const step = (time: number): void => {
-      const t = Math.min(1, Math.max(0, (time - start) / 180));
-      const k = 1 - (1 - t) ** 3;
-      const mix = (key: keyof AffineMatrix): number => from[key] + (to[key] - from[key]) * k;
-      showViewport({ a: mix('a'), b: 0, c: 0, d: mix('d'), e: mix('e'), f: mix('f') });
-      viewportMotion = t < 1 ? requestAnimationFrame(step) : null;
-      if (t >= 1) placeCropCenter();
+      if (start === null) start = time;
+      const t = Math.min(1, Math.max(0, (time - start) / duration));
+      if (t >= 1) {
+        showViewport(to, 'high');
+        scheduleSelection();
+        viewportMotion = null;
+        placeCropCenter();
+        return;
+      }
+      const k = springEase(t);
+      // Geometric scale interpolation matches human logarithmic size perception while keeping the center steady.
+      const a = from.a > 0 && to.a > 0 ? from.a * (to.a / from.a) ** k : from.a + (to.a - from.a) * k;
+      const d = from.d > 0 && to.d > 0 ? from.d * (to.d / from.d) ** k : from.d + (to.d - from.d) * k;
+      const e = fromCx + (toCx - fromCx) * k - a * output.width / 2;
+      const f = fromCy + (toCy - fromCy) * k - d * output.height / 2;
+      showViewport({ a, b: 0, c: 0, d, e, f }, 'medium');
+      scheduleSelection();
+      viewportMotion = requestAnimationFrame(step);
     };
     viewportMotion = requestAnimationFrame(step);
   }
 
-  function refreshViewport(animate = false): void {
+  function refreshViewport(animate = false, fromViewport: AffineMatrix = viewport, duration = 180): void {
     stopViewportMotion();
     if (active === null || disposed) return;
     active.pointers?.cancel();
@@ -580,7 +657,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     // have; elsewhere it frames the output.
     if (!crop.rect) cropFocus = null;
     const focus = crop.rect ? cropFocus ?? crop.initial! : { x: 0, y: 0, ...output };
-    const scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / focus.width, Math.max(1, height - 16) / focus.height, 1) : Number(zoom.value);
+    const document = active.editor.state.document;
+    let scale = zoom.value === 'fit' ? Math.min(Math.max(1, width - 16) / focus.width, Math.max(1, height - 16) / focus.height, 1) : Number(zoom.value);
+    // In Resize, cap Fit zoom to the natural image's fit scale so downscaling visibly shrinks the preview.
+    if (activeTool === 'resize' && zoom.value === 'fit' && document.geometry.outputSize !== null) {
+      const natural = naturalOutputSize(document);
+      const naturalFit = Math.min(Math.max(1, width - 16) / natural.width, Math.max(1, height - 16) / natural.height, 1);
+      scale = Math.min(scale, naturalFit);
+    }
     previewScale = scale;
     syncZoomButtons();
     zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : 'Fit';
@@ -600,7 +684,9 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       f: bitmapHeight / 2 - (focus.y + focus.height / 2) * scaleY + pan.y * bitmapHeight / height,
     };
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    if (animate && !resized && !reduceMotion) moveViewport(viewport, next);
+    const sameViewport = Math.abs(fromViewport.a - next.a) < 1e-6 && Math.abs(fromViewport.d - next.d) < 1e-6 &&
+      Math.abs(fromViewport.e - next.e) < 1e-6 && Math.abs(fromViewport.f - next.f) < 1e-6;
+    if (animate && !resized && !reduceMotion && !sameViewport) moveViewport(fromViewport, next, output, duration);
     else showViewport(next);
     placeCropCenter();
     active.inlineText?.sync();
@@ -837,12 +923,15 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (activeTool === button.dataset.tool) return;
     if (!commitOutputSize()) return;
     command(({ drawing }) => {
+      const previousTool = activeTool;
       drawing?.setTool(null);
       activeTool = button.dataset.tool!;
       if (activeTool === 'crop') {
         beginCrop(true);
         status('Drag the crop frame, edges, or corners. Releasing applies the crop.');
         refreshViewport();
+      } else if (activeTool === 'resize' || previousTool === 'resize') {
+        refreshViewport(true, viewport, 340);
       }
       syncControls();
     });
@@ -867,11 +956,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function history(direction: 'undo' | 'redo'): void {
     command(({ editor }) => {
       const before = editor.state.document.geometry;
+      const prevOutput = planImageTransform(editor.state.document).outputSize;
       editor[direction]();
       const after = editor.state.document.geometry;
       // The view keeps its place unless the orientation, and so the crop view's space, changed.
       if (activeTool === 'crop') beginCrop(before.rotation !== after.rotation || before.flipX !== after.flipX || before.flipY !== after.flipY);
-      refreshViewport();
+      const nextOutput = planImageTransform(editor.state.document).outputSize;
+      const resizeChanged = activeTool === 'resize' && (prevOutput.width !== nextOutput.width || prevOutput.height !== nextOutput.height);
+      refreshViewport(resizeChanged, resizeChanged ? scaledViewport(prevOutput, nextOutput) : undefined, 380);
     });
   }
   undo.addEventListener('click', () => history('undo'), listen);

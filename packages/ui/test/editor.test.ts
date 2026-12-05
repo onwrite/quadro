@@ -1990,4 +1990,40 @@ describe('embeddable editor', () => {
     element('[data-stage]').dispatchEvent(new WheelEvent('wheel', { deltaX: 40, deltaY: 20, bubbles: true, cancelable: true }));
     expect(zoom.value).toBe('4');
   });
+
+  it('auto-applies Resize after typing, scales downscaled previews relative to natural size, and shows a size badge', async () => {
+    const { editor, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(2000, 1000));
+    element('[data-tool="resize"]').click();
+    const zoom = element<HTMLSelectElement>('[data-zoom]');
+    const badge = element('[data-resize-badge]');
+    const natural = element<HTMLButtonElement>('[data-natural-size]');
+    const width = element<HTMLInputElement>('[data-output-width]');
+    const initialZoom = zoom.options[0]!.textContent!;
+    expect(badge.hidden).toBe(true);
+    expect(natural.hidden).toBe(false);
+    expect(natural.disabled).toBe(true);
+    // Typing pauses auto-apply without requiring Enter, keeping the natural fit scale so the image visibly shrinks.
+    previewValue(width, '1000');
+    expect(element('[data-image-info]').textContent).toContain('2000 × 1000');
+    await expect.poll(() => element('[data-image-info]').textContent, { timeout: 2000 }).toContain('1000 × 500');
+    expect(badge.hidden).toBe(false);
+    expect(natural.disabled).toBe(false);
+    expect(badge.textContent).toBe('1000 × 500 · 50%');
+    expect(zoom.options[0]!.textContent).toBe(initialZoom);
+    // Leaving Resize refits the resized image to the stage and hides the badge and Natural size button.
+    element('[data-tool="annotate"]').click();
+    expect(badge.hidden).toBe(true);
+    expect(natural.hidden).toBe(true);
+    expect(Number.parseInt(zoom.options[0]!.textContent!, 10)).toBeGreaterThan(Number.parseInt(initialZoom, 10));
+    // Returning to Resize shows the relative scale, badge, and Natural size button again; Natural size clears the resize.
+    element('[data-tool="resize"]').click();
+    expect(badge.hidden).toBe(false);
+    expect(natural.hidden).toBe(false);
+    expect(zoom.options[0]!.textContent).toBe(initialZoom);
+    natural.click();
+    expect(badge.hidden).toBe(true);
+    expect(natural.disabled).toBe(true);
+    expect(element('[data-image-info]').textContent).toContain('2000 × 1000');
+  });
 });

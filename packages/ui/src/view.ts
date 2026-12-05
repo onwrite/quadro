@@ -37,11 +37,12 @@ export const view = `<section class="workbench" aria-label="Image editor">
         </svg>
       </button>
       <button data-compare class="compare-button" type="button" aria-label="Compare with original" title="Hold to compare original" disabled>${icon('eye')}</button>
-      <span data-image-info class="image-info">No image loaded</span>
+      <span data-image-info class="image-info"><span data-image-name class="image-name">No image loaded</span><span data-image-dims class="image-dims"></span></span>
     </div>
     <div class="view-tools">
       <div class="segmented history-tools" role="group" aria-label="History"><button data-undo type="button" aria-label="Undo" title="Undo" disabled>${icon('arrow-back-up')}</button><button data-redo type="button" aria-label="Redo" title="Redo" disabled>${icon('arrow-forward-up')}</button></div>
       <div class="segmented zoom-tools" role="group" aria-label="Preview zoom"><button data-zoom-step="-1" type="button" aria-label="Zoom out" title="Zoom out" disabled>${icon('minus')}</button><select data-zoom aria-label="Zoom" title="Zoom" disabled><option value="fit">Fit</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option></select><button data-zoom-step="1" type="button" aria-label="Zoom in" title="Zoom in" disabled>${icon('plus')}</button></div>
+      <button data-natural-size class="natural-size" type="button" aria-label="Restore natural size" title="Restore natural size" hidden disabled>${icon('maximize')}</button>
     </div>
     <button data-export class="done-button" type="button" aria-label="Done, export PNG" title="Export image as PNG" disabled>Done</button>
   </header>
@@ -60,6 +61,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <button data-crop-center class="crop-center" type="button" aria-label="Center crop" title="Center crop (Enter)" hidden>${icon('focus-centered')}</button>
     <button data-delete class="selection-delete" type="button" aria-label="Remove selected" title="Remove (Delete or Backspace)" hidden disabled>${icon('trash')}</button>
     <span data-compare-badge class="compare-badge" aria-hidden="true" hidden>Original</span>
+    <span data-resize-badge class="resize-badge" aria-hidden="true" hidden></span>
     <div data-drop-overlay class="drop-overlay" aria-hidden="true" hidden><span>Drop image to open</span></div>
     <p id="annotation-summary" class="sr-only" role="status"><span data-count>0</span> objects. <span data-selected-description>No object selected.</span></p>
     <div data-empty class="empty-preview">${icon('photo')}<strong>A space for your next image</strong><span>Open, drop, or paste an image to start editing.</span></div>
@@ -135,9 +137,12 @@ export const view = `<section class="workbench" aria-label="Image editor">
     <section data-panel="resize" id="resize-panel" class="resize-panel" aria-label="Resize controls" hidden>
       <form data-output-size class="output-size" aria-label="Output size"><fieldset data-size-controls disabled><legend class="sr-only">Output size in pixels</legend>
         <div data-size-area class="size-area">
-          <div class="size-fields" id="size-fields"><label>Width <input data-output-width aria-label="Output width" type="number" min="1" step="1" required /></label><label>Height <input data-output-height aria-label="Output height" type="number" min="1" step="1" required /></label><label class="aspect-lock"><input data-aspect-lock type="checkbox" checked /> Lock aspect ratio</label></div>
+          <div class="size-fields" id="size-fields">
+            <label class="size-field"><input data-output-width aria-label="Output width" type="number" min="1" step="1" required /><span class="size-unit" aria-hidden="true">W</span></label>
+            <label class="aspect-lock" title="Lock aspect ratio"><input data-aspect-lock type="checkbox" checked /><span class="sr-only">Lock aspect ratio</span><span class="lock-closed" aria-hidden="true">${icon('lock')}</span><span class="lock-open" aria-hidden="true">${icon('lock-open')}</span></label>
+            <label class="size-field"><input data-output-height aria-label="Output height" type="number" min="1" step="1" required /><span class="size-unit" aria-hidden="true">H</span></label>
+          </div>
         </div>
-        <button data-natural-size class="natural-size" type="button" aria-label="Restore natural size" title="Restore natural size">${icon('maximize')}<span>Natural size</span></button>
       </fieldset></form>
     </section>
   </div>

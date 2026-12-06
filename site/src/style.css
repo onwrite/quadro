@@ -30,6 +30,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
   color-scheme: dark;
@@ -156,6 +160,23 @@ pre code {
   gap: 8px;
 }
 
+.onwrite-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: var(--r-pill);
+  color: var(--on);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.onwrite-link:hover {
+  color: var(--on-text);
+  background: var(--on-fill);
+}
+
 .ghost-link {
   padding: 6px 10px;
   border-radius: var(--r-pill);
@@ -221,6 +242,30 @@ pre code {
   height: 3px;
   border-radius: 50%;
   background: var(--line-selected);
+}
+
+.eyebrow-brand {
+  color: var(--on-text);
+  font-weight: 600;
+}
+
+.eyebrow-brand:hover {
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inline-brand {
+  color: var(--text-strong);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgb(169 157 255 / 50%);
+  text-underline-offset: 3px;
+}
+
+.inline-brand:hover {
+  color: var(--on-text);
+  text-decoration-color: var(--on);
 }
 
 .hero h1 {
@@ -356,17 +401,22 @@ pre code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: 44px;
+  padding: 0 20px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text);
   font: inherit;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .ghost-btn:hover {
   background: var(--hover);
+  border-color: var(--line-selected);
   color: var(--text-strong);
 }
 
@@ -391,23 +441,34 @@ pre code {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .bar-label {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .segmented {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 2px;
   border-radius: var(--r-pill);
   background: var(--raised);
   border: 1px solid var(--line);
 }
 
+.segmented::-webkit-scrollbar {
+  display: none;
+}
+
 .segmented button {
+  flex: 0 0 auto;
   height: 28px;
   padding: 0 12px;
   border: 0;
@@ -417,6 +478,7 @@ pre code {
   font: inherit;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
@@ -769,6 +831,69 @@ kbd {
 .tok-com { color: #7e7b8a; }
 .tok-num { color: #f6c177; }
 
+/* Onwrite company banner */
+.onwrite-section {
+  padding-bottom: 64px;
+}
+
+.onwrite-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 36px;
+  padding: 32px 36px;
+  border-radius: var(--r-lg);
+  border: 1px solid rgb(139 123 255 / 32%);
+  background:
+    radial-gradient(520px 240px at 0% 0%, rgb(139 123 255 / 16%), transparent 70%),
+    var(--bg);
+}
+
+.onwrite-copy {
+  max-width: 620px;
+}
+
+.onwrite-eyebrow {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--on-fill);
+  color: var(--on-text);
+  border: 1px solid rgb(169 157 255 / 26%);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.onwrite-banner h2 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+}
+
+.onwrite-banner p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.onwrite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.onwrite-actions .primary-btn {
+  gap: 6px;
+}
+
 /* Footer */
 .footer {
   border-top: 1px solid var(--line);
@@ -847,6 +972,15 @@ kbd {
   .topnav {
     display: none;
   }
+  .onwrite-link {
+    display: none;
+  }
+  .onwrite-banner {
+    padding: 24px 20px;
+  }
+  .onwrite-banner h2 {
+    font-size: 20px;
+  }
   .hero {
     padding: 36px 0 24px;
   }
@@ -861,6 +995,16 @@ kbd {
   }
   .live-editor {
     height: 640px;
+  }
+  .playground-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    width: 100%;
+  }
+  .segmented button {
+    padding: 0 9px;
+    font-size: 11.5px;
   }
   .export-actions {
     margin-left: 0;

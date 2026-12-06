@@ -1,16 +1,20 @@
 import { mountEditor } from '@onwrite/quadro';
 import type { ImageEditor } from '@onwrite/quadro';
 import northernLightsUrl from '../../examples/vanilla/src/assets/northern-lights.jpg';
-import coastalStudyUrl from '../../examples/vanilla/src/assets/coastal-study.jpg';
+import mountainLakeUrl from './assets/mountain-lake.jpg';
+import alpineLakeUrl from './assets/alpine-lake.jpg';
+import sunsetLakeUrl from './assets/sunset-lake.jpg';
 import { copiedSnippets, docsHtml, renderFrameworkCode } from './docs-content.js';
 import './style.css';
 
 type LayoutMode = 'panel' | 'stage';
-type SampleKey = 'northern-lights' | 'coastal-study';
+type SampleKey = 'northern-lights' | 'mountain-lake' | 'alpine-lake' | 'sunset-lake';
 
 const samples: Record<SampleKey, { name: string; url: string }> = {
   'northern-lights': { name: 'Northern lights', url: northernLightsUrl },
-  'coastal-study': { name: 'Coastal study', url: coastalStudyUrl },
+  'mountain-lake': { name: 'Zermatt', url: mountainLakeUrl },
+  'alpine-lake': { name: 'Alpine lake', url: alpineLakeUrl },
+  'sunset-lake': { name: 'Sunset', url: sunsetLakeUrl },
 };
 
 const installCommands: Record<string, string> = {

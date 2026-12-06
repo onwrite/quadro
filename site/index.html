@@ -38,6 +38,7 @@
         </nav>
 
         <div class="topbar-actions">
+          <a class="onwrite-link" href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app <span aria-hidden="true">&#8599;</span></a>
           <a class="ghost-link" href="https://www.npmjs.com/package/@onwrite/quadro" target="_blank" rel="noreferrer">npm</a>
           <a class="pill-link" href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -53,15 +54,16 @@
       <section class="hero">
         <div class="container hero-header">
           <div class="eyebrow">
+            <span>Built by <a class="eyebrow-brand" href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a></span>
+            <span class="dot" aria-hidden="true"></span>
             <span>MIT License</span>
             <span class="dot" aria-hidden="true"></span>
             <span>Zero core deps</span>
-            <span class="dot" aria-hidden="true"></span>
-            <span>Framework-free</span>
           </div>
           <h1>An embeddable image editor for the web.</h1>
           <p class="hero-lead">
-            Quadro by Onwrite gives any web app a fast, Shadow DOM–isolated photo editor—crop, rotate,
+            Quadro by <a class="inline-brand" href="https://onwrite.app" target="_blank" rel="noreferrer">Onwrite</a>
+            gives any web app a fast, Shadow DOM–isolated photo editor—crop, rotate,
             flip, resize, finetune, filter, draw with Sharpie, annotate, and export source-quality PNGs
             in one function call.
           </p>
@@ -92,7 +94,9 @@
               <span class="bar-label">Sample photo</span>
               <div class="segmented" role="group" aria-label="Sample photo">
                 <button type="button" data-sample-choice="northern-lights" aria-pressed="true">Northern lights</button>
-                <button type="button" data-sample-choice="coastal-study" aria-pressed="false">Coastal study</button>
+                <button type="button" data-sample-choice="mountain-lake" aria-pressed="false">Zermatt</button>
+                <button type="button" data-sample-choice="alpine-lake" aria-pressed="false">Alpine lake</button>
+                <button type="button" data-sample-choice="sunset-lake" aria-pressed="false">Sunset</button>
               </div>
             </div>
             <p class="playground-tip">Try editing below, then press <strong>Done</strong> to test <code>onExport</code>.</p>
@@ -160,22 +164,46 @@
 
         <div class="docs-content" data-docs-content></div>
       </div>
+
+      <section class="container onwrite-section" aria-label="About Onwrite">
+        <div class="onwrite-banner">
+          <div class="onwrite-copy">
+            <span class="onwrite-eyebrow">Built by Onwrite</span>
+            <h2>Open-source craft from the team behind onwrite.app</h2>
+            <p>
+              Quadro is designed, built, and maintained by
+              <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a>.
+              We build fast, thoughtful writing, media, and publishing tools for the modern web—and
+              open-source the building blocks that power them.
+            </p>
+          </div>
+          <div class="onwrite-actions">
+            <a class="primary-btn" href="https://onwrite.app" target="_blank" rel="noreferrer">Visit onwrite.app <span aria-hidden="true">&rarr;</span></a>
+            <a class="ghost-btn" href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">Star on GitHub</a>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
       <div class="container footer-inner">
         <div class="footer-brand">
           <strong>Quadro</strong>
-          <span>by Onwrite · MIT License · v0.1.0</span>
+          <span>by <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a> · MIT License · v0.1.0</span>
         </div>
         <div class="footer-links">
+          <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a>
           <a href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://www.npmjs.com/package/@onwrite/quadro" target="_blank" rel="noreferrer">npm</a>
           <a href="https://github.com/onwrite/quadro/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a>
           <a href="https://github.com/onwrite/quadro/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License</a>
         </div>
         <p class="footer-credit">
-          Sample photo "Northern lights" by <a href="https://unsplash.com/@tonyyunyang" target="_blank" rel="noreferrer">Tony Yang</a> on Unsplash.
+          Sample photos on Unsplash by
+          <a href="https://unsplash.com/@tonyyunyang" target="_blank" rel="noreferrer">Tony Yang</a>,
+          <a href="https://unsplash.com/@kevinoetiker" target="_blank" rel="noreferrer">Kevin Oetiker</a>,
+          <a href="https://unsplash.com/@cinemj" target="_blank" rel="noreferrer">Manjeet Singh</a>, and
+          <a href="https://unsplash.com/@davehoefler" target="_blank" rel="noreferrer">Dave Hoefler</a>.
         </p>
       </div>
     </footer>

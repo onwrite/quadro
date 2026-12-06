@@ -9,6 +9,8 @@
   },
   "scripts": {
     "demo": "pnpm --filter @onwrite/quadro... build && pnpm --filter @onwrite/quadro-demo dev",
+    "docs:dev": "pnpm --filter @onwrite/quadro... build && pnpm --filter @onwrite/quadro-site dev",
+    "docs:build": "pnpm --filter @onwrite/quadro... build && pnpm --filter @onwrite/quadro-site build",
     "build": "pnpm -r build",
     "typecheck": "pnpm build && pnpm -r typecheck",
     "test": "pnpm build && pnpm -r test",

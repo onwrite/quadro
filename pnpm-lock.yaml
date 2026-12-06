@@ -51,6 +51,16 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  site:
+    dependencies:
+      '@onwrite/quadro':
+        specifier: workspace:*
+        version: link:../packages/ui
+    devDependencies:
+      vite:
+        specifier: 8.3.4
+        version: 8.3.4(@types/node@22.20.5)
+
 packages:
 
   '@blazediff/core@1.10.0':

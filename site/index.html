@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#16161b" />
+    <meta
+      name="description"
+      content="Quadro by Onwrite is an open-source, framework-independent image editor SDK with an embeddable Shadow DOM UI, Canvas 2D rendering, Web Worker color pipeline, and zero core dependencies."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e1e23'/%3E%3Crect x='6.5' y='6.5' width='19' height='19' rx='4.5' fill='none' stroke='%238b7bff' stroke-width='2.5'/%3E%3Ccircle cx='12.5' cy='12.5' r='2' fill='%23a99dff'/%3E%3Cpath d='M8.5 22l5.5-5.5 3.5 3.5 2.5-2.5 3.5 4.5' fill='none' stroke='%23f4f3f8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <title>Quadro — Embeddable Image Editor SDK by Onwrite</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top" aria-label="Quadro home">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="2" y="2" width="28" height="28" rx="8" fill="#27272e" stroke="#47474f" stroke-width="1.5" />
+            <rect x="7.5" y="7.5" width="17" height="17" rx="3.5" fill="none" stroke="#8b7bff" stroke-width="2.2" />
+            <circle cx="13" cy="13" r="1.8" fill="#a99dff" />
+            <path d="M9.5 21.5l4.8-4.8 3.2 3.2 2.2-2.2 3 3.8" fill="none" stroke="#f4f3f8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="brand-name">Quadro</span>
+          <span class="brand-version">v0.1.0</span>
+        </a>
+
+        <nav class="topnav" aria-label="Primary">
+          <a href="#playground">Playground</a>
+          <a href="#quickstart">Quick Start</a>
+          <a href="#api">API</a>
+          <a href="#packages">Core &amp; Browser</a>
+          <a href="#requirements">Requirements</a>
+        </nav>
+
+        <div class="topbar-actions">
+          <a class="ghost-link" href="https://www.npmjs.com/package/@onwrite/quadro" target="_blank" rel="noreferrer">npm</a>
+          <a class="pill-link" href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.38-1.33-1.75-1.33-1.75-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.34-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.6-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0 0 12 .5Z" />
+            </svg>
+            GitHub
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-header">
+          <div class="eyebrow">
+            <span>MIT License</span>
+            <span class="dot" aria-hidden="true"></span>
+            <span>Zero core deps</span>
+            <span class="dot" aria-hidden="true"></span>
+            <span>Framework-free</span>
+          </div>
+          <h1>An embeddable image editor for the web.</h1>
+          <p class="hero-lead">
+            Quadro by Onwrite gives any web app a fast, Shadow DOM–isolated photo editor—crop, rotate,
+            flip, resize, finetune, filter, draw with Sharpie, annotate, and export source-quality PNGs
+            in one function call.
+          </p>
+          <div class="hero-cta">
+            <div class="install-box" role="group" aria-label="Install command">
+              <div class="pm-tabs" role="tablist" aria-label="Package manager">
+                <button type="button" role="tab" data-pm="pnpm" aria-selected="true">pnpm</button>
+                <button type="button" role="tab" data-pm="npm" aria-selected="false">npm</button>
+                <button type="button" role="tab" data-pm="yarn" aria-selected="false">yarn</button>
+              </div>
+              <code class="install-cmd" data-install-cmd>pnpm add @onwrite/quadro</code>
+              <button type="button" class="copy-btn" data-copy-install aria-label="Copy install command">Copy</button>
+            </div>
+            <a class="primary-btn" href="#quickstart">Read the docs</a>
+          </div>
+        </div>
+
+        <section id="playground" class="container playground-section" aria-label="Interactive playground">
+          <div class="playground-bar">
+            <div class="playground-group playground-group-layout">
+              <span class="bar-label">Layout</span>
+              <div class="segmented" role="group" aria-label="Desktop layout">
+                <button type="button" data-layout-choice="panel" aria-pressed="true">Panel</button>
+                <button type="button" data-layout-choice="stage" aria-pressed="false">Stage</button>
+              </div>
+            </div>
+            <div class="playground-group">
+              <span class="bar-label">Sample photo</span>
+              <div class="segmented" role="group" aria-label="Sample photo">
+                <button type="button" data-sample-choice="northern-lights" aria-pressed="true">Northern lights</button>
+                <button type="button" data-sample-choice="coastal-study" aria-pressed="false">Coastal study</button>
+              </div>
+            </div>
+            <p class="playground-tip">Try editing below, then press <strong>Done</strong> to test <code>onExport</code>.</p>
+          </div>
+
+          <div class="editor-frame">
+            <div id="live-editor" class="live-editor"></div>
+          </div>
+
+          <div class="export-result" data-export-result hidden aria-live="polite">
+            <img class="export-thumb" data-export-thumb alt="Exported PNG preview" />
+            <div class="export-meta">
+              <strong>Exported via <code>onExport</code></strong>
+              <span data-export-details></span>
+            </div>
+            <div class="export-actions">
+              <a class="primary-btn small" data-export-download download>Download PNG</a>
+              <button type="button" class="ghost-btn small" data-export-dismiss>Dismiss</button>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="container features" aria-label="Capabilities">
+        <div class="feature-grid">
+          <article class="card">
+            <h3>Crop &amp; Geometry</h3>
+            <p>Apply-on-release cropping over the whole image with aspect-ratio presets, quarter-turn rotation, displayed-axis flips, and auto-applying Resize.</p>
+          </article>
+          <article class="card">
+            <h3>Finetune &amp; Filters</h3>
+            <p>Linear-light exposure, brightness, contrast, and Oklab saturation, plus 8 built-in looks with strength blending and live thumbnails.</p>
+          </article>
+          <article class="card">
+            <h3>Sharpie &amp; Annotations</h3>
+            <p>Freehand Sharpie drawing with a live circular brush cursor, rectangles, lines, direct on-image text, and full undo/redo.</p>
+          </article>
+          <article class="card">
+            <h3>Two Desktop Layouts</h3>
+            <p>Choose <code>panel</code> (default card sidebar) or <code>stage</code> (left rail + bottom strip). Adapts cleanly down to 320px containers.</p>
+          </article>
+          <article class="card">
+            <h3>Shadow DOM Isolated</h3>
+            <p>Zero CSS loader required, zero host style leaks, and zero framework dependencies—works in React, Vue, Svelte, or plain HTML.</p>
+          </article>
+          <article class="card">
+            <h3>Worker + WebGL2 Pipeline</h3>
+            <p>Background module Web Worker and optional WebGL2 color pass with tested CPU fallbacks and identical preview &amp; PNG export semantics.</p>
+          </article>
+        </div>
+      </section>
+
+      <div class="container docs-shell">
+        <aside class="toc" aria-label="Documentation sections">
+          <p class="toc-title">On this page</p>
+          <nav data-toc>
+            <a href="#quickstart">Quick Start</a>
+            <a href="#frameworks">Framework Integration</a>
+            <a href="#api">Editor API</a>
+            <a href="#tools">Tools &amp; Shortcuts</a>
+            <a href="#packages">Core &amp; Browser SDKs</a>
+            <a href="#requirements">Bundlers, CSP &amp; Limits</a>
+          </nav>
+        </aside>
+
+        <div class="docs-content" data-docs-content></div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <strong>Quadro</strong>
+          <span>by Onwrite · MIT License · v0.1.0</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://www.npmjs.com/package/@onwrite/quadro" target="_blank" rel="noreferrer">npm</a>
+          <a href="https://github.com/onwrite/quadro/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a>
+          <a href="https://github.com/onwrite/quadro/blob/main/LICENSE" target="_blank" rel="noreferrer">MIT License</a>
+        </div>
+        <p class="footer-credit">
+          Sample photo "Northern lights" by <a href="https://unsplash.com/@tonyyunyang" target="_blank" rel="noreferrer">Tony Yang</a> on Unsplash.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

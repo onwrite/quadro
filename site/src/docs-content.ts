@@ -1,0 +1,402 @@
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+/** Lightweight regex syntax highlighter with zero external dependencies. */
+function highlightCode(source: string): string {
+  const escaped = escapeHtml(source);
+  const pattern = /(\/\/[^\n]*|&lt;!--[\s\S]*?--&gt;|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\b(?:import|from|export|const|let|type|interface|async|await|function|return|new|if|else|try|finally|void|null|true|false)\b|\b\d+(?:\.\d+)?\b)/g;
+  return escaped.replace(pattern, (token) => {
+    if (token.startsWith('//') || token.startsWith('&lt;!--')) return `<span class="tok-com">${token}</span>`;
+    if (token.startsWith("'") || token.startsWith('"') || token.startsWith('`')) return `<span class="tok-str">${token}</span>`;
+    if (/^\d/.test(token)) return `<span class="tok-num">${token}</span>`;
+    return `<span class="tok-kw">${token}</span>`;
+  });
+}
+
+export const copiedSnippets: string[] = [];
+
+function codeBlock(lang: string, code: string): string {
+  const trimmed = code.trim();
+  const index = copiedSnippets.push(trimmed) - 1;
+  return `<div class="code-block">
+    <div class="code-head">
+      <span class="code-lang">${lang}</span>
+      <button type="button" class="copy-btn" data-copy-index="${index}">Copy</button>
+    </div>
+    <pre><code>${highlightCode(trimmed)}</code></pre>
+  </div>`;
+}
+
+export const frameworkSnippets: Record<string, { lang: string; code: string }> = {
+  vanilla: {
+    lang: 'TypeScript',
+    code: `import { mountEditor } from '@onwrite/quadro';
+
+const container = document.querySelector<HTMLElement>('#editor')!;
+
+const editor = mountEditor(container, {
+  layout: 'panel', // or 'stage'
+  onExport({ blob, filename }) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+});
+
+// Load a File, Blob, or HTMLCanvasElement programmatically:
+await editor.loadImage(file);
+
+// Clean up when removing the editor:
+editor.destroy();`,
+  },
+  react: {
+    lang: 'TSX',
+    code: `import { useEffect, useRef } from 'react';
+import { mountEditor } from '@onwrite/quadro';
+import type { ImageEditor, ImageEditorExport } from '@onwrite/quadro';
+
+export function PhotoEditor({ file, onSave }: {
+  file?: File;
+  onSave: (result: ImageEditorExport) => void | Promise<void>;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<ImageEditor | null>(null);
+
+  useEffect(() => {
+    if (!hostRef.current) return;
+    const editor = mountEditor(hostRef.current, { onExport: onSave });
+    editorRef.current = editor;
+    return () => {
+      editor.destroy();
+      editorRef.current = null;
+    };
+  }, [onSave]);
+
+  useEffect(() => {
+    if (file) void editorRef.current?.loadImage(file);
+  }, [file]);
+
+  return <div ref={hostRef} style={{ height: 720 }} />;
+}`,
+  },
+  vue: {
+    lang: 'Vue SFC',
+    code: `<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { mountEditor } from '@onwrite/quadro';
+import type { ImageEditor, ImageEditorExport } from '@onwrite/quadro';
+
+const emit = defineEmits<{ export: [result: ImageEditorExport] }>();
+const host = ref<HTMLElement | null>(null);
+let editor: ImageEditor | null = null;
+
+onMounted(() => {
+  if (!host.value) return;
+  editor = mountEditor(host.value, {
+    layout: 'panel',
+    onExport: (result) => emit('export', result),
+  });
+});
+
+onBeforeUnmount(() => editor?.destroy());
+</script>
+
+<template>
+  <div ref="host" style="height: 720px" />
+</template>`,
+  },
+  svelte: {
+    lang: 'Svelte',
+    code: `<script lang="ts">
+  import { onMount } from 'svelte';
+  import { mountEditor } from '@onwrite/quadro';
+  import type { ImageEditorExport } from '@onwrite/quadro';
+
+  export let onExport: (result: ImageEditorExport) => void | Promise<void>;
+  let host: HTMLElement;
+
+  onMount(() => {
+    const editor = mountEditor(host, { onExport });
+    return () => editor.destroy();
+  });
+</script>
+
+<div bind:this={host} style="height: 720px" />`,
+  },
+};
+
+export function renderFrameworkCode(key: string): { code: string; highlighted: string } {
+  const entry = frameworkSnippets[key] ?? frameworkSnippets.vanilla!;
+  const trimmed = entry.code.trim();
+  return { code: trimmed, highlighted: highlightCode(trimmed) };
+}
+
+export const docsHtml = `
+<section id="quickstart" class="doc-section">
+  <h2>Quick Start</h2>
+  <p>
+    Install <code>@onwrite/quadro</code>, give the editor a container with an explicit height
+    (minimum <code>620px</code>), and call <code>mountEditor</code> with an <code>onExport</code> callback.
+    No CSS import or framework adapter is required—Quadro isolates its styles inside Shadow DOM.
+  </p>
+
+  ${codeBlock('HTML', `<div id="editor" style="height: 720px"></div>`)}
+
+  ${codeBlock('TypeScript', `import { mountEditor } from '@onwrite/quadro';
+
+const container = document.querySelector<HTMLElement>('#editor');
+if (!container) throw new Error('Missing #editor container.');
+
+const editor = mountEditor(container, {
+  layout: 'panel', // 'panel' (default) or 'stage'
+  async onExport({ blob, filename }) {
+    // Upload the PNG Blob, store it, or trigger a browser download.
+    const form = new FormData();
+    form.append('file', blob, filename);
+    await fetch('/api/upload', { method: 'POST', body: form });
+  },
+});
+
+// Optional: load an initial File, Blob, or HTMLCanvasElement.
+// Users can also open, drop, or paste images directly in the editor.
+await editor.loadImage(file);`)}
+
+  <div class="callout">
+    <strong>Ownership &amp; async exports:</strong> <code>onExport</code> may return a Promise;
+    the <strong>Done</strong> button stays busy until it settles and displays any rejection inside
+    the editor so the user can retry. For remote images, fetch a <code>Blob</code> under your app's
+    CORS rules and pass it to <code>editor.loadImage(blob, name)</code>.
+  </div>
+</section>
+
+<section id="frameworks" class="doc-section">
+  <h2>Framework Integration</h2>
+  <p>
+    Because Quadro mounts into any <code>HTMLElement</code> and cleans up with a single
+    <code>editor.destroy()</code> call, integrating with React, Vue, Svelte, or plain TypeScript takes
+    only a few lines—zero wrapper libraries required.
+  </p>
+
+  <div class="code-block" data-framework-tabs>
+    <div class="code-head">
+      <div class="code-tabs" role="tablist" aria-label="Framework examples">
+        <button type="button" role="tab" data-fw="vanilla" aria-selected="true">Vanilla TS</button>
+        <button type="button" role="tab" data-fw="react" aria-selected="false">React</button>
+        <button type="button" role="tab" data-fw="vue" aria-selected="false">Vue</button>
+        <button type="button" role="tab" data-fw="svelte" aria-selected="false">Svelte</button>
+      </div>
+      <button type="button" class="copy-btn" data-fw-copy>Copy</button>
+    </div>
+    <pre><code data-fw-code></code></pre>
+  </div>
+</section>
+
+<section id="api" class="doc-section">
+  <h2>Editor API (<code>@onwrite/quadro</code>)</h2>
+  <p>
+    The public surface of <code>@onwrite/quadro</code> stays intentionally small and predictable:
+    one mount function and three TypeScript interfaces.
+  </p>
+
+  <h3>Functions &amp; Handle</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Export</th><th>Signature / Contract</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>mountEditor</code></td>
+          <td><code>mountEditor(container: HTMLElement, options: ImageEditorOptions): ImageEditor</code> — Appends one isolated Shadow DOM editor to <code>container</code> while preserving existing children. Starts empty until <code>loadImage</code> or user Open/drop/paste.</td>
+        </tr>
+        <tr>
+          <td><code>editor.loadImage</code></td>
+          <td><code>loadImage(source: Blob | HTMLCanvasElement, name?: string): Promise&lt;void&gt;</code> — Decodes a <code>File</code>/<code>Blob</code> or snapshots a canvas into a private bitmap. Overlapping calls resolve cleanly with latest-wins semantics; decode failures keep the existing document intact.</td>
+        </tr>
+        <tr>
+          <td><code>editor.destroy</code></td>
+          <td><code>destroy(): void</code> — Idempotent teardown. Cancels drafts, disposes the controller/worker/bindings, closes internal bitmaps, and removes only its own editor element.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Options &amp; Export Payload</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Type / Field</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>options.onExport</code></td>
+          <td><strong>Required.</strong> <code>(result: ImageEditorExport) =&gt; void | Promise&lt;void&gt;</code>. Invoked when the user clicks <strong>Done</strong> with the edited full-resolution PNG.</td>
+        </tr>
+        <tr>
+          <td><code>options.layout</code></td>
+          <td>Optional desktop layout at container widths &ge; 900px: <code>'panel'</code> (default — card sidebar beside the image) or <code>'stage'</code> (left tool rail + bottom strip). Narrower containers use the compact layout automatically.</td>
+        </tr>
+        <tr>
+          <td><code>result.blob</code></td>
+          <td><code>Blob</code> — 8-bit sRGB PNG at the document's planned output resolution, independent of preview zoom or pan.</td>
+        </tr>
+        <tr>
+          <td><code>result.filename</code></td>
+          <td><code>string</code> — Suggested <code>.png</code> filename derived from the loaded file name or explicit <code>name</code> argument.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="tools" class="doc-section">
+  <h2>Built-in Tools &amp; Shortcuts</h2>
+  <p>
+    Every edit is non-destructive and reversible with bounded undo/redo. There are no per-tool Apply
+    or Cancel buttons—edits commit naturally on release, <code>Enter</code>, blur, tool switch, or <strong>Done</strong>.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Tool</th><th>Capabilities</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Crop</strong></td>
+          <td>Whole-image crop frame applied on release, rule-of-thirds grid while dragging, <strong>Center crop</strong> button, aspect-ratio presets (<code>Free</code>, <code>1:1</code>, <code>4:3</code>, <code>16:9</code>), quarter-turn rotation, and displayed-axis flips.</td>
+        </tr>
+        <tr>
+          <td><strong>Finetune</strong></td>
+          <td>Linear-light <strong>Exposure</strong> (&minus;2 to +2 EV with highlight shoulder), midtone <strong>Brightness</strong>, S-curve <strong>Contrast</strong>, and Oklab perceptual <strong>Saturation</strong> with per-slider undoable resets.</td>
+        </tr>
+        <tr>
+          <td><strong>Filters</strong></td>
+          <td>Eight built-in color recipes (<code>Vivid</code>, <code>Warm</code>, <code>Cool</code>, <code>Fade</code>, <code>Film</code>, <code>Mono</code>, <code>Noir</code>, <code>Dramatic</code>) with adjustable 0–100% strength and live thumbnails, applied before Finetune.</td>
+        </tr>
+        <tr>
+          <td><strong>Annotate</strong></td>
+          <td>Defaults to <strong>Sharpie</strong> freehand drawing (with a live circular brush cursor), plus <strong>Rectangle</strong>, <strong>Line</strong>, and direct on-image <strong>Text</strong>. Includes a circular <strong>Line color</strong> ring, compact <strong>Line width</strong> selector, HSV/hex/opacity/palette picker, selection, dragging, and floating delete.</td>
+        </tr>
+        <tr>
+          <td><strong>Resize</strong></td>
+          <td>Inline width &times; height fields with aspect-ratio lock, debounced auto-apply with smooth preview transitions, live scale badge, full-bleed dimmed overflow preview, and top-bar <strong>Natural size</strong> reset.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Navigation &amp; Keyboard Shortcuts</h3>
+  <ul>
+    <li><kbd>Space</kbd> + drag, middle-mouse drag, or wheel pans a zoomed image; <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + wheel zooms.</li>
+    <li>Hold the top-bar <strong>Compare</strong> eye button to preview the unedited original at any time.</li>
+    <li><kbd>Esc</kbd> cancels an active drag, closes popovers, exits drawing mode, or discards an invalid field draft.</li>
+    <li>With the canvas focused: <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> cycle annotations, <kbd>Home</kbd> / <kbd>End</kbd> jump to first/last, <kbd>Enter</kbd> opens text editing or centers a crop, and <kbd>Delete</kbd> / <kbd>Backspace</kbd> removes the selected object.</li>
+  </ul>
+</section>
+
+<section id="packages" class="doc-section">
+  <h2>Core &amp; Browser SDKs</h2>
+  <p>
+    Building a completely custom interface? Install the lower-level packages directly. All three
+    packages share the exact same transform math, serializable document model, and rendering pipeline.
+  </p>
+
+  <h3><code>@onwrite/quadro-core</code> — Zero-Dependency Document Model</h3>
+  <p>
+    Pure TypeScript with no DOM, Canvas, or framework imports. Models three explicit coordinate
+    spaces—<strong>Source</strong> (original pixels), <strong>Output</strong> (post-geometry pixels),
+    and <strong>Viewport</strong> (display/interaction, kept outside document state). Every snapshot is
+    serializable with <code>JSON.stringify</code> and deeply frozen at runtime.
+  </p>
+
+  ${codeBlock('TypeScript', `import {
+  addAnnotation,
+  createImageDocument,
+  createImageHistory,
+  identityMatrix,
+  updateImageFilter,
+  updateImageGeometry,
+} from '@onwrite/quadro-core';
+
+const doc = createImageDocument({ id: 'photo-1', width: 2000, height: 1304 });
+const history = createImageHistory(doc);
+
+history.commit(updateImageGeometry(history.document, {
+  crop: { x: 100, y: 80, width: 1600, height: 1000 },
+  rotation: Math.PI / 2,
+}));
+
+history.commit(updateImageFilter(history.document, { name: 'film', strength: 0.85 }));
+
+history.commit(addAnnotation(history.document, {
+  type: 'path',
+  id: 'stroke-1',
+  points: [{ x: 120, y: 200 }, { x: 260, y: 240 }, { x: 380, y: 180 }],
+  transform: identityMatrix(),
+  opacity: 1,
+  stroke: { color: { r: 147, g: 120, b: 255, a: 1 }, width: 16 },
+}));
+
+const serialized = JSON.stringify(history.document);`)}
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Package</th><th>Key Exports</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>@onwrite/quadro-core</code></td>
+          <td><code>createImageDocument</code>, <code>updateImageGeometry</code>, <code>updateImageAdjustments</code>, <code>updateImageFilter</code>, <code>imageFilterNames</code>, <code>planImageTransform</code>, <code>addAnnotation</code>, <code>updateAnnotation</code>, <code>removeAnnotation</code>, <code>reorderAnnotation</code>, <code>createImageHistory</code>, matrix &amp; coordinate helpers, and types (<code>ImageDocument</code>, <code>PathAnnotation</code>, <code>RectangleAnnotation</code>, <code>LineAnnotation</code>, <code>TextAnnotation</code>).</td>
+        </tr>
+        <tr>
+          <td><code>@onwrite/quadro-browser</code></td>
+          <td><code>createEditorController</code> (state, history, transactions, background worker, filter thumbnails, PNG export), <code>createCanvasRenderer</code> (direct Canvas 2D render &amp; PNG export), <code>hitTestAnnotation</code>, <code>bindAnnotationPointerEvents</code>, <code>measureAnnotationText</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3><code>@onwrite/quadro-browser</code> — Headless Controller &amp; Renderer</h3>
+  ${codeBlock('TypeScript', `import { createImageDocument } from '@onwrite/quadro-core';
+import { createEditorController, bindAnnotationPointerEvents } from '@onwrite/quadro-browser';
+
+const bitmap = await createImageBitmap(file);
+const doc = createImageDocument({ id: 'photo-1', width: bitmap.width, height: bitmap.height });
+const editor = createEditorController(doc, bitmap);
+
+editor.setPreview(canvas);
+const pointers = bindAnnotationPointerEvents(canvas, editor, { tolerance: 4 });
+
+editor.updateAdjustments({ exposure: 0.4, contrast: 1.15 });
+const pngBlob = await editor.exportPng();
+
+pointers.dispose();
+editor.dispose();
+bitmap.close(); // Caller owns the original ImageBitmap at the browser layer.`)}
+</section>
+
+<section id="requirements" class="doc-section">
+  <h2>Bundlers, CSP &amp; Browser Requirements</h2>
+  <p>
+    Quadro ships clean ES modules with TypeScript declarations (validated under both
+    <code>NodeNext</code> and <code>Bundler</code> resolution) and bundles no polyfills.
+  </p>
+
+  <ul>
+    <li><strong>Module workers:</strong> <code>@onwrite/quadro-browser</code> spawns its color-processing worker via <code>new Worker(new URL('./render.worker.js', import.meta.url), { type: 'module' })</code>. Vite bundles and emits this asset automatically; if a worker cannot initialize, Quadro falls back to synchronous Canvas 2D/CPU rendering without failing.</li>
+    <li><strong>WebGL2 acceleration:</strong> Used automatically for large interactive adjustment previews with an automatic per-frame CPU fallback on unavailable or lost GPU contexts.</li>
+    <li><strong>Secure context &amp; APIs:</strong> Requires HTTPS or <code>localhost</code> (for <code>crypto.randomUUID</code>), Canvas 2D, <code>createImageBitmap</code>, Shadow DOM, <code>ResizeObserver</code>, Pointer Events, CSS container queries, and the native Popover API.</li>
+    <li><strong>CSP considerations:</strong> Permit the emitted worker script under <code>worker-src</code> to enable background processing. The UI injects a native <code>&lt;style&gt;</code> element inside its Shadow DOM; strict inline-style CSP environments should validate host policy (there is no style nonce API in <code>0.1.0</code>).</li>
+    <li><strong>v0.1.0 limits:</strong> Exports a single 8-bit sRGB PNG with transparency (original EXIF metadata and animation are not preserved). Text annotations are single-line built-in sans-serif. Automated validation runs across Playwright Chromium, Firefox, and WebKit (915 test cases + offline packed consumer smoke checks).</li>
+  </ul>
+</section>
+`;

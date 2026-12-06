@@ -179,14 +179,16 @@ and native tests bound its difference from the CPU reference to one byte for eve
 
 ## Annotation drawing
 
-Rectangle, line, and text nodes draw over the image in document painter order. Each node's
+Rectangle, line, path, and text nodes draw over the image in document painter order. Each node's
 transform maps local geometry to output space; `outputToCanvas` then maps the result
 to destination pixels. Image geometry has already remapped node transforms in the
 core, so it is applied once. Viewport changes scale geometry and stroke widths without
 changing document state.
 
 Rectangle fills draw before their strokes. Rectangle outlines use miter corners and
-lines use butt caps. Stroke widths are measured in local coordinates and follow the
+lines use butt caps. Freehand paths draw once per node in Canvas 2D with round caps and
+joins, quadratic midpoint smoothing across multi-point strokes, and a filled circle for
+single-point dots, clipped to the transformed crop footprint. Stroke widths are measured in local coordinates and follow the
 complete affine transform, including non-uniform scale. Paint colors use the core's
 numeric RGBA values. Node opacity multiplies each paint's alpha; fills, strokes, and
 overlapping nodes use normal source-over compositing.
@@ -238,8 +240,8 @@ const id = hitTestAnnotation(editor.state.document, canvasPoint, {
 });
 ```
 
-Picking includes painted boundaries, miter corners, and butt caps, and excludes
-outline holes. Zero-opacity nodes and zero-alpha paints are ignored; translucent
+Picking includes painted boundaries, miter corners, butt caps, and curved path segments
+with rounded caps, and excludes outline holes and enclosed empty path interiors. Zero-opacity nodes and zero-alpha paints are ignored; translucent
 paint can be picked. It tests vector geometry rather than antialiased pixel alpha
 or underlying image transparency. Nodes with no positive-area paint inside the crop
 cannot be picked, even with tolerance. Tolerance may reach just outside a visible

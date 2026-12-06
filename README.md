@@ -1,10 +1,11 @@
 # Quadro
 
 Quadro is an open-source, framework-independent image-editing SDK by Onwrite, with
-an embeddable interface. The first release's feature scope is frozen: load images,
-crop, rotate, flip, resize, adjust
-brightness/contrast/saturation/exposure, apply filter looks, draw rectangles and lines, edit text on the
-image, undo/redo, revert, and export PNGs. The original image remains unchanged.
+an embeddable interface. The first release covers loading images,
+cropping (with aspect-ratio presets), rotating, flipping, resizing, adjusting
+brightness/contrast/saturation/exposure, applying filter looks, freehand Sharpie drawing,
+rectangles, lines, direct text on the image, compare original, zoom/pan, undo/redo,
+revert, and PNG export. The original image remains unchanged.
 
 `@onwrite/quadro` provides the complete editor through `mountEditor`, `loadImage`,
 and `destroy`. It uses Shadow DOM for isolated styles and gives the host a PNG export
@@ -119,9 +120,8 @@ CPU rendering and fallback checks still run. Keep the native GPU checks on a
 machine with supported graphics before release. Browser installation follows
 [Playwright's CI guidance](https://playwright.dev/docs/ci).
 
-After the repository is connected to GitHub and the first run passes, require the
-`Checks` status in its branch protection/ruleset. This workflow validates changes;
-publishing remains an explicit maintainer action.
+Require the `Checks` status in GitHub branch protection/rulesets to keep `main`
+green. This workflow validates changes; publishing remains an explicit maintainer action.
 
 ## License
 

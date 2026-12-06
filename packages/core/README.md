@@ -1,6 +1,6 @@
 # @onwrite/quadro-core
 
-Dependency-free geometry, image documents, and a minimal rectangle/line/text annotation
+Dependency-free geometry, image documents, and a minimal rectangle/line/path/text annotation
 scene model. Values are readonly structural objects, and operations return new
 values without mutating inputs. There are no classes, browser APIs, or implicit
 global transforms. Geometry primitives use TypeScript readonly contracts; document
@@ -231,9 +231,10 @@ required; `null` explicitly disables a rectangle fill or stroke.
 
 | Type | Data |
 | --- | --- |
-| `Annotation` | Union of `RectangleAnnotation`, `LineAnnotation`, and `TextAnnotation`. |
+| `Annotation` | Union of `RectangleAnnotation`, `LineAnnotation`, `PathAnnotation`, and `TextAnnotation`. |
 | `RectangleAnnotation` | `type: 'rectangle'`, `id`, local `rect`, `transform`, `opacity`, nullable `fill` and `stroke`. Requires positive rectangle dimensions and at least one paint. |
 | `LineAnnotation` | `type: 'line'`, `id`, distinct local `start`/`end` points, `transform`, `opacity`, and a required `stroke`. |
+| `PathAnnotation` | `type: 'path'`, `id`, one or more finite local `points`, `transform`, `opacity`, and a required `stroke`. Single-point paths represent round dots. |
 | `TextAnnotation` | `type: 'text'`, `id`, single-line `text`, local `position`, positive finite `fontSize`, `fill`, `transform`, and `opacity`. Uses the browser's built-in sans-serif font. |
 | `AnnotationColor` | `{ r, g, b, a }`: integer RGB channels in `[0, 255]` and finite alpha in `[0, 1]`. |
 | `AnnotationStroke` | `{ color, width }`: positive finite width in local coordinates. |
@@ -279,7 +280,7 @@ history.redo();
 
 When image geometry changes, the new node transform is
 `newPlan.sourceToOutput × oldPlan.outputToSource × oldNode.transform`. This preserves
-oriented rectangles and line endpoints; local geometry and styling stay unchanged.
+oriented rectangles, line endpoints, and freehand path points; local geometry and styling stay unchanged.
 Stroke width scales with the node transform. Nodes outside a changed crop are
 retained so expanding the crop can reveal them again. Unchanged geometry skips
 remapping to prevent floating-point drift. A remapping that overflows or loses a

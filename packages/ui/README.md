@@ -73,9 +73,9 @@ and decodes cannot update a destroyed editor. The supplied File, Blob, or canvas
 remains owned by the caller. Original image pixels, document state, viewport mapping,
 and selection follow the existing SDK's ownership rules.
 
-Included controls cover file loading, crop, quarter-turn rotation, flips, output size,
-exposure/brightness/contrast/saturation, filter looks with strength, rectangle/line/text annotations, selection, dragging,
-rectangle resizing, zoom, undo/redo, and PNG export. Demo branding, sample imagery,
+Included controls cover file loading, crop with aspect-ratio presets, quarter-turn rotation, flips, output size,
+exposure/brightness/contrast/saturation, filter looks with strength, freehand Sharpie/rectangle/line/text annotations, selection, dragging,
+rectangle resizing, compare original, zoom and zoomed panning, undo/redo, revert, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
 
@@ -93,15 +93,17 @@ Crop's rotate and flip ride with its frame. With `'panel'`, the default, the ima
 sits on the right, under Done. The five tools are tabs on a card at the top of the panel,
 and the active tool's controls show below on cards, all at once, scrolling if they do not
 fit. Finetune shows all four sliders with signed values and individual undoable reset
-buttons; neutral values disable their reset. Crop shows the X, Y, width, and height
+buttons; neutral values disable their reset. Crop shows aspect-ratio presets and X, Y, width, and height
 fields, and its rotate and flip buttons ride with the crop frame on the image. Annotate
-shows Rectangle, Line, and Text, then the selected object's fields: line width and colors
-for shapes, or text, size, and color for text. Resize shows the width, height, aspect
-lock, and Natural size. Filters shows Strength, disabled and showing a dash while no look
+defaults to Sharpie (freehand drawing) and shows Sharpie, Rectangle, Line, and Text along
+with the active tool or selected object's style controls: a circular line-color ring,
+line-width dropdown, and fill controls for rectangles, or text, size, and color for text.
+Resize shows inline width and height fields with an aspect lock, auto-applying valid dimensions
+with a live scale badge and a top-bar Natural size reset button. Filters shows Strength, disabled and showing a dash while no look
 is applied, above a grid of look thumbnails. The image area keeps one size across tools.
-The top bar centers history and zoom over the image and ends Done over the panel.
+The top bar holds Open, Revert, Compare original, history, zoom (plus Natural size while in Resize), and Done.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
-to reveal a slider, with More containing its reset. Filters shows the strength slider
+to reveal a slider with its reset button. Filters shows the strength slider
 beside or above a horizontally scrolling strip of looks.
 The same inputs and document state persist when the container crosses the breakpoint.
 
@@ -153,11 +155,13 @@ a frame that would no longer fit, and a value past the image's edge is limited t
 and an explicitly resized image keeps its scale. Escape cancels the current drag and keeps
 the previous frame. Leaving Crop shows the cropped image in the same place.
 
-Resize fields commit valid whole-pixel dimensions on native change or Enter. Switching
-tools and Done also flush valid input; invalid dimensions must be corrected or discarded
-with Escape. The aspect lock retains its captured ratio across rounded edits. More
-contains Restore natural size; the desktop rail shows it as Natural size. Unchanged
-edits preserve redo history.
+Resize fields auto-apply valid whole-pixel dimensions after a short debounce, or immediately on Enter
+or blur. Switching tools and Done also flush valid input; invalid dimensions must be corrected or discarded
+with Escape. The aspect lock retains its captured ratio across rounded edits. A live badge displays
+the current output dimensions and scale while Resize is active, and a Natural size button appears
+in the top bar beside the zoom controls to restore natural dimensions. When upscaled or zoomed
+beyond the stage frame, the full image overflows smoothly behind the translucent editor chrome.
+Unchanged edits preserve redo history.
 
 The circular Revert button restores the loaded original: full
 crop, natural size, no rotation or flips, neutral adjustments, and no annotations.
@@ -167,19 +171,19 @@ with one Undo.
 Reverting an unchanged document preserves redo history.
 The button fades when there are no image edits.
 
-Annotate draws rectangles and lines, or adds single-line text. New text opens a
+Annotate defaults to **Sharpie** (freehand drawing) whenever entered with no active
+selection, and also supports rectangles, lines, and single-line text. New text opens a
 native editor directly on the image. Double-click existing text, or press Enter on
 the preview with text selected, to edit it again. Changes preview live. Blur, Enter,
 switching tools, or Done keeps each edit as one undo step; Escape restores the value
 before that edit. Native text-input undo and composition stay within the input.
-Text can be moved on the image. Selected text, lines, and rectangles show a small
+Text can be moved on the image. Selected paths, text, lines, and rectangles show a small
 floating Remove button; deletion is one undo step. The button follows the object
 and stays inside the visible preview, flipping below it near the top edge.
 With the preview focused, Left/Right cycle through objects, Home/End select the
 first/last object, and Delete or Backspace removes the selection. These shortcuts
 leave native text editing alone. Empty or offscreen text can still be selected
-with the keyboard and opened with Enter, or edited in the Text field, which the
-desktop rail keeps under Style.
+with the keyboard and opened with Enter, or edited in the Text field.
 
 Canvas remains responsible for the text's paint; a transparent native input supplies the caret, selection,
 clipboard, and composition without storing browser resources in the document.
@@ -187,17 +191,19 @@ The Text field remains available for text outside the visible image.
 The selected text also exposes local font size and color. The initial font is
 built-in sans-serif; font selection and multiline text are outside this slice.
 
-Selected rectangles and lines expose named line-width presets sized relative to the
-image, with a Custom option for exact widths in local pixels. Color chips open a dark
+Armed drawing tools and selected paths, rectangles, and lines expose a circular
+line-color ring and named line-width presets sized relative to the image, with a Custom
+option for exact widths in local pixels. Color chips open a dark
 popup containing a saturation and brightness field, a hue slider, an opacity slider, a hex input, and palette
 swatches, including transparent. The same picker edits text, stroke, and fill colors.
-It supports pointer and keyboard input; each drag is one undo step. Escape cancels
+It supports pointer and keyboard input; each drag is one undo step (pre-draw style changes
+update the armed tool without adding undo steps). Escape cancels
 an unfinished color gesture and closes the popup; clicking outside closes it.
 Popups stay within the viewport, including on narrow embeds.
 
 Committed width, stroke color/opacity, and rectangle fill choices become that tool's
-defaults for the next shapes in the current image. Line and Rectangle retain separate
-styles. Selecting an older shape, undoing an edit, or canceling a draft does not replace
+defaults for the next strokes or shapes in the current image. Sharpie, Line, and Rectangle
+retain separate styles. Selecting an older shape, undoing an edit, or canceling a draft does not replace
 these choices; only explicitly changing that setting does. Existing shapes keep their
 individual styles.
 
@@ -210,13 +216,16 @@ blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts
 Invalid widths restore the previous value without losing redo history. Geometry,
 annotation positions, and source pixels are unchanged by styling.
 
-Rectangle and Line activate drawing tools. Press and drag empty image space
+Sharpie, Rectangle, and Line activate drawing tools. Hovering over the image with Sharpie
+armed shows a live circular brush cursor matching the active stroke color and width;
+dragging paints a smooth freehand stroke and tapping empty space with no selection paints
+a round dot. For Rectangle and Line, press and drag empty image space
 to preview a shape; release creates it as one undo step. The tool remains active
-for more shapes. Rectangles can be drawn in any direction, with the press and release
+for more strokes or shapes. Rectangles can be drawn in any direction, with the press and release
 points defining opposite corners. Escape cancels the draft and exits drawing;
 pressing the active tool again, selecting an annotation with the keyboard, switching
-editor tools, or Done also leaves drawing mode. Selecting the other shape tool
-switches directly to drawing that shape. Clicks create nothing and preserve redo;
+editor tools, or Done also leaves drawing mode. Selecting another drawing tool
+switches directly to it. Clicks create nothing for Rectangle or Line and preserve redo;
 lines need three display pixels of length, and rectangles need three on each side.
 Clicking empty image or canvas space clears selection; clicking an annotation
 selects it. Dragging an existing annotation moves it as one undo step, while
@@ -224,7 +233,7 @@ the drawing tool stays active. Corner and endpoint handles still reshape it.
 Canceled gestures restore the selection from before the gesture.
 Drawing starts inside the image footprint and clamps to its edges, including
 rotated crops. Lost capture, window blur, a viewport change, or image replacement
-discards an unfinished shape. Text remains an insertion action.
+discards an unfinished stroke or shape. Text remains an insertion action.
 
 Selected lines expose handles at both endpoints. Dragging one changes its length
 and direction while keeping the other anchored, including after crop, rotation,
@@ -233,9 +242,11 @@ display densities. Each drag is one undo step; Escape, lost pointer capture, win
 blur, or a viewport change cancels it. At exact endpoint overlap, the line retains
 its last valid shape rather than storing a zero-length line.
 
-The top bar contains history and preview zoom. Fit displays its calculated
+The top bar contains Open, Revert, Compare original (hold or press to preview the unedited
+image), history, and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through
-those scales and disable at their limits. Zoom never changes the document. The Done
+those scales and disable at their limits; Ctrl/Cmd+wheel zooms and Space+drag, middle-mouse
+drag, or wheel pans a zoomed image. Zoom and pan never change the document. The Done
 button invokes the existing PNG export callback; it does not unmount the editor.
 
 Outline icons are selected static SVG assets from Tabler Icons, licensed under MIT;

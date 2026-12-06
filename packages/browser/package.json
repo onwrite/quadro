@@ -4,6 +4,14 @@
   "license": "MIT",
   "publishConfig": { "access": "public" },
   "description": "Quadro's Canvas 2D rendering, PNG export, and browser editor controller.",
+  "homepage": "https://github.com/onwrite/quadro#readme",
+  "bugs": { "url": "https://github.com/onwrite/quadro/issues" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/onwrite/quadro.git",
+    "directory": "packages/browser"
+  },
+  "keywords": ["quadro", "onwrite", "image-editor", "canvas", "png-export", "filters", "crop", "annotations", "typescript"],
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

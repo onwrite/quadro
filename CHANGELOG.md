@@ -1,6 +1,6 @@
 # Quadro changelog
 
-## 0.1.0 — unreleased
+## 0.1.0 — 2026-12-07
 
 - Framework-independent core, Canvas browser adapter, and embeddable Shadow DOM UI.
 - Immutable image documents, affine geometry, coordinate conversion, and bounded undo/redo.

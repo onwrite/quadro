@@ -15,10 +15,9 @@ export semantics. Workers and an optional native WebGL2 color pass improve adjus
 feedback with CPU fallbacks.
 
 See [integration and browser requirements](packages/ui/INTEGRATION.md) and
-[release readiness](RELEASE_READINESS.md). The SDK packages are prepared at version
-`0.1.0` under MIT. They have not yet been published to the registry.
+[release readiness](RELEASE_READINESS.md). Quadro is licensed under MIT.
 
-Once published, install the complete editor with:
+Install the complete editor with:
 
 ```sh
 pnpm add @onwrite/quadro

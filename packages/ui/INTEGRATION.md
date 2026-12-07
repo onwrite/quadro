@@ -7,10 +7,9 @@ The repository validates Vite using installed package archives as well as worksp
 dependencies. Other bundlers need their own worker-asset check.
 
 Quadro is the editor; Onwrite is the organization behind it. The complete editor is
-`@onwrite/quadro`, starting at version `0.1.0`. After the first registry release,
-install it with `pnpm add @onwrite/quadro`. Until then, try `pnpm demo` from this
-repository. `pnpm check:packages --keep` creates an isolated installed consumer and
-production bundle for local inspection.
+`@onwrite/quadro`. Install it with `pnpm add @onwrite/quadro`. To try the local playground
+from this repository, run `pnpm demo` or `pnpm docs:dev`. `pnpm check:packages --keep`
+creates an isolated installed consumer and production bundle for local inspection.
 
 ## Mount and export
 

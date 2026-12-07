@@ -1,8 +1,9 @@
 # Quadro changelog
 
-## Unreleased
+## 0.1.1 — 2026-12-07
 
 - Renamed the Annotate freehand tool from Sharpie to Marker.
+- Package descriptions now write the onwrite name in lowercase.
 
 ## 0.1.0 — 2026-12-07
 

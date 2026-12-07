@@ -126,7 +126,8 @@ The core must have no runtime dependencies initially.
 
 ## Current Milestone
 
-Prepare the first public release. The feature scope is frozen. At the maintainer's
+Maintain the 0.1.x line. 0.1.0 was released on 2026-12-07 and 0.1.1 followed with
+the Sharpie-to-Marker rename. The feature scope is frozen. At the maintainer's
 request on 2026-12-02, Filters (built-in looks with a strength control) joined the
 0.1.0 scope, Crop now applies on release over the whole image, and the UI offers two desktop
 layouts through a `layout` mount option (`panel`, the default, and `stage`); nothing else is added.
@@ -138,8 +139,9 @@ Scope:
 - Verify installed package archives and emitted worker assets.
 - Keep API, integration, browser-support, and release documentation accurate.
 - Preserve the MIT project license and third-party notices.
-- Keep the first-release editor at `@onwrite/quadro` version `0.1.0`, with
-  `@onwrite/quadro-core` and `@onwrite/quadro-browser` as lower-level packages.
+- Keep `@onwrite/quadro`, `@onwrite/quadro-core`, and `@onwrite/quadro-browser` on the
+  same version (currently `0.1.1`); the release workflow refuses a tag that does not
+  match all three.
 
 Do not add editing features, framework adapters, or new dependencies without an
 explicit request and justification. Publishing and release tagging require the

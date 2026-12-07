@@ -396,7 +396,7 @@ bitmap.close(); // Caller owns the original ImageBitmap at the browser layer.`)}
     <li><strong>WebGL2 acceleration:</strong> Used automatically for large interactive adjustment previews with an automatic per-frame CPU fallback on unavailable or lost GPU contexts.</li>
     <li><strong>Secure context &amp; APIs:</strong> Requires HTTPS or <code>localhost</code> (for <code>crypto.randomUUID</code>), Canvas 2D, <code>createImageBitmap</code>, Shadow DOM, <code>ResizeObserver</code>, Pointer Events, CSS container queries, and the native Popover API.</li>
     <li><strong>CSP considerations:</strong> Permit the emitted worker script under <code>worker-src</code> to enable background processing. The UI injects a native <code>&lt;style&gt;</code> element inside its Shadow DOM; strict inline-style CSP environments should validate host policy (there is no style nonce API in <code>0.1.0</code>).</li>
-    <li><strong>v0.1.0 limits:</strong> Exports a single 8-bit sRGB PNG with transparency (original EXIF metadata and animation are not preserved). Text annotations are single-line built-in sans-serif. Automated validation runs across Playwright Chromium, Firefox, and WebKit (915 test cases + offline packed consumer smoke checks).</li>
+    <li><strong>v0.1 limits:</strong> Exports a single 8-bit sRGB PNG with transparency (original EXIF metadata and animation are not preserved). Text annotations are single-line built-in sans-serif. Automated validation runs across Playwright Chromium, Firefox, and WebKit (915 test cases + offline packed consumer smoke checks).</li>
   </ul>
 </section>
 `;

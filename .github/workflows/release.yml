@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run all checks and pnpm publish --dry-run without publishing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Verify tag matches package versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            for (const dir of ["packages/core", "packages/browser", "packages/ui"]) {
+              const pkg = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8"));
+              if (pkg.version !== tag) {
+                console.error(`Tag v${tag} does not match ${pkg.name}@${pkg.version}`);
+                process.exit(1);
+              }
+            }
+            console.log(`All SDK packages match tag v${tag}.`);
+          '
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browsers and system dependencies
+        run: pnpm test:browser:install --with-deps
+
+      - name: Build, check types, and test
+        run: pnpm check
+
+      - name: Verify installed package archives
+        run: pnpm check:packages
+
+      - name: Dry-run publish
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: pnpm -r --filter "./packages/*" publish --dry-run --access public --no-git-checks
+
+      - name: Publish packages to npm
+        if: github.event_name == 'push' || !inputs.dry_run
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "Missing NPM_TOKEN secret. Add an npm granular access token for @onwrite in Settings -> Secrets and variables -> Actions." >&2
+            exit 1
+          fi
+          pnpm -r --filter "./packages/*" publish --provenance --access public --no-git-checks
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${GITHUB_REF_NAME}" --title "Quadro ${GITHUB_REF_NAME}" --generate-notes

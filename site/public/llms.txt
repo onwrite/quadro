@@ -36,7 +36,7 @@ Requirements and limits:
 
 ## Docs
 
-- [Website and live playground](https://onwrite.github.io/quadro/): try the editor in the browser and read the full docs.
+- [Website and live playground](https://quadro.onwrite.app/): try the editor in the browser and read the full docs.
 - [Integration guide](https://raw.githubusercontent.com/onwrite/quadro/main/packages/ui/INTEGRATION.md): mounting, exporting, loading images, browser requirements and limits.
 - [Editor API reference](https://raw.githubusercontent.com/onwrite/quadro/main/packages/ui/README.md): the full `@onwrite/quadro` contract, tools and keyboard shortcuts.
 

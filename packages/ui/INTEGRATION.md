@@ -6,7 +6,7 @@ modern browser application and a bundler that supports module workers expressed 
 The repository validates Vite using installed package archives as well as workspace
 dependencies. Other bundlers need their own worker-asset check.
 
-Quadro is the editor; Onwrite is the organization behind it. The complete editor is
+Quadro is the editor; onwrite is the organization behind it. The complete editor is
 `@onwrite/quadro`. Install it with `pnpm add @onwrite/quadro`. To try the local playground
 from this repository, run `pnpm demo` or `pnpm docs:dev`. `pnpm check:packages --keep`
 creates an isolated installed consumer and production bundle for local inspection.

@@ -90,16 +90,16 @@ describe('annotation hit-testing', () => {
 
   it('hits freehand paths along segments and round caps without hitting enclosed empty interiors', () => {
     const curve: PathAnnotation = {
-      type: 'path', id: 'sharpie',
+      type: 'path', id: 'marker',
       points: [{ x: 10, y: 10 }, { x: 40, y: 10 }, { x: 40, y: 40 }],
       transform: identityMatrix(), opacity: 1,
       stroke: { color, width: 6 },
     };
     const scene = document(curve);
-    expect(hitTestAnnotation(scene, { x: 25, y: 10 })).toBe('sharpie');
-    expect(hitTestAnnotation(scene, { x: 40, y: 25 })).toBe('sharpie');
+    expect(hitTestAnnotation(scene, { x: 25, y: 10 })).toBe('marker');
+    expect(hitTestAnnotation(scene, { x: 40, y: 25 })).toBe('marker');
     // Rounded end cap extends by half stroke width (3px) past (10, 10).
-    expect(hitTestAnnotation(scene, { x: 7.5, y: 10 })).toBe('sharpie');
+    expect(hitTestAnnotation(scene, { x: 7.5, y: 10 })).toBe('marker');
     expect(hitTestAnnotation(scene, { x: 6.5, y: 10 })).toBeNull();
     // Empty corner interior is not filled.
     expect(hitTestAnnotation(scene, { x: 20, y: 28 })).toBeNull();

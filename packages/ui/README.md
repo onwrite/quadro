@@ -74,7 +74,7 @@ remains owned by the caller. Original image pixels, document state, viewport map
 and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop with aspect-ratio presets, quarter-turn rotation, flips, output size,
-exposure/brightness/contrast/saturation, filter looks with strength, freehand Sharpie/rectangle/line/text annotations, selection, dragging,
+exposure/brightness/contrast/saturation, filter looks with strength, freehand marker/rectangle/line/text annotations, selection, dragging,
 rectangle resizing, compare original, zoom and zoomed panning, undo/redo, revert, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
@@ -95,7 +95,7 @@ and the active tool's controls show below on cards, all at once, scrolling if th
 fit. Finetune shows all four sliders with signed values and individual undoable reset
 buttons; neutral values disable their reset. Crop shows aspect-ratio presets and X, Y, width, and height
 fields, and its rotate and flip buttons ride with the crop frame on the image. Annotate
-defaults to Sharpie (freehand drawing) and shows Sharpie, Rectangle, Line, and Text along
+defaults to Marker (freehand drawing) and shows Marker, Rectangle, Line, and Text along
 with the active tool or selected object's style controls: a circular line-color ring,
 line-width dropdown, and fill controls for rectangles, or text, size, and color for text.
 Resize shows inline width and height fields with an aspect lock, auto-applying valid dimensions
@@ -171,7 +171,7 @@ with one Undo.
 Reverting an unchanged document preserves redo history.
 The button fades when there are no image edits.
 
-Annotate defaults to **Sharpie** (freehand drawing) whenever entered with no active
+Annotate defaults to **Marker** (freehand drawing) whenever entered with no active
 selection, and also supports rectangles, lines, and single-line text. New text opens a
 native editor directly on the image. Double-click existing text, or press Enter on
 the preview with text selected, to edit it again. Changes preview live. Blur, Enter,
@@ -202,7 +202,7 @@ an unfinished color gesture and closes the popup; clicking outside closes it.
 Popups stay within the viewport, including on narrow embeds.
 
 Committed width, stroke color/opacity, and rectangle fill choices become that tool's
-defaults for the next strokes or shapes in the current image. Sharpie, Line, and Rectangle
+defaults for the next strokes or shapes in the current image. Marker, Line, and Rectangle
 retain separate styles. Selecting an older shape, undoing an edit, or canceling a draft does not replace
 these choices; only explicitly changing that setting does. Existing shapes keep their
 individual styles.
@@ -216,7 +216,7 @@ blur, Enter, switching tools, and Done keep the edit; Escape discards its drafts
 Invalid widths restore the previous value without losing redo history. Geometry,
 annotation positions, and source pixels are unchanged by styling.
 
-Sharpie, Rectangle, and Line activate drawing tools. Hovering over the image with Sharpie
+Marker, Rectangle, and Line activate drawing tools. Hovering over the image with Marker
 armed shows a live circular brush cursor matching the active stroke color and width;
 dragging paints a smooth freehand stroke and tapping empty space with no selection paints
 a round dot. For Rectangle and Line, press and drag empty image space

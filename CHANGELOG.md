@@ -1,5 +1,9 @@
 # Quadro changelog
 
+## Unreleased
+
+- Renamed the Annotate freehand tool from Sharpie to Marker.
+
 ## 0.1.0 — 2026-12-07
 
 - Framework-independent core, Canvas browser adapter, and embeddable Shadow DOM UI.

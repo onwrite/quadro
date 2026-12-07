@@ -8,7 +8,7 @@ import { bindColorPicker } from './color-picker.js';
 import type { DrawingStyle, DrawingTool } from './drawing.js';
 
 export const defaultShapeColor: AnnotationColor = { r: 29, g: 224, b: 188, a: 1 };
-export const defaultSharpieColor: AnnotationColor = { r: 147, g: 120, b: 255, a: 1 };
+export const defaultMarkerColor: AnnotationColor = { r: 147, g: 120, b: 255, a: 1 };
 export const defaultShapeFill: AnnotationColor = { ...defaultShapeColor, a: 0.18 };
 const strokeWidthFactors = [.25, .5, .75, 1, 1.5, 2, 3];
 

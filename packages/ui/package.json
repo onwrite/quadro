@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "publishConfig": { "access": "public" },
-  "description": "Quadro by Onwrite: an embeddable, framework-independent image editor.",
+  "description": "Quadro by onwrite: an embeddable, framework-independent image editor.",
   "homepage": "https://github.com/onwrite/quadro#readme",
   "bugs": { "url": "https://github.com/onwrite/quadro/issues" },
   "repository": {

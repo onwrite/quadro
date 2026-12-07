@@ -91,7 +91,7 @@ export const view = `<section class="workbench" aria-label="Image editor">
     </section>
     <aside data-panel="annotate" id="annotate-panel" class="annotation-panel" aria-label="Annotation tools" hidden>
       <div class="add-tools">
-        <button data-sharpie class="pill-button" type="button" aria-pressed="false" disabled>${icon('highlight')} Sharpie</button>
+        <button data-marker class="pill-button" type="button" aria-pressed="false" disabled>${icon('highlight')} Marker</button>
         <button data-rectangle class="pill-button" type="button" aria-pressed="false" disabled>${icon('rectangle')} Rectangle</button>
         <button data-line class="pill-button" type="button" aria-pressed="false" disabled>${icon('line')} Line</button>
         <button data-text class="pill-button" type="button" disabled>

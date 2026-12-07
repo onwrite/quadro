@@ -1,9 +1,9 @@
 # Quadro
 
-Quadro is an open-source, framework-independent image-editing SDK by Onwrite, with
+Quadro is an open-source, framework-independent image-editing SDK by onwrite, with
 an embeddable interface. The first release covers loading images,
 cropping (with aspect-ratio presets), rotating, flipping, resizing, adjusting
-brightness/contrast/saturation/exposure, applying filter looks, freehand Sharpie drawing,
+brightness/contrast/saturation/exposure, applying filter looks, freehand marker drawing,
 rectangles, lines, direct text on the image, compare original, zoom/pan, undo/redo,
 revert, and PNG export. The original image remains unchanged.
 
@@ -27,7 +27,7 @@ pnpm add @onwrite/quadro
 import { mountEditor } from '@onwrite/quadro';
 ```
 
-Onwrite is the organization and npm scope; Quadro is the product. The complete
+onwrite is the organization and npm scope; Quadro is the product. The complete
 editor lives in `@onwrite/quadro`. Its lower-level document and browser APIs are
 available separately as `@onwrite/quadro-core` and `@onwrite/quadro-browser`.
 

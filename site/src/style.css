@@ -568,6 +568,9 @@ pre code {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .card {
@@ -831,7 +834,7 @@ kbd {
 .tok-com { color: #7e7b8a; }
 .tok-num { color: #f6c177; }
 
-/* Onwrite company banner */
+/* onwrite company banner */
 .onwrite-section {
   padding-bottom: 64px;
 }

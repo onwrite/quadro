@@ -91,7 +91,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const compareBadge = element<HTMLElement>('[data-compare-badge]');
   const resizeBadge = element<HTMLElement>('[data-resize-badge]');
   const dropOverlay = element<HTMLElement>('[data-drop-overlay]');
-  const sharpie = element<HTMLButtonElement>('[data-sharpie]');
+  const marker = element<HTMLButtonElement>('[data-marker]');
   const rectangle = element<HTMLButtonElement>('[data-rectangle]');
   const line = element<HTMLButtonElement>('[data-line]');
   const text = element<HTMLButtonElement>('[data-text]');
@@ -372,14 +372,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     revert.toggleAttribute('data-unchanged', !edited);
     compareButton.disabled = state === undefined || busy || !edited;
     if (compareButton.disabled && comparing) endCompare();
-    sharpie.disabled = rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
+    marker.disabled = rectangle.disabled = line.disabled = text.disabled = state === undefined || busy;
     const drawingTool = active?.drawing?.tool ?? null;
-    sharpie.setAttribute('aria-pressed', String(drawingTool === 'path'));
+    marker.setAttribute('aria-pressed', String(drawingTool === 'path'));
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
     setText(annotationHint, drawingTool
       ? drawingTool === 'path'
-        ? 'Drag on the image to draw with Sharpie, or drag annotations to move them. Escape stops drawing.'
+        ? 'Drag on the image to draw with the marker, or drag annotations to move them. Escape stops drawing.'
         : `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
       : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.');
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
@@ -834,7 +834,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         next?.annotationControls?.sync();
         status(tool
           ? tool === 'path'
-            ? 'Drag on the image to draw with Sharpie, or drag annotations to move them. Escape stops drawing.'
+            ? 'Drag on the image to draw with the marker, or drag annotations to move them. Escape stops drawing.'
             : `Drag empty image space to draw a ${tool}, or drag annotations to move them. Escape stops drawing.`
           : 'Drawing tool off. Drag annotations to move them.');
       });
@@ -1038,7 +1038,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     // Native file errors are shown in the editor; API callers receive the rejection.
     if (chosen) void openImage(chosen).catch(() => {});
   }, listen);
-  for (const [button, tool] of [[sharpie, 'path'], [rectangle, 'rectangle'], [line, 'line']] as const) {
+  for (const [button, tool] of [[marker, 'path'], [rectangle, 'rectangle'], [line, 'line']] as const) {
     button.addEventListener('click', () => {
       const selected = active?.drawing?.tool ?? null;
       command(({ drawing }) => {

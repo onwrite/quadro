@@ -874,7 +874,7 @@ describe('embeddable editor', () => {
     previewValue(element<HTMLInputElement>('[data-stroke-color]'), '#0000ff');
     await editor.loadImage(imageCanvas());
     element('[data-tool="annotate"]').click();
-    expect(element('[data-sharpie]').getAttribute('aria-pressed')).toBe('true');
+    expect(element('[data-marker]').getAttribute('aria-pressed')).toBe('true');
     expect(element('[data-shape-controls]').hidden).toBe(false);
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
     await drawRectangle(element, 24, 16);
@@ -883,22 +883,22 @@ describe('embeddable editor', () => {
     expect(element<HTMLInputElement>('[data-no-fill]').checked).toBe(false);
   });
 
-  it('defaults Annotate to Sharpie with pre-draw color and width controls and draws freehand paths', async () => {
+  it('defaults Annotate to Marker with pre-draw color and width controls and draws freehand paths', async () => {
     const { editor, root, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas(120, 90));
     element('[data-tool="annotate"]').click();
-    const sharpie = element<HTMLButtonElement>('[data-sharpie]');
+    const marker = element<HTMLButtonElement>('[data-marker]');
     const shapeControls = element('[data-shape-controls]');
     const fillControls = element('[data-rectangle-fill-controls]');
     const strokeColor = element<HTMLInputElement>('[data-stroke-color]');
     const strokePreset = element<HTMLSelectElement>('[data-stroke-preset]');
-    expect(sharpie.getAttribute('aria-pressed')).toBe('true');
+    expect(marker.getAttribute('aria-pressed')).toBe('true');
     expect(shapeControls.hidden).toBe(false);
     expect(fillControls.hidden).toBe(true);
     expect(strokeColor.value).toBe('#9378ff');
     expect(strokePreset.value).toBe('1.5');
 
-    // Change pre-draw Sharpie color and width before drawing without creating an undo entry.
+    // Change pre-draw Marker color and width before drawing without creating an undo entry.
     commitValue(strokeColor, '#3b82f6');
     strokePreset.value = '2';
     strokePreset.dispatchEvent(new Event('change'));
@@ -925,7 +925,7 @@ describe('embeddable editor', () => {
     expect(strokePreset.value).toBe('2');
     expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(false);
 
-    // Restyle the selected Sharpie stroke, undo, and verify Escape disarms Sharpie and hides controls.
+    // Restyle the selected marker stroke, undo, and verify Escape disarms Marker and hides controls.
     commitValue(strokeColor, '#ff0000');
     expect(strokeColor.value).toBe('#ff0000');
     element('[data-undo]').click();
@@ -933,7 +933,7 @@ describe('embeddable editor', () => {
     element('[data-undo]').click();
     expect(list.count).toBe(0);
     escape(element('[data-preview]'));
-    expect(sharpie.getAttribute('aria-pressed')).toBe('false');
+    expect(marker.getAttribute('aria-pressed')).toBe('false');
     expect(shapeControls.hidden).toBe(true);
     expect(element('[data-message]').dataset.kind).not.toBe('error');
   });

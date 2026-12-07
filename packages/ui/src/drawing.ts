@@ -2,7 +2,7 @@ import { identityMatrix, invertMatrix, multiplyMatrices, planImageTransform, tra
 import type { AffineMatrix, AnnotationColor, AnnotationStroke, LineAnnotation, PathAnnotation, Point, RectangleAnnotation } from '@onwrite/quadro-core';
 import type { EditorController } from '@onwrite/quadro-browser';
 import { hitTestAnnotation } from '@onwrite/quadro-browser';
-import { defaultSharpieColor, defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
+import { defaultMarkerColor, defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 import type { ShapeStyleChange } from './annotation-controls.js';
 
 export type DrawingTool = 'path' | 'line' | 'rectangle';
@@ -32,7 +32,7 @@ type Gesture = {
   plan: ReturnType<typeof planImageTransform>;
 });
 
-/** Drags on visible annotations move them; empty image space starts a shape or Sharpie stroke. */
+/** Drags on visible annotations move them; empty image space starts a shape or marker stroke. */
 export function bindShapeDrawing(
   svg: SVGSVGElement,
   editor: EditorController,
@@ -47,7 +47,7 @@ export function bindShapeDrawing(
   let gesture: Gesture | null = null;
   // Explicit choices survive selection, history, and tool changes within this image.
   const styles: Record<DrawingTool, DrawingStyle> = {
-    path: { width: { factor: 1.5 }, stroke: defaultSharpieColor, fill: defaultShapeFill, fillEnabled: false },
+    path: { width: { factor: 1.5 }, stroke: defaultMarkerColor, fill: defaultShapeFill, fillEnabled: false },
     line: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: false },
     rectangle: { width: { factor: 1 }, stroke: defaultShapeColor, fill: defaultShapeFill, fillEnabled: true },
   };

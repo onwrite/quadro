@@ -283,7 +283,7 @@ await editor.loadImage(file);`)}
         </tr>
         <tr>
           <td><strong>Annotate</strong></td>
-          <td>Defaults to <strong>Sharpie</strong> freehand drawing (with a live circular brush cursor), plus <strong>Rectangle</strong>, <strong>Line</strong>, and direct on-image <strong>Text</strong>. Includes a circular <strong>Line color</strong> ring, compact <strong>Line width</strong> selector, HSV/hex/opacity/palette picker, selection, dragging, and floating delete.</td>
+          <td>Defaults to <strong>Marker</strong> freehand drawing (with a live circular brush cursor), plus <strong>Rectangle</strong>, <strong>Line</strong>, and direct on-image <strong>Text</strong>. Includes a circular <strong>Line color</strong> ring, compact <strong>Line width</strong> selector, HSV/hex/opacity/palette picker, selection, dragging, and floating delete.</td>
         </tr>
         <tr>
           <td><strong>Resize</strong></td>

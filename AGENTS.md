@@ -1,13 +1,14 @@
-# Project: Quadro by Onwrite
+# Project: Quadro by onwrite
 
 ## Overview
 
 We are building a lightweight, performant, open-source
 alternative to Pintura.js.
 
-Quadro is an embeddable image-editing SDK by Onwrite with a
-polished, ready-to-use interface. Onwrite is the organization and npm scope;
-Quadro is the product.
+Quadro is an embeddable image-editing SDK by onwrite with a
+polished, ready-to-use interface. onwrite is the organization and npm scope;
+Quadro is the product. Always write "onwrite" in lowercase, even at the start
+of a sentence.
 
 The core must be framework-agnostic, allowing integration
 with React, Vue, Svelte, and vanilla JavaScript.

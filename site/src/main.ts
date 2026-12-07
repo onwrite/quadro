@@ -4,7 +4,7 @@ import northernLightsUrl from '../../examples/vanilla/src/assets/northern-lights
 import mountainLakeUrl from './assets/mountain-lake.jpg';
 import alpineLakeUrl from './assets/alpine-lake.jpg';
 import sunsetLakeUrl from './assets/sunset-lake.jpg';
-import { copiedSnippets, docsHtml, renderFrameworkCode } from './docs-content.js';
+import { copiedSnippets, renderFrameworkCode } from './docs-content.js';
 import './style.css';
 
 type LayoutMode = 'panel' | 'stage';
@@ -63,9 +63,8 @@ async function copyText(button: HTMLButtonElement, value: string): Promise<void>
   }, 1600);
 }
 
-// Inject documentation content
-const docsContainer = document.querySelector<HTMLElement>('[data-docs-content]')!;
-docsContainer.innerHTML = docsHtml;
+// The docs are prerendered into index.html at build time (see vite.config.ts);
+// importing docs-content still fills copiedSnippets in the same order.
 
 // Package manager install switcher
 const installCmd = document.querySelector<HTMLElement>('[data-install-cmd]')!;

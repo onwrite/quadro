@@ -1,0 +1,49 @@
+# Quadro
+
+> Quadro is an open-source (MIT), framework-independent JavaScript/TypeScript image editor that you embed in a web app with one function call. It provides a ready-made UI for cropping, rotating, flipping, resizing, exposure/brightness/contrast/saturation, filter looks, freehand marker drawing, rectangles, lines and on-image text, with undo/redo, and exports a full-resolution PNG. It is published on npm as `@onwrite/quadro` by onwrite (https://onwrite.app).
+
+Key facts:
+
+- Install: `npm install @onwrite/quadro` (or `pnpm add` / `yarn add`).
+- One mount function, `mountEditor(container, { onExport, layout? })`, returns a handle with `loadImage(source, name?)` and `destroy()`.
+- Works with React, Vue, Svelte and plain JavaScript: it mounts into any `HTMLElement`, with no framework adapter or CSS import.
+- The UI is isolated in Shadow DOM, so host styles do not leak in and its styles do not leak out.
+- The core document model (`@onwrite/quadro-core`) has zero runtime dependencies. `@onwrite/quadro-browser` is a headless Canvas renderer and controller for building a custom UI.
+- Rendering uses Canvas 2D in a Web Worker, with optional WebGL2 acceleration and CPU fallbacks. Preview and export use the same transforms.
+- Edits are non-destructive: the original image is never modified, and the document is serializable.
+- Two desktop layouts: `panel` (default) and `stage`. Narrow containers get compact layouts.
+
+Minimal example:
+
+```ts
+import { mountEditor } from '@onwrite/quadro';
+
+const editor = mountEditor(document.querySelector<HTMLElement>('#editor')!, {
+  async onExport({ blob, filename }) {
+    // blob is a PNG; upload it, store it, or download it.
+  },
+});
+await editor.loadImage(file); // a File, Blob or HTMLCanvasElement
+```
+
+Requirements and limits:
+
+- The container needs an explicit height of at least 620px.
+- Runs in modern browsers over HTTPS or localhost. It needs Canvas 2D, `createImageBitmap`, Shadow DOM, ResizeObserver, Pointer Events, CSS container queries and the Popover API; no polyfills are bundled.
+- The bundler must support module workers written as `new Worker(new URL(..., import.meta.url), { type: 'module' })`. Vite is tested.
+- Exports a single 8-bit sRGB PNG. EXIF metadata, animation, RAW/HDR and color profiles are not preserved.
+- `loadImage` does not accept URL strings; fetch remote images as a Blob first.
+
+## Docs
+
+- [Website and live playground](https://onwrite.github.io/quadro/): try the editor in the browser and read the full docs.
+- [Integration guide](https://raw.githubusercontent.com/onwrite/quadro/main/packages/ui/INTEGRATION.md): mounting, exporting, loading images, browser requirements and limits.
+- [Editor API reference](https://raw.githubusercontent.com/onwrite/quadro/main/packages/ui/README.md): the full `@onwrite/quadro` contract, tools and keyboard shortcuts.
+
+## Optional
+
+- [Core package](https://raw.githubusercontent.com/onwrite/quadro/main/packages/core/README.md): `@onwrite/quadro-core` document model, geometry and history.
+- [Browser package](https://raw.githubusercontent.com/onwrite/quadro/main/packages/browser/README.md): `@onwrite/quadro-browser` renderer, controller and pointer bindings.
+- [Changelog](https://raw.githubusercontent.com/onwrite/quadro/main/CHANGELOG.md)
+- [Source code on GitHub](https://github.com/onwrite/quadro)
+- [npm package](https://www.npmjs.com/package/@onwrite/quadro)

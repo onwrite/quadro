@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "license": "MIT",
   "publishConfig": { "access": "public" },
-  "description": "Quadro by onwrite: an embeddable, framework-independent image editor.",
+  "description": "Quadro by onwrite: an embeddable, open-source JavaScript image editor with crop, filters, annotations, and PNG export.",
   "homepage": "https://github.com/onwrite/quadro#readme",
   "bugs": { "url": "https://github.com/onwrite/quadro/issues" },
   "repository": {
@@ -11,7 +11,7 @@
     "url": "https://github.com/onwrite/quadro.git",
     "directory": "packages/ui"
   },
-  "keywords": ["quadro", "onwrite", "image-editor", "photo-editor", "crop", "filters", "annotate", "resize", "canvas", "shadow-dom", "typescript"],
+  "keywords": ["quadro", "onwrite", "image-editor", "photo-editor", "image-cropper", "image-annotation", "crop", "rotate", "resize", "filters", "annotate", "drawing", "canvas", "shadow-dom", "javascript", "typescript", "react", "vue", "svelte"],
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

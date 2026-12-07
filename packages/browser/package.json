@@ -11,7 +11,7 @@
     "url": "https://github.com/onwrite/quadro.git",
     "directory": "packages/browser"
   },
-  "keywords": ["quadro", "onwrite", "image-editor", "canvas", "png-export", "filters", "crop", "annotations", "typescript"],
+  "keywords": ["quadro", "onwrite", "image-editor", "photo-editor", "canvas", "renderer", "png-export", "filters", "crop", "annotations", "web-worker", "webgl2", "javascript", "typescript"],
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

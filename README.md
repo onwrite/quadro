@@ -1,38 +1,104 @@
 # Quadro
 
-Quadro is an open-source, framework-independent image-editing SDK by onwrite, with
-an embeddable interface. The first release covers loading images,
-cropping (with aspect-ratio presets), rotating, flipping, resizing, adjusting
-brightness/contrast/saturation/exposure, applying filter looks, freehand marker drawing,
-rectangles, lines, direct text on the image, compare original, zoom/pan, undo/redo,
-revert, and PNG export. The original image remains unchanged.
+A drop-in image editor for any web app. Your users crop, adjust, filter, and draw;
+your app gets a full-resolution PNG.
 
-`@onwrite/quadro` provides the complete editor through `mountEditor`, `loadImage`,
-and `destroy`. It uses Shadow DOM for isolated styles and gives the host a PNG export
-callback. Mount options choose its crop presets, a crop-only mode for dialogs, a Close
-button for editors in a dialog, and replacement labels for translation. The core document model is serializable and has no runtime dependencies;
-rendering and interaction stay in the browser adapter. Canvas 2D defines preview and
-export semantics. Workers and an optional native WebGL2 color pass improve adjustment
-feedback with CPU fallbacks.
+**[Try it in the playground](https://quadro.onwrite.app/#playground)** ·
+[Docs](https://quadro.onwrite.app/#quickstart) ·
+[npm](https://www.npmjs.com/package/@onwrite/quadro) ·
+[Changelog](CHANGELOG.md)
 
-See [integration and browser requirements](packages/ui/INTEGRATION.md) and
-[release readiness](RELEASE_READINESS.md). Quadro is licensed under MIT.
+![The Quadro editor with the crop tool open on a photo of a mountain lake](docs/images/editor.jpg)
 
-Install the complete editor with:
+<sub>Photo by [Manjeet Singh](https://unsplash.com/@cinemj) on Unsplash.</sub>
+
+- **One function call.** `mountEditor` puts the whole editor in any element, so it works
+  with React, Vue, Svelte, or plain JavaScript.
+- **No third-party runtime dependencies.** About 60 KB of JavaScript gzipped, plus a
+  14 KB gzipped rendering worker.
+- **Styles don't leak.** The editor renders inside a Shadow DOM, so its CSS and your
+  page's stay apart.
+- **Built for upload dialogs.** A crop-only mode, your own aspect-ratio presets, and
+  replaceable labels for translation.
+- **The original stays untouched.** Every edit can be undone, and export renders a new
+  PNG from the original pixels.
+- **MIT licensed.**
+
+## Install
 
 ```sh
-pnpm add @onwrite/quadro
+npm install @onwrite/quadro
+```
+
+## Usage
+
+Give the editor an element with a height of at least 620px (360px for a crop-only editor):
+
+```html
+<div id="editor" style="height: 720px"></div>
 ```
 
 ```ts
 import { mountEditor } from '@onwrite/quadro';
+
+const editor = mountEditor(document.querySelector<HTMLElement>('#editor')!, {
+  onExport({ blob, filename }) {
+    // Upload the PNG, store it, or download it.
+  },
+});
+
+// Load a File or Blob yourself, or let users open, drop, or paste one:
+await editor.loadImage(file);
+
+// When you remove the editor from your app:
+editor.destroy();
 ```
 
-onwrite is the organization and npm scope; Quadro is the product. The complete
-editor lives in `@onwrite/quadro`. Its lower-level document and browser APIs are
-available separately as `@onwrite/quadro-core` and `@onwrite/quadro-browser`.
+The docs have recipes for [React, Vue, and Svelte](https://quadro.onwrite.app/#frameworks)
+and for [crop-on-upload and full-screen dialogs](https://quadro.onwrite.app/#dialogs).
+The [UI guide](packages/ui/README.md) lists every option, and the
+[integration guide](packages/ui/INTEGRATION.md) covers sizing, bundlers, CSP, and
+browser requirements.
+
+## Features
+
+- Crop with aspect-ratio presets, rotate, flip, and resize
+- Brightness, contrast, saturation, and exposure
+- Filter looks with a strength control
+- Marker drawing, rectangles, lines, and text on the image
+- Compare with the original, zoom and pan, undo/redo, and revert
+- Keyboard support: move and resize the crop frame, and select, edit, or delete annotations
+- Full-resolution PNG export
+
+## Limits
+
+- Exports a single 8-bit sRGB PNG with transparency. EXIF metadata, animation, and color
+  profiles are not kept.
+- Text annotations are single-line, in the built-in sans-serif.
+- Needs a modern browser over HTTPS or `localhost`, and bundles no polyfills. Automated
+  tests run in desktop Chromium, Firefox, and WebKit; they don't cover real mobile devices.
+
+## How it works
+
+Edits live in a serializable document; the original image is never modified. The preview
+and the export follow the same Canvas 2D rendering rules, so what users see is what your app
+gets. To keep adjustments responsive, a worker processes color off the main thread, and large
+previews use a WebGL2 color pass when it is available, with a CPU fallback.
+
+## Packages
+
+| Package | Use it for |
+| --- | --- |
+| [`@onwrite/quadro`](packages/ui) | The complete editor. |
+| [`@onwrite/quadro-core`](packages/core) | The document model, geometry, and undo history. No dependencies and no DOM. |
+| [`@onwrite/quadro-browser`](packages/browser) | Canvas rendering, PNG export, and the editor controller, for building your own UI. |
+
+Quadro is made by [onwrite](https://onwrite.app). onwrite is the organization and npm
+scope; Quadro is the product.
 
 ## Development
+
+Release steps and checks are in [release readiness](RELEASE_READINESS.md).
 
 Use pnpm 10.3.0 (pinned in `packageManager`) and Node.js 22 (22.12 or later),
 24, or 26 and later, as specified in `package.json`.

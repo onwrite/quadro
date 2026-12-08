@@ -257,7 +257,7 @@ await editor.loadImage(file);`)}
         </tr>
         <tr>
           <td><code>options.onClose</code></td>
-          <td>Optional <code>() =&gt; void</code>, for an editor in a dialog, such as a full-screen editor with every tool. Shows a Close button in place of Open and calls it, with no arguments, when pressed; the host closes the dialog. Dropped and pasted files are not opened. Keep the dialog from closing on Escape, which the editor uses to cancel drags and text editing.</td>
+          <td>Optional <code>() =&gt; void</code>, for an editor in a dialog, such as a full-screen editor with every tool. Shows a Close button in place of Open and calls it, with no arguments, when pressed; the host closes the dialog. Dropped and pasted files are not opened. Keep the dialog from closing on Escape, which the editor uses to cancel drags and text editing; preventing Escape's default for that, as with Radix's <code>onEscapeKeyDown</code>, leaves the editor's Escape working.</td>
         </tr>
         <tr>
           <td><code>result.blob</code></td>

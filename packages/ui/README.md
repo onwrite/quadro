@@ -124,7 +124,9 @@ open it, since the host loads the image with `loadImage`. It works with or witho
 the button's name and tooltip come from the `close` label.
 
 The editor does not close on Escape. Escape cancels drags, drawing, and text editing inside it,
-so a dialog holding the editor should not close on Escape either.
+so a dialog holding the editor should not close on Escape either. Preventing Escape's default
+for that is safe: the editor acts on Escape even when the page prevented its default first,
+as Radix dialogs do before the editor sees the key.
 
 ```ts
 const editor = mountEditor(fullScreenDialog, {
@@ -630,7 +632,7 @@ test runs on a real phone. The vanilla integration suite
 exercises the package's complete editing flow with native file selection, pointer
 capture, density changes, and downloads in Chromium.
 Native pointer/keyboard tests also cover Escape after an SVG gesture starts with
-focus outside the editor.
+focus outside the editor, and Escape that the page prevented before the editor saw it.
 
 The package emits ES modules and declarations with TypeScript. Its prepack hook builds
 its workspace dependencies first. Browser workers are emitted by the browser package;

@@ -62,6 +62,14 @@ function escape(target: HTMLElement): void {
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
 }
 
+// Dialog libraries prevent Escape's default before the editor sees it, to stay open: Radix does so in
+// the capture phase on document. The editor's own Escape must keep working inside them.
+function preventEscapeOnPage(): void {
+  const prevent = (event: KeyboardEvent): void => { if (event.key === 'Escape') event.preventDefault(); };
+  document.addEventListener('keydown', prevent, true);
+  cleanup.push(() => document.removeEventListener('keydown', prevent, true));
+}
+
 async function drawRectangle(element: ReturnType<typeof fixture>['element'], width = 100, height = 80): Promise<void> {
   const button = element('[data-rectangle]');
   button.click();
@@ -1723,7 +1731,8 @@ describe('embeddable editor', () => {
     expect(element('[data-image-info]').textContent).toContain('1 × 1');
   });
 
-  it('cancels SVG gestures with Escape after focus started outside the editor', async () => {
+  it.each([false, true])('cancels SVG gestures with Escape after focus started outside the editor (page prevents Escape: %s)', async pagePrevents => {
+    if (pagePrevents) preventEscapeOnPage();
     const { editor, root, sibling, element, drawLine } = fixture();
     await editor.loadImage(imageCanvas(100, 80));
     await drawRectangle(element);
@@ -2322,5 +2331,40 @@ describe('embedding in a dialog with Close', () => {
     clipboard.items.add(await imageFile('pasted.png'));
     element('.workbench').dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, composed: true, cancelable: true }));
     await expect.poll(() => element('[data-image-name]').textContent).toBe('pasted.png');
+  });
+});
+
+describe('Escape in a dialog that prevents it first', () => {
+  it('still stops drawing, cancels typing on the image, and restores a field draft, once per press', async () => {
+    preventEscapeOnPage();
+    const { editor, sibling, element } = fixture(undefined, 1100);
+    await editor.loadImage(imageCanvas(100, 80));
+    element('[data-tool="annotate"]').click();
+    const list = annotationState(element('[data-preview]').getRootNode() as ShadowRoot);
+    const line = element('[data-line]');
+    line.click();
+    const canvas = element('[data-preview]').getBoundingClientRect();
+    sibling.focus();
+    await commands.uiPointer('down', canvas.width / 2 - 40, canvas.height / 2 - 20);
+    await commands.uiPointer('move', canvas.width / 2, canvas.height / 2);
+    await userEvent.keyboard('{Escape}');
+    await commands.uiPointer('release');
+    expect(list.count).toBe(0);
+    expect(line.getAttribute('aria-pressed')).toBe('false');
+
+    await drawRectangle(element);
+    const width = customStrokeWidth(element);
+    width.focus();
+    previewValue(width, '7');
+    await userEvent.keyboard('{Escape}');
+    expect(width.valueAsNumber).toBe(1);
+
+    element('[data-text]').click();
+    const layer = element('[data-inline-text-layer]');
+    expect(layer.hidden).toBe(false);
+    await userEvent.keyboard('Draft');
+    await userEvent.keyboard('{Escape}');
+    expect(layer.hidden).toBe(true);
+    expect(element('[data-message]').dataset.kind).not.toBe('error');
   });
 });

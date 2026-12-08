@@ -8,6 +8,7 @@ import { bindColorPicker } from './color-picker.js';
 import type { DrawingStyle, DrawingTool } from './drawing.js';
 import { resolveLabels } from './labels.js';
 import type { ImageEditorLabels } from './labels.js';
+import { handleKey, keyHandled } from './keys.js';
 
 export const defaultShapeColor: AnnotationColor = { r: 29, g: 224, b: 188, a: 1 };
 export const defaultMarkerColor: AnnotationColor = { r: 147, g: 120, b: 255, a: 1 };
@@ -363,9 +364,9 @@ export function bindAnnotationControls(
     field.addEventListener('change', () => { if (!colorPickers.some(picker => picker.isInteracting)) runSafely(() => finishEdit(true)); }, listen);
     field.addEventListener('blur', () => { if (!colorPickers.some(picker => picker.isInteracting)) runSafely(() => finishEdit(true)); }, listen);
     field.addEventListener('keydown', event => {
-      if (event.isComposing || event.defaultPrevented || editingField === null) return;
+      if (event.isComposing || keyHandled(event) || editingField === null) return;
       if (event.key === 'Escape' || event.key === 'Enter') {
-        event.preventDefault();
+        handleKey(event);
         runSafely(() => finishEdit(event.key === 'Enter'));
       }
     }, listen);

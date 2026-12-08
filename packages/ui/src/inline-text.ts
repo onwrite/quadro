@@ -3,6 +3,7 @@ import type { AffineMatrix } from '@onwrite/quadro-core';
 import { hitTestAnnotation, measureAnnotationText } from '@onwrite/quadro-browser';
 import type { EditorController } from '@onwrite/quadro-browser';
 import type { bindAnnotationControls } from './annotation-controls.js';
+import { handleKey, keyHandled } from './keys.js';
 
 /** Native caret and selection over Canvas paint, sharing the text control's history. */
 export function bindInlineText(
@@ -89,8 +90,8 @@ export function bindInlineText(
   }, listen);
   input.addEventListener('blur', () => safely(() => finish(true)), listen);
   input.addEventListener('keydown', event => {
-    if (event.isComposing || event.defaultPrevented || !['Enter', 'Escape'].includes(event.key)) return;
-    event.preventDefault();
+    if (event.isComposing || keyHandled(event) || !['Enter', 'Escape'].includes(event.key)) return;
+    handleKey(event);
     safely(() => finish(event.key === 'Enter'));
     canvas.focus({ preventScroll: true });
   }, listen);

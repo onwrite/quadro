@@ -1,5 +1,13 @@
 # Quadro changelog
 
+## 0.3.1 — 2026-12-07
+
+- Escape works inside dialogs that prevent its default before the editor sees it, as Radix
+  does in the capture phase on `document`. It cancels drags, stops drawing, and leaves text
+  editing and field drafts again, so `onEscapeKeyDown={event => event.preventDefault()}`
+  keeps a Radix dialog open without disabling the editor's Escape. The browser package's
+  annotation pointer binding cancels on such an Escape too.
+
 ## 0.3.0 — 2026-12-07
 
 A Close button for editors in a dialog, so a host can open the full editor, with every tool,

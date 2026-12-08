@@ -143,7 +143,7 @@ Scope:
 - Keep API, integration, browser-support, and release documentation accurate.
 - Preserve the MIT project license and third-party notices.
 - Keep `@onwrite/quadro`, `@onwrite/quadro-core`, and `@onwrite/quadro-browser` on the
-  same version (currently `0.3.0`); the release workflow refuses a tag that does not
+  same version (currently `0.3.1`); the release workflow refuses a tag that does not
   match all three.
 
 Do not add editing features, framework adapters, or new dependencies without an

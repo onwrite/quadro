@@ -1,6 +1,6 @@
 {
   "name": "@onwrite/quadro-core",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "MIT",
   "publishConfig": { "access": "public" },
   "description": "Quadro's framework-independent image documents, geometry, and transform planning.",

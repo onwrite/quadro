@@ -123,8 +123,10 @@ past the bottom of the dialog.
 
 Keep the dialog from closing on Escape. The editor uses Escape to cancel a drag, stop
 drawing, and leave text editing, and a dialog that also closes on Escape discards the edits.
-For a native `<dialog>`, call `preventDefault()` in its `cancel` event; for a dialog
-component, turn off its close-on-Escape option.
+For a native `<dialog>`, call `preventDefault()` in its `cancel` event. For a dialog
+component, prevent Escape's default in its Escape callback, such as Radix's
+`onEscapeKeyDown={event => event.preventDefault()}`. The editor still handles Escape when
+the page prevented its default first.
 
 ## Crop dialog
 

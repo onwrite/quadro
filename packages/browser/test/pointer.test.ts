@@ -101,13 +101,17 @@ describe('annotation pointer bindings', () => {
     expect(errors).toEqual([]);
   });
 
-  it.each(['pointercancel', 'lostpointercapture', 'detach', 'Escape', 'blur'])('cancels and preserves redo on %s', async (reason) => {
+  it.each(['pointercancel', 'lostpointercapture', 'detach', 'Escape', 'page-prevented Escape', 'blur'])('cancels and preserves redo on %s', async (reason) => {
     const state = await fixture();
     state.editor.updateGeometry({ flipX: true });
     const original = state.editor.undo().document;
     await commands.annotationPointer('down', 72, 72);
     await commands.annotationPointer('move', 92, 72);
-    if (reason === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    if (reason.endsWith('Escape')) {
+      // Dialog libraries prevent Escape's default before the canvas's document listener runs, to stay open.
+      if (reason !== 'Escape') window.addEventListener('keydown', event => event.preventDefault(), { capture: true, once: true });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    }
     else if (reason === 'blur') window.dispatchEvent(new Event('blur'));
     else if (reason === 'pointercancel') state.canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: state.pointerId }));
     else if (reason === 'detach') {

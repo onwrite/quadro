@@ -1,6 +1,7 @@
 import { invertMatrix, multiplyMatrices, transformPoint } from '@onwrite/quadro-core';
 import type { AffineMatrix, LineAnnotation, RectangleAnnotation } from '@onwrite/quadro-core';
 import type { EditorController } from '@onwrite/quadro-browser';
+import { handleKey, keyHandled } from './keys.js';
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 type Handle =
@@ -145,7 +146,8 @@ export function bindAnnotationHandles(
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) aborted(event);
   }, { ...listen, capture: true });
   svg.getRootNode().addEventListener('keydown', (event) => {
-    if ((event as KeyboardEvent).key === 'Escape' && gesture && !event.defaultPrevented) { event.preventDefault(); cancel(); }
+    const key = event as KeyboardEvent;
+    if (key.key === 'Escape' && gesture && !keyHandled(key)) { handleKey(key); cancel(); }
   }, listen);
   svg.ownerDocument.defaultView?.addEventListener('blur', cancel, listen);
 

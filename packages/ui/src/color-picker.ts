@@ -1,5 +1,6 @@
 import { escapeHtml, format } from './labels.js';
 import type { ImageEditorLabels } from './labels.js';
+import { handleKey, keyHandled } from './keys.js';
 
 const palette = [
   ['white', '#ffffff'], ['silver', '#d4d4d4'], ['gray', '#888888'], ['black', '#000000'],
@@ -223,7 +224,7 @@ export function bindColorPicker(control: HTMLElement, finish: (commit: boolean) 
   popover.addEventListener('lostpointercapture', abort, listen);
   function escape(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.isComposing) return;
-    event.preventDefault();
+    handleKey(event);
     release(false);
     close();
     trigger.focus({ preventScroll: true });
@@ -231,7 +232,7 @@ export function bindColorPicker(control: HTMLElement, finish: (commit: boolean) 
   popover.addEventListener('keydown', escape, { ...listen, capture: true });
   // WebKit can leave a dragged range unfocused; only its pointer owner handles Escape.
   control.ownerDocument.defaultView?.addEventListener('keydown', event => {
-    if (pointer && !event.defaultPrevented) escape(event);
+    if (pointer && !keyHandled(event)) escape(event);
   }, { ...listen, capture: true });
   control.ownerDocument.defaultView?.addEventListener('blur', () => { if (pointer) release(false); }, listen);
   control.ownerDocument.defaultView?.addEventListener('resize', () => { if (popover.matches(':popover-open')) { release(false); close(); } }, listen);

@@ -527,7 +527,8 @@ transactions are ignored. A hit captures the pointer, so dragging continues outs
 the canvas. Pointer release applies its final coordinates before committing one
 undo step. Empty clicks clear selection without opening a transaction. Browser
 pointer cancellation, lost capture, Escape, window blur, or loss of the main button
-cancel the gesture and preserve redo. These follow the native
+cancel the gesture and preserve redo. Escape cancels even when the page has already
+prevented its default, as dialog libraries do to stay open. These follow the native
 [Pointer Events capture lifecycle](https://www.w3.org/TR/pointerevents3/#pointercapture).
 Capture loss is handled on the canvas itself, including inside shadow roots;
 document-retargeted loss after canvas removal also cancels. Ancestor transform

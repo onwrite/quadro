@@ -4,6 +4,7 @@ import type { EditorController } from '@onwrite/quadro-browser';
 import { hitTestAnnotation } from '@onwrite/quadro-browser';
 import { defaultMarkerColor, defaultShapeColor, defaultShapeFill } from './annotation-controls.js';
 import type { ShapeStyleChange } from './annotation-controls.js';
+import { handleKey, keyHandled } from './keys.js';
 
 export type DrawingTool = 'path' | 'line' | 'rectangle';
 
@@ -304,8 +305,8 @@ export function bindShapeDrawing(
   svg.ownerDocument.defaultView?.addEventListener('blur', () => { hideBrush(); cancel(); }, listen);
   svg.getRootNode().addEventListener('keydown', event => {
     const key = event as KeyboardEvent;
-    if (key.key === 'Escape' && tool !== null && !key.defaultPrevented && !key.isComposing) {
-      key.preventDefault();
+    if (key.key === 'Escape' && tool !== null && !keyHandled(key) && !key.isComposing) {
+      handleKey(key);
       setTool(null);
     }
   }, listen);

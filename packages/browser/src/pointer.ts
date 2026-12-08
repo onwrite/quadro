@@ -2,6 +2,9 @@ import { identityMatrix } from '@onwrite/quadro-core';
 import type { AffineMatrix, Point } from '@onwrite/quadro-core';
 import type { EditorController } from './controller.js';
 
+/** Marks a key one of the editor's handlers acted on; shared with @onwrite/quadro by its registry name. */
+const handledKey = Symbol.for('@onwrite/quadro.handledKey');
+
 export interface AnnotationPointerOptions {
   /** Returns the current preview transform. Read at pointer events; defaults to identity. */
   readonly getOutputToCanvas?: () => AffineMatrix;
@@ -193,8 +196,11 @@ export function bindAnnotationPointerEvents(
     if (event.target === document && !canvas.hasPointerCapture(event.pointerId)) aborted(event);
   }
   function keydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && active !== null && !event.defaultPrevented) {
+    // Escape cancels even when the page prevented its default first, as dialog libraries do to stay open.
+    // It skips only an Escape that @onwrite/quadro's own handlers acted on, which carries this mark.
+    if (event.key === 'Escape' && active !== null && !(handledKey in event)) {
       event.preventDefault();
+      Object.defineProperty(event, handledKey, { value: true });
       cancel();
     }
   }

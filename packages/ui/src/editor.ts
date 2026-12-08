@@ -13,6 +13,7 @@ import { lookLabels, view } from './view.js';
 import { styles } from './style.js';
 import { format, resolveLabels } from './labels.js';
 import type { ImageEditorLabels } from './labels.js';
+import { handleKey, keyHandled } from './keys.js';
 
 export interface ImageEditorExport {
   readonly blob: Blob;
@@ -1407,8 +1408,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   // macOS WebKit can leave a dragged native range unfocused. Route Escape only
   // to the editor that owns the pointer, even when key focus remains in the host.
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && adjustmentPointer && !event.defaultPrevented) {
-      event.preventDefault();
+    if (event.key === 'Escape' && adjustmentPointer && !keyHandled(event)) {
+      handleKey(event);
       finishAdjustment(false);
     }
   }, listen);
@@ -1423,18 +1424,19 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     centerCrop();
   }, { ...listen, capture: true });
   root.addEventListener('keydown', event => {
-    const { key, defaultPrevented } = event as KeyboardEvent;
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.key !== 'Escape' || keyHandled(keyEvent)) return;
     const target = event.composedPath()[0];
-    if (key === 'Escape' && adjusting && !defaultPrevented) {
-      event.preventDefault();
+    if (adjusting) {
+      handleKey(keyEvent);
       finishAdjustment(false);
-    } else if (key === 'Escape' && !defaultPrevented && crop.cancelGesture()) {
-      event.preventDefault();
-    } else if (key === 'Escape' && !defaultPrevented && target instanceof HTMLInputElement && target.dataset.cropField) {
-      event.preventDefault();
+    } else if (crop.cancelGesture()) {
+      handleKey(keyEvent);
+    } else if (target instanceof HTMLInputElement && target.dataset.cropField) {
+      handleKey(keyEvent);
       target.value = String(crop.rect?.[target.dataset.cropField as keyof Rect] ?? '');
-    } else if (key === 'Escape' && activeTool === 'resize' && active && !defaultPrevented) {
-      event.preventDefault();
+    } else if (activeTool === 'resize' && active) {
+      handleKey(keyEvent);
       outputSize.update(active.editor.state.document.source.id, planImageTransform(active.editor.state.document).outputSize, true);
     }
   }, listen);

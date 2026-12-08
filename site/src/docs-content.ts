@@ -31,6 +31,20 @@ function codeBlock(lang: string, code: string): string {
   </div>`;
 }
 
+/** One API reference entry: name, signature line, one-sentence summary, then details. */
+function apiItem(entry: { name: string; sig: string; summary: string; detail?: string; required?: boolean }): string {
+  const required = entry.required ? '<span class="api-required">Required</span>' : '';
+  const detail = entry.detail ? `<p class="api-detail">${entry.detail}</p>` : '';
+  return `<div class="api-item">
+      <dt><code>${entry.name}</code>${required}</dt>
+      <dd>
+        <p class="api-sig">${entry.sig}</p>
+        <p>${entry.summary}</p>
+        ${detail}
+      </dd>
+    </div>`;
+}
+
 export const frameworkSnippets: Record<string, { lang: string; code: string }> = {
   vanilla: {
     lang: 'TypeScript',
@@ -327,70 +341,83 @@ async function editImage(file: File) {
   </p>
 
   <h3>Functions &amp; Handle</h3>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Export</th><th>Signature / Contract</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>mountEditor</code></td>
-          <td><code>mountEditor(container: HTMLElement, options: ImageEditorOptions): ImageEditor</code> — Appends one isolated Shadow DOM editor to <code>container</code> while preserving existing children. Starts empty until <code>loadImage</code> or user Open/drop/paste.</td>
-        </tr>
-        <tr>
-          <td><code>editor.loadImage</code></td>
-          <td><code>loadImage(source: Blob | HTMLCanvasElement, name?: string): Promise&lt;void&gt;</code> — Decodes a <code>File</code>/<code>Blob</code> or snapshots a canvas into a private bitmap. Overlapping calls resolve cleanly with latest-wins semantics; decode failures keep the existing document intact.</td>
-        </tr>
-        <tr>
-          <td><code>editor.destroy</code></td>
-          <td><code>destroy(): void</code> — Idempotent teardown. Cancels drafts, disposes the controller/worker/bindings, closes internal bitmaps, and removes only its own editor element.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <dl class="api-list">
+    ${apiItem({
+      name: 'mountEditor(container, options)',
+      sig: '<code>(container: HTMLElement, options: ImageEditorOptions) =&gt; ImageEditor</code>',
+      summary: 'Adds one editor to <code>container</code> and returns its handle.',
+      detail: 'The editor starts empty until you call <code>loadImage</code> or the user opens, drops, or pastes an image. Other children of <code>container</code> stay where they are.',
+    })}
+    ${apiItem({
+      name: 'editor.loadImage(source, name?)',
+      sig: '<code>(source: Blob | HTMLCanvasElement, name?: string) =&gt; Promise&lt;void&gt;</code>',
+      summary: 'Opens a <code>File</code>, <code>Blob</code>, or a snapshot of a canvas.',
+      detail: 'If calls overlap, only the latest replaces the image. A decode failure rejects and keeps the current image and edits. <code>name</code> sets the export&rsquo;s filename, which otherwise comes from the name of the <code>File</code>.',
+    })}
+    ${apiItem({
+      name: 'editor.destroy()',
+      sig: '<code>() =&gt; void</code>',
+      summary: 'Removes the editor and frees what it holds.',
+      detail: 'Safe to call more than once. It cancels unfinished edits, stops the worker, closes internal bitmaps, and removes only the editor&rsquo;s own element.',
+    })}
+  </dl>
 
-  <h3>Options &amp; Export Payload</h3>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>Type / Field</th><th>Description</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>options.onExport</code></td>
-          <td><strong>Required.</strong> <code>(result: ImageEditorExport) =&gt; void | Promise&lt;void&gt;</code>. Invoked when the user clicks <strong>Done</strong> with the edited full-resolution PNG.</td>
-        </tr>
-        <tr>
-          <td><code>options.layout</code></td>
-          <td>Optional desktop layout at container widths &ge; 900px: <code>'panel'</code> (default — card sidebar beside the image) or <code>'stage'</code> (left tool rail + bottom strip). Narrower containers use the compact layout automatically.</td>
-        </tr>
-        <tr>
-          <td><code>options.cropPresets</code></td>
-          <td>Optional <code>ImageEditorCropPreset[]</code>: Crop's aspect-ratio choices in order, each <code>{ label, ratio }</code> with <code>ratio</code> <code>'free'</code>, <code>'original'</code>, or a positive width ÷ height such as <code>1200 / 630</code>. Each image opens on the first; a numeric first ratio becomes its starting crop. Defaults to Free, Original, 1:1, 4:3, and 16:9.</td>
-        </tr>
-        <tr>
-          <td><code>options.cropOnly</code></td>
-          <td>Optional <code>boolean</code>. <code>true</code> shows only Crop—rotate, flip, presets, Revert, undo/redo, and Done—in one layout at every width with a <code>360px</code> minimum height, for crop dialogs. There is no Open button, and dropped or pasted files are not opened: the host calls <code>loadImage</code>. <code>layout</code> has no effect.</td>
-        </tr>
-        <tr>
-          <td><code>options.labels</code></td>
-          <td>Optional <code>Partial&lt;ImageEditorLabels&gt;</code>: replacements for any visible text, accessible name, tooltip, or status message, by key, such as <code>{ done: 'Crop &amp; upload' }</code>. Words in braces like <code>{width}</code> are filled in by the editor. Unknown keys throw. The <a href="https://github.com/onwrite/quadro/blob/main/packages/ui/README.md#labels">UI README</a> lists every key.</td>
-        </tr>
-        <tr>
-          <td><code>options.onClose</code></td>
-          <td>Optional <code>() =&gt; void</code>, for an editor in a dialog, such as a full-screen editor with every tool. Shows a Close button in place of Open and calls it, with no arguments, when pressed; the host closes the dialog. Dropped and pasted files are not opened. Keep the dialog from closing on Escape, which the editor uses to cancel drags and text editing; preventing Escape's default for that, as with Radix's <code>onEscapeKeyDown</code>, leaves the editor's Escape working.</td>
-        </tr>
-        <tr>
-          <td><code>result.blob</code></td>
-          <td><code>Blob</code> — 8-bit sRGB PNG at the document's planned output resolution, independent of preview zoom or pan.</td>
-        </tr>
-        <tr>
-          <td><code>result.filename</code></td>
-          <td><code>string</code> — Suggested <code>.png</code> filename derived from the loaded file name or explicit <code>name</code> argument.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <h3>Options</h3>
+  <dl class="api-list">
+    ${apiItem({
+      name: 'onExport',
+      required: true,
+      sig: '<code>(result: ImageEditorExport) =&gt; void | Promise&lt;void&gt;</code>',
+      summary: 'Receives the edited PNG when the user presses <strong>Done</strong>.',
+      detail: 'Return a promise to keep Done busy until your upload finishes. If it rejects, the editor shows the error and Done stays ready to retry.',
+    })}
+    ${apiItem({
+      name: 'layout',
+      sig: '<code>\'panel\' | \'stage\'</code> · default <code>\'panel\'</code>',
+      summary: 'The layout when the editor is at least <code>900px</code> wide.',
+      detail: '<code>\'panel\'</code> keeps the tools and their controls in one panel beside the image. <code>\'stage\'</code> puts the tools in a column left of the image and the controls in a strip under it. Narrower editors use a compact layout either way.',
+    })}
+    ${apiItem({
+      name: 'cropPresets',
+      sig: '<code>ImageEditorCropPreset[]</code> · default Free, Original, 1:1, 4:3, 16:9',
+      summary: 'Crop&rsquo;s aspect-ratio buttons, in order.',
+      detail: 'Each is <code>{ label, ratio }</code>, where <code>ratio</code> is <code>\'free\'</code>, <code>\'original\'</code>, or width ÷ height, such as <code>1200 / 630</code>. Each image opens on the first preset, already cropped when its ratio is a number.',
+    })}
+    ${apiItem({
+      name: 'cropOnly',
+      sig: '<code>boolean</code> · default <code>false</code>',
+      summary: 'Shows only Crop, for a crop step in a dialog.',
+      detail: 'Keeps rotate, flip, presets, Revert, Undo/Redo, and Done in one layout at every width, with a <code>360px</code> minimum height. There is no Open button, dropped and pasted files are not opened, and <code>layout</code> has no effect. See <a href="#crop-dialog">Crop after upload</a>.',
+    })}
+    ${apiItem({
+      name: 'labels',
+      sig: '<code>Partial&lt;ImageEditorLabels&gt;</code>',
+      summary: 'Replaces any of the editor&rsquo;s English strings, by key.',
+      detail: 'Covers visible text, accessible names, tooltips, and status messages, such as <code>{ done: \'Crop &amp; upload\' }</code>. Words in braces like <code>{width}</code> are filled in by the editor. Unknown keys throw. The <a href="https://github.com/onwrite/quadro/blob/main/packages/ui/README.md#labels">UI README</a> lists every key.',
+    })}
+    ${apiItem({
+      name: 'onClose',
+      sig: '<code>() =&gt; void</code>',
+      summary: 'Adds a Close button, for an editor in a dialog.',
+      detail: 'The button takes Open&rsquo;s place and calls your function when pressed; closing the dialog is up to you. Dropped and pasted files are not opened. See <a href="#editor-dialog">Full editor in a dialog</a>.',
+    })}
+  </dl>
+
+  <h3>Export Payload (<code>ImageEditorExport</code>)</h3>
+  <dl class="api-list">
+    ${apiItem({
+      name: 'result.blob',
+      sig: '<code>Blob</code>',
+      summary: 'The edited image as an 8-bit sRGB PNG at full output resolution.',
+      detail: 'The preview&rsquo;s zoom and pan do not affect it.',
+    })}
+    ${apiItem({
+      name: 'result.filename',
+      sig: '<code>string</code>',
+      summary: 'A suggested name ending in <code>-edited.png</code>.',
+      detail: 'It comes from the loaded file&rsquo;s name, or the <code>name</code> passed to <code>loadImage</code>.',
+    })}
+  </dl>
 </section>
 
 <section id="tools" class="doc-section">

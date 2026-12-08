@@ -68,12 +68,11 @@ button:focus-visible {
 
 code {
   font-family: var(--mono);
-  font-size: 0.875em;
-  padding: 2px 6px;
-  border-radius: var(--r-sm);
-  background: var(--raised);
+  font-size: 0.86em;
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 6.5%);
   color: var(--on-text);
-  border: 1px solid var(--line);
 }
 
 pre code {
@@ -213,13 +212,13 @@ pre code {
 
 /* Hero */
 .hero {
-  padding: 56px 0 36px;
+  padding: 40px 0 36px;
 }
 
 .hero-header {
   text-align: center;
-  max-width: 760px;
-  margin-bottom: 36px;
+  max-width: 1040px;
+  margin-bottom: 28px;
 }
 
 .eyebrow {
@@ -235,7 +234,7 @@ pre code {
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .eyebrow .dot {
@@ -270,8 +269,8 @@ pre code {
 }
 
 .hero h1 {
-  margin: 0 0 16px;
-  font-size: clamp(32px, 5vw, 52px);
+  margin: 0 0 14px;
+  font-size: clamp(32px, 5vw, 48px);
   line-height: 1.08;
   letter-spacing: -0.03em;
   font-weight: 700;
@@ -279,8 +278,8 @@ pre code {
 }
 
 .hero-lead {
-  margin: 0 auto 28px;
-  max-width: 640px;
+  margin: 0 auto 24px;
+  max-width: 620px;
   font-size: 16px;
   line-height: 1.6;
   color: var(--text-muted);
@@ -634,7 +633,7 @@ pre code {
 
 .feature-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin: 0;
   padding: 0;
@@ -646,6 +645,18 @@ pre code {
   border-radius: var(--r-lg);
   border: 1px solid var(--line);
   background: var(--bg);
+}
+
+.card-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  color: var(--text-strong);
 }
 
 .card h3 {
@@ -766,6 +777,75 @@ pre code {
 
 .doc-section li {
   margin-bottom: 6px;
+}
+
+/* API reference: name, signature, summary, then details. */
+.api-list {
+  margin: 14px 0 22px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.api-item {
+  padding: 16px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.api-item:first-child {
+  border-top: 0;
+}
+
+.api-item dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.api-item dt code {
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.api-required {
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--on-fill);
+  color: var(--on-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.api-item dd {
+  margin: 0;
+}
+
+.doc-section .api-item p {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+}
+
+.doc-section .api-item .api-sig {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--text-faint);
+}
+
+.api-sig code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.doc-section .api-item .api-detail {
+  font-size: 13.5px;
+  color: var(--text-muted);
 }
 
 .callout {
@@ -1021,12 +1101,12 @@ kbd {
   .topnav {
     display: none;
   }
-}
-
-@media (max-width: 980px) {
   .feature-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+@media (max-width: 980px) {
   .docs-shell {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

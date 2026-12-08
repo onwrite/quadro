@@ -1,5 +1,9 @@
 # Quadro
 
+[![npm version](https://img.shields.io/npm/v/@onwrite/quadro)](https://www.npmjs.com/package/@onwrite/quadro)
+[![gzip size](https://deno.bundlejs.com/badge?q=@onwrite/quadro)](https://bundlejs.com/?q=@onwrite/quadro)
+[![MIT license](https://img.shields.io/npm/l/@onwrite/quadro)](LICENSE)
+
 A drop-in image editor for any web app. Your users crop, adjust, filter, and draw;
 your app gets a full-resolution PNG.
 
@@ -14,8 +18,8 @@ your app gets a full-resolution PNG.
 
 - **One function call.** `mountEditor` puts the whole editor in any element, so it works
   with React, Vue, Svelte, or plain JavaScript.
-- **No third-party runtime dependencies.** About 60 KB of JavaScript gzipped, plus a
-  14 KB gzipped rendering worker.
+- **No third-party runtime dependencies.** 60–63 KB of JavaScript gzipped, depending on
+  your bundler's minifier, plus a 14 KB gzipped rendering worker.
 - **Styles don't leak.** The editor renders inside a Shadow DOM, so its CSS and your
   page's stay apart.
 - **Built for upload dialogs.** A crop-only mode, your own aspect-ratio presets, and

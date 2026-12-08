@@ -256,6 +256,10 @@ await editor.loadImage(file);`)}
           <td>Optional <code>Partial&lt;ImageEditorLabels&gt;</code>: replacements for any visible text, accessible name, tooltip, or status message, by key, such as <code>{ done: 'Crop &amp; upload' }</code>. Words in braces like <code>{width}</code> are filled in by the editor. Unknown keys throw. The <a href="https://github.com/onwrite/quadro/blob/main/packages/ui/README.md#labels">UI README</a> lists every key.</td>
         </tr>
         <tr>
+          <td><code>options.onClose</code></td>
+          <td>Optional <code>() =&gt; void</code>, for an editor in a dialog, such as a full-screen editor with every tool. Shows a Close button in place of Open and calls it, with no arguments, when pressed; the host closes the dialog. Dropped and pasted files are not opened. Keep the dialog from closing on Escape, which the editor uses to cancel drags and text editing.</td>
+        </tr>
+        <tr>
           <td><code>result.blob</code></td>
           <td><code>Blob</code> — 8-bit sRGB PNG at the document's planned output resolution, independent of preview zoom or pan.</td>
         </tr>

@@ -5,6 +5,7 @@
  */
 const english = {
   // Top bar
+  close: 'Close',
   openImage: 'Open image',
   revert: 'Revert all changes',
   revertTitle: 'Revert',

@@ -40,6 +40,7 @@ export function view(t: ImageEditorLabels, presets: readonly CropPresetView[]): 
   return `<section class="workbench" aria-label="${l.editor}">
   <header class="toolbar">
     <div class="file-tools">
+      <button data-close class="close-button" type="button" aria-label="${l.close}" title="${l.close}" hidden>${icon('x')}</button>
       <label class="open-button" title="${l.openImage}">${icon('folder-open')}<span class="sr-only">${l.openImage}</span><input data-file aria-label="${l.openImage}" type="file" accept="image/*" /></label>
       <button data-revert class="revert-button" type="button" aria-label="${l.revert}" title="${l.revertTitle}" disabled>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"

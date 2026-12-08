@@ -44,6 +44,9 @@ export interface ImageEditorOptions {
   readonly cropOnly?: boolean;
   /** Replacements for any of the editor's English strings, by key. */
   readonly labels?: Partial<ImageEditorLabels>;
+  /** Called when the user presses Close, for editors in a dialog. Giving it puts a Close button where Open
+   * was and ignores dropped and pasted files, since the host loads the image. The host closes the dialog. */
+  readonly onClose?: () => void;
 }
 
 export interface ImageEditor {
@@ -102,6 +105,10 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   if (layout !== 'panel' && layout !== 'stage') throw new TypeError('Layout must be "panel" or "stage".');
   const cropOnly = options.cropOnly ?? false;
   if (typeof cropOnly !== 'boolean') throw new TypeError('cropOnly must be a boolean.');
+  const onClose = options.onClose;
+  if (onClose !== undefined && typeof onClose !== 'function') throw new TypeError('onClose must be a function.');
+  // Crop-only and dialog editors show the host's image, so they open no files of their own.
+  const opensFiles = !cropOnly && onClose === undefined;
   const t = resolveLabels(options.labels);
   const presets = cropPresetsFrom(options.cropPresets, t);
   const host = container.ownerDocument.createElement('div');
@@ -1242,13 +1249,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   compareButton.addEventListener('blur', endCompare, listen);
   // Drag-and-drop image files onto the editor.
   workbench.addEventListener('dragenter', event => {
-    if (cropOnly || !event.dataTransfer?.types.includes('Files')) return;
+    if (!opensFiles || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     dragDepth++;
     dropOverlay.hidden = false;
   }, listen);
   workbench.addEventListener('dragover', event => {
-    if (cropOnly || !event.dataTransfer?.types.includes('Files')) return;
+    if (!opensFiles || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   }, listen);
@@ -1257,7 +1264,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (--dragDepth === 0) dropOverlay.hidden = true;
   }, listen);
   workbench.addEventListener('drop', event => {
-    if (cropOnly) return;
+    if (!opensFiles) return;
     dragDepth = 0;
     dropOverlay.hidden = true;
     const files = event.dataTransfer?.files;
@@ -1276,7 +1283,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     return false;
   }
   const onPaste = (event: ClipboardEvent): void => {
-    if (disposed || cropOnly || isEditableTarget(event.composedPath()[0] ?? null)) return;
+    if (disposed || !opensFiles || isEditableTarget(event.composedPath()[0] ?? null)) return;
     const items = event.clipboardData?.files;
     if (!items?.length) return;
     const imageFile = Array.from(items).find(item => item.type.startsWith('image/'));
@@ -1498,6 +1505,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     canvas.tabIndex = -1;
     canvas.setAttribute('aria-label', t.cropPreview);
     canvas.removeAttribute('aria-describedby');
+  }
+  if (onClose) {
+    const close = element<HTMLButtonElement>('[data-close]');
+    close.hidden = false;
+    close.addEventListener('click', () => onClose(), listen);
+    element('.open-button').hidden = true;
+    element('.empty-preview span').hidden = true;
   }
   watchDensity();
   const observer = new ResizeObserver(() => refreshViewport());

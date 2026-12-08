@@ -103,6 +103,7 @@ export type ConsumerTypes = [EditorController, CanvasRenderer, ReturnType<typeof
 const presets: readonly ImageEditorCropPreset[] = [{ label: 'Original', ratio: 'original' }, { label: '1.91:1', ratio: 1200 / 630 }];
 const labels: Partial<ImageEditorLabels> = { done: 'Crop & upload', cropApplied: 'Cropped to {width} × {height}.' };
 export const cropDialog: ImageEditorOptions = { onExport() {}, cropOnly: true, cropPresets: presets, labels };
+export const editorDialog: ImageEditorOptions = { onExport() {}, onClose() {}, labels: { close: 'Fechar' } };
 const options: ImageEditorOptions = {
   async onExport({ blob, filename }: ImageEditorExport) {
     const image = await createImageBitmap(blob);

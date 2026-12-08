@@ -1,5 +1,15 @@
 # Quadro changelog
 
+## 0.3.0 — 2026-12-07
+
+A Close button for editors in a dialog, so a host can open the full editor, with every tool,
+over the page. Existing integrations keep working unchanged.
+
+- `onClose` mount option: a Close button at the start of the top bar, in place of Open, that
+  calls the host's function. With it, dropped and pasted files are not opened; the host loads
+  the image. It works with and without `cropOnly`.
+- New label key `close`.
+
 ## 0.2.0 — 2026-12-07
 
 Options for embedding the editor as a crop dialog. Existing integrations keep working unchanged.

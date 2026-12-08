@@ -132,7 +132,8 @@ request on 2026-12-02, Filters (built-in looks with a strength control) joined t
 0.1.0 scope, Crop now applies on release over the whole image, and the UI offers two desktop
 layouts through a `layout` mount option (`panel`, the default, and `stage`); nothing else is added.
 At the maintainer's request on 2026-12-07, 0.2.0 added the crop-dialog options `cropPresets`,
-`cropOnly`, and `labels` so onwrite can embed Quadro as its crop-after-upload dialog.
+`cropOnly`, and `labels` so onwrite can embed Quadro as its crop-after-upload dialog, and 0.3.0
+added `onClose` so onwrite can open the full editor in a full-screen dialog.
 
 Scope:
 
@@ -142,7 +143,7 @@ Scope:
 - Keep API, integration, browser-support, and release documentation accurate.
 - Preserve the MIT project license and third-party notices.
 - Keep `@onwrite/quadro`, `@onwrite/quadro-core`, and `@onwrite/quadro-browser` on the
-  same version (currently `0.2.0`); the release workflow refuses a tag that does not
+  same version (currently `0.3.0`); the release workflow refuses a tag that does not
   match all three.
 
 Do not add editing features, framework adapters, or new dependencies without an

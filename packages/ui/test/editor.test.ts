@@ -2279,3 +2279,48 @@ describe('embedding as a crop dialog', () => {
     expect(marked.root.querySelector('b, i')).toBeNull();
   });
 });
+
+describe('embedding in a dialog with Close', () => {
+  it.each([false, true])('puts Close in place of Open and opens no dropped or pasted files (cropOnly: %s)', async cropOnly => {
+    expect(() => mountEditor(document.createElement('div'), { onExport() {}, onClose: 'close' as never })).toThrow(TypeError);
+    const onClose = vi.fn();
+    const { editor, element, root } = fixture({ onExport() {}, onClose, cropOnly, labels: { close: 'Fechar' } }, 900, 640);
+    const close = element<HTMLButtonElement>('[data-close]');
+    expect([close.getAttribute('aria-label'), close.title]).toEqual(['Fechar', 'Fechar']);
+    expect(element('.open-button').getBoundingClientRect().width).toBe(0);
+    expect(element('.empty-preview span').getBoundingClientRect().width).toBe(0);
+    // Close works before an image arrives, so a failed load never traps the user in the dialog.
+    expect(close.getBoundingClientRect().width).toBeGreaterThan(0);
+    close.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await editor.loadImage(imageCanvas(400, 300));
+    const message = element('[data-message]').textContent;
+    const transfer = new DataTransfer();
+    transfer.items.add(await imageFile('dropped.png'));
+    element('.workbench').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    const clipboard = new DataTransfer();
+    clipboard.items.add(await imageFile('pasted.png'));
+    element('.workbench').dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, composed: true, cancelable: true }));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(element('[data-message]').textContent).toBe(message);
+    expect(root.querySelector('[data-image-name]')!.textContent).toBe('image');
+    close.click();
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps Open, drop, and paste and hides Close when no onClose is given', async () => {
+    const { element } = fixture(undefined, 900, 640);
+    expect(element('[data-close]').hidden).toBe(true);
+    expect(element('.open-button').getBoundingClientRect().width).toBeGreaterThan(0);
+    const transfer = new DataTransfer();
+    transfer.items.add(await imageFile('dropped.png'));
+    element('.workbench').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    await expect.poll(() => element('[data-image-name]').textContent).toBe('dropped.png');
+    // Firefox gives a synthetic paste event no files, so pasting is checked in Chromium and WebKit.
+    if (server.browser === 'firefox') return;
+    const clipboard = new DataTransfer();
+    clipboard.items.add(await imageFile('pasted.png'));
+    element('.workbench').dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, composed: true, cancelable: true }));
+    await expect.poll(() => element('[data-image-name]').textContent).toBe('pasted.png');
+  });
+});

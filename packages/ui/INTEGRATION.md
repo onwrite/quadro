@@ -85,6 +85,47 @@ For remote images, fetch a Blob under your application's normal CORS permissions
 before calling `loadImage`. URL strings are not accepted. The UI owns its decoded
 bitmaps; the host owns its original inputs and any URLs it creates.
 
+Destroy the editor when its host is removed. Destruction is idempotent and preserves
+the container's other children. It closes resources and suppresses unfinished export
+callbacks; a callback already invoked belongs to the host and can finish normally.
+An editor must be mounted in the browser. Importing its entry point is safe without
+a DOM, but mounting and calling the browser rendering APIs require browser globals.
+
+## Editor dialog
+
+To open an uploaded image in the full editor, in a dialog that covers the page, mount the
+editor in the dialog with `onClose`, load the image yourself, and upload from `onExport`:
+
+```ts
+const editor = mountEditor(dialogBody, {
+  labels, // optional: translations of any of the editor's strings
+  onClose() {
+    closeDialog();
+  },
+  async onExport({ blob, filename }) {
+    await upload(blob, filename); // Done shows Exporting… until this settles.
+    closeDialog();
+  },
+});
+await editor.loadImage(file);
+// When the dialog closes, however it closes:
+editor.destroy();
+```
+
+`onClose` puts a Close button at the start of the top bar, where Open would be, and calls your
+function, with no arguments, when it is pressed. Closing the dialog, or asking first, is yours
+to do; the editor does not unmount itself. With `onClose` the editor does not open dropped or
+pasted files: the image is the one you load. It works with or without `cropOnly`.
+
+Give `dialogBody` the whole viewport, for example `position: fixed; inset: 0`. The editor
+needs at least 620px of height; on a shorter screen, such as a phone held sideways, it runs
+past the bottom of the dialog.
+
+Keep the dialog from closing on Escape. The editor uses Escape to cancel a drag, stop
+drawing, and leave text editing, and a dialog that also closes on Escape discards the edits.
+For a native `<dialog>`, call `preventDefault()` in its `cancel` event; for a dialog
+component, turn off its close-on-Escape option.
+
 ## Crop dialog
 
 To crop an image before your application uploads it, mount a crop-only editor in the dialog's
@@ -132,12 +173,6 @@ The crop frame works with a mouse, one-finger touch, and the keyboard: Tab reach
 arrow keys move it, Shift with arrow keys resizes it, and Escape cancels a move or resize while its keys are held.
 Rotate and flip are ordinary buttons. Translate the editor by passing every key you need in
 `labels`; the [UI README](README.md#labels) lists them all with their English text.
-
-Destroy the editor when its host is removed. Destruction is idempotent and preserves
-the container's other children. It closes resources and suppresses unfinished export
-callbacks; a callback already invoked belongs to the host and can finish normally.
-An editor must be mounted in the browser. Importing its entry point is safe without
-a DOM, but mounting and calling the browser rendering APIs require browser globals.
 
 ## Browser requirements and limits
 

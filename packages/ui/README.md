@@ -38,6 +38,7 @@ sample photograph and downloading exports through this callback.
 | `options.cropPresets` | Crop's aspect-ratio choices, in order: `{ label, ratio }` objects, where `ratio` is `'free'`, `'original'`, or a positive width ÷ height such as `1200 / 630`. Each image opens on the first. Defaults to Free, Original, 1:1, 4:3, and 16:9. See [Crop presets](#crop-presets). |
 | `options.cropOnly` | `true` shows only Crop, for hosts that load the image themselves. Defaults to `false`. See [Crop-only editor](#crop-only-editor). |
 | `options.labels` | Replacements for any of the editor's English strings, by key. See [Labels](#labels). |
+| `options.onClose` | Called with no arguments when Close is pressed. Giving it shows a Close button where Open was and stops dropped and pasted files from opening. See [Close button](#close-button). |
 | `editor.loadImage(source, name?)` | Decodes a `Blob` (including `File`) or snapshots an `HTMLCanvasElement` into a private bitmap. Replaces the current document on success. |
 | `editor.destroy()` | Cancels drafts, disposes the controller and bindings, disconnects layout observation, removes listeners, and removes only its own editor element. Idempotent. |
 
@@ -114,6 +115,28 @@ const editor = mountEditor(dialogBody, {
 await editor.loadImage(file);
 ```
 
+## Close button
+
+`onClose` is for an editor in a dialog. It puts a Close button at the start of the top bar,
+where Open was, and calls `onClose` with no arguments when it is pressed; the host closes the
+dialog, or asks first. The editor does not unmount itself. Dropping or pasting a file does not
+open it, since the host loads the image with `loadImage`. It works with or without `cropOnly`;
+the button's name and tooltip come from the `close` label.
+
+The editor does not close on Escape. Escape cancels drags, drawing, and text editing inside it,
+so a dialog holding the editor should not close on Escape either.
+
+```ts
+const editor = mountEditor(fullScreenDialog, {
+  onClose: closeDialog,
+  async onExport({ blob, filename }) {
+    await upload(blob, filename);
+    closeDialog();
+  },
+});
+await editor.loadImage(file);
+```
+
 ## Labels
 
 `labels` replaces any of the editor's strings: visible text, accessible names (`aria-label`),
@@ -139,6 +162,7 @@ readers use instead of the text), and `doneTitle` (its tooltip). Replace all thr
 
 | Key | English |
 | --- | --- |
+| `close` | Close |
 | `openImage` | Open image |
 | `revert` | Revert all changes |
 | `revertTitle` | Revert |
@@ -430,7 +454,7 @@ line-width dropdown, and fill controls for rectangles, or text, size, and color 
 Resize shows inline width and height fields with an aspect lock, auto-applying valid dimensions
 with a live scale badge and a top-bar Natural size reset button. Filters shows Strength, disabled and showing a dash while no look
 is applied, above a grid of look thumbnails. The image area keeps one size across tools.
-The top bar holds Open, Revert, Compare original, history, zoom (plus Natural size while in Resize), and Done.
+The top bar holds Open (or Close, with `onClose`), Revert, Compare original, history, zoom (plus Natural size while in Resize), and Done.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
 to reveal a slider with its reset button. Filters shows the strength slider
 beside or above a horizontally scrolling strip of looks.
@@ -576,7 +600,7 @@ display densities. Each drag is one undo step; Escape, lost pointer capture, win
 blur, or a viewport change cancels it. At exact endpoint overlap, the line retains
 its last valid shape rather than storing a zero-length line.
 
-The top bar contains Open, Revert, Compare original (hold or press to preview the unedited
+The top bar contains Open (or Close, with `onClose`), Revert, Compare original (hold or press to preview the unedited
 image), history, and preview zoom. Fit displays its calculated
 percentage, while the native menu also offers fixed scales. Plus/minus step through
 those scales and disable at their limits; Ctrl/Cmd+wheel zooms and Space+drag, middle-mouse
@@ -597,7 +621,9 @@ WebKit and cover multiple instances, style and keyboard isolation, container lay
 callback exports, failed loads, overlapping decodes, destruction/remounting, selection
 geometry, rectangle gestures, and line endpoint edits. They also cover custom crop presets and a
 numeric starting crop, the crop-only layout in phone and short desktop dialogs, moving and
-resizing the crop frame from the keyboard, and replacing every string through labels. A touch
+resizing the crop frame from the keyboard, replacing every string through labels, and the Close
+button that replaces Open, with dropped and pasted files ignored (pasting is checked in Chromium and
+WebKit; Firefox gives a synthetic paste event no files). A touch
 drag of the crop frame and its corners runs in Chromium only, because Playwright has no touch
 drag for Firefox or WebKit; those engines run the same Pointer Events code with a mouse. No
 test runs on a real phone. The vanilla integration suite

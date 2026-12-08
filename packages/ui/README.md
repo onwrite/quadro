@@ -7,7 +7,8 @@ See the [integration guide](INTEGRATION.md) for host sizing, browser
 requirements, source loading, and export ownership.
 
 Give the editor a container with an explicit height, for example
-`<div id="editor" style="height: 720px"></div>`. Its minimum height is 620px.
+`<div id="editor" style="height: 720px"></div>`. Its minimum height is 620px, or 360px
+for a crop-only editor.
 
 ```ts
 import { mountEditor } from '@onwrite/quadro';
@@ -32,7 +33,11 @@ sample photograph and downloading exports through this callback.
 
 | API | Behavior |
 | --- | --- |
-| `mountEditor(container, { onExport, layout })` | Appends one editor and returns its handle. Starts empty. The callback is required. `layout` chooses the desktop layout, `'panel'` (default) or `'stage'`; any other value throws `TypeError`. |
+| `mountEditor(container, options)` | Appends one editor and returns its handle. Starts empty. `options.onExport` is required; the other options below are optional. An invalid option throws `TypeError` and mounts nothing. |
+| `options.layout` | The desktop layout, `'panel'` (default) or `'stage'`. Crop-only editors ignore it. |
+| `options.cropPresets` | Crop's aspect-ratio choices, in order: `{ label, ratio }` objects, where `ratio` is `'free'`, `'original'`, or a positive width ÷ height such as `1200 / 630`. Each image opens on the first. Defaults to Free, Original, 1:1, 4:3, and 16:9. See [Crop presets](#crop-presets). |
+| `options.cropOnly` | `true` shows only Crop, for hosts that load the image themselves. Defaults to `false`. See [Crop-only editor](#crop-only-editor). |
+| `options.labels` | Replacements for any of the editor's English strings, by key. See [Labels](#labels). |
 | `editor.loadImage(source, name?)` | Decodes a `Blob` (including `File`) or snapshots an `HTMLCanvasElement` into a private bitmap. Replaces the current document on success. |
 | `editor.destroy()` | Cancels drafts, disposes the controller and bindings, disconnects layout observation, removes listeners, and removes only its own editor element. Idempotent. |
 
@@ -52,9 +57,333 @@ Image replacement does not change an already-started export. Destruction suppres
 callbacks for PNGs that have not finished encoding; a callback already invoked may
 finish normally. The host owns any object URLs or download elements it creates.
 
-Only `mountEditor` and the `ImageEditor`, `ImageEditorOptions`, and `ImageEditorExport`
-types are public exports. The controller and document APIs remain in their respective
-SDK packages.
+Only `mountEditor` and the `ImageEditor`, `ImageEditorOptions`, `ImageEditorExport`,
+`ImageEditorLayout`, `ImageEditorCropPreset`, and `ImageEditorLabels` types are public exports.
+The controller and document APIs remain in their respective SDK packages.
+
+The handle has no export method: Done is the editor's one way to export, and its label can be
+replaced, so a host that wants its own wording for the final action renames Done rather than
+adding a second button.
+
+## Crop presets
+
+`cropPresets` replaces Crop's aspect-ratio chips. Each preset is `{ label, ratio }`: `'free'`
+keeps no ratio, `'original'` keeps the whole oriented image's ratio, and a number keeps that
+width ÷ height. Labels are shown as text. The list must be a non-empty array, and each label a
+non-empty string.
+
+```ts
+mountEditor(container, {
+  onExport,
+  cropPresets: [
+    { label: 'Original', ratio: 'original' },
+    { label: '1.91:1', ratio: 1200 / 630 },
+    { label: '16:9', ratio: 16 / 9 },
+    { label: '4:3', ratio: 4 / 3 },
+    { label: '1:1', ratio: 1 },
+  ],
+});
+```
+
+Each loaded image opens on the first preset; to open on another ratio, list it first. When that
+first ratio is a number, the image opens already cropped to the largest centered frame with that
+ratio. That crop is the image's starting point rather than an edit: Undo has nothing to take
+back, Revert's button stays faded, and Revert returns there. Choosing a preset with a ratio fits
+the frame to it at once, as one undo step, and later drags and resizes keep it.
+
+## Crop-only editor
+
+`cropOnly: true` turns the editor into a cropper for a dialog: the top bar keeps Revert,
+the image name and size where they fit, Undo/Redo, and Done; below the image, one strip holds
+rotate left/right, flip horizontal/vertical, and the crop presets. There is no tool rail,
+Finetune, Filters, Annotate, Resize, Open, Compare original, or zoom, and the crop fields are
+not shown. Dropping or pasting a file does not open it: the host loads images with `loadImage`.
+The layout is the same at every width, and its minimum height is 360px, so it fits a dialog on
+a 390 × 844 phone or a short desktop window. `layout` has no effect.
+
+```ts
+const editor = mountEditor(dialogBody, {
+  cropOnly: true,
+  cropPresets,
+  labels: { done: 'Crop & upload', doneLabel: 'Crop and upload the image' },
+  async onExport({ blob, filename }) {
+    await upload(blob, filename); // Done stays busy until this settles; a rejection is shown for retry.
+    closeDialog();
+  },
+});
+await editor.loadImage(file);
+```
+
+## Labels
+
+`labels` replaces any of the editor's strings: visible text, accessible names (`aria-label`),
+tooltips (`title`), slider value descriptions, status messages, and the validation messages the
+editor writes. Keys missing from it keep their English text. An unknown key or a value that is
+not a string throws `TypeError`, so a misspelled key surfaces at mount. Labels are inserted as
+text, never markup.
+
+Words in braces, such as `{name}` or `{width}`, are filled in by the editor; a translation may
+move or leave them out. They use the same syntax as ICU messages, so a message catalog can hold
+the raw strings. Status messages are announced politely to assistive technology; only errors
+show in the status bar. Error messages from the browser itself (a failed decode, a native field
+validation) and from the core and browser packages stay as those sources wrote them, and
+`onExport` rejections show the host's own message.
+
+Done has three labels: `done` (its text), `doneLabel` (its accessible name, which screen
+readers use instead of the text), and `doneTitle` (its tooltip). Replace all three together.
+
+<details>
+<summary>All label keys and their English text</summary>
+
+**Top bar**
+
+| Key | English |
+| --- | --- |
+| `openImage` | Open image |
+| `revert` | Revert all changes |
+| `revertTitle` | Revert |
+| `compare` | Compare with original |
+| `compareTitle` | Hold to compare original |
+| `compareBadge` | Original |
+| `noImage` | No image loaded |
+| `history` | History |
+| `undo` | Undo |
+| `redo` | Redo |
+| `zoomGroup` | Preview zoom |
+| `zoom` | Zoom |
+| `zoomOut` | Zoom out |
+| `zoomIn` | Zoom in |
+| `zoomFit` | Fit |
+| `naturalSize` | Restore natural size |
+| `done` | Done |
+| `doneLabel` | Done, export PNG |
+| `doneTitle` | Export image as PNG |
+| `exporting` | Exporting… |
+
+**Tools**
+
+| Key | English |
+| --- | --- |
+| `editor` | Image editor |
+| `tools` | Editing tools |
+| `crop` | Crop |
+| `finetune` | Finetune |
+| `filters` | Filters |
+| `annotate` | Annotate |
+| `resize` | Resize |
+
+**Image area**
+
+| Key | English |
+| --- | --- |
+| `preview` | Image preview. Choose Rectangle or Line to draw. Drag annotations or handles to edit. Double-click text or press Enter with text selected to type on the image. Left and Right select objects. Delete or Backspace removes the selected object. Escape cancels a gesture. |
+| `cropPreview` | Image preview |
+| `cropFrame` | Crop frame. Arrow keys move it; Shift with arrow keys resizes it. Escape restores it. |
+| `emptyTitle` | A space for your next image |
+| `emptyHint` | Open, drop, or paste an image to start editing. |
+| `dropImage` | Drop image to open |
+| `editText` | Edit text on image |
+| `removeSelected` | Remove selected |
+| `removeSelectedTitle` | Remove (Delete or Backspace) |
+| `objectCount` | {count} objects. |
+| `noObjectSelected` | No object selected. |
+| `objectSelected` | {type} {index} selected. |
+| `drawing` | Drawing |
+| `escToCancel` | Esc to cancel |
+
+**Crop**
+
+| Key | English |
+| --- | --- |
+| `cropPanel` | Crop and orientation |
+| `cropActions` | Crop actions |
+| `orientation` | Image orientation |
+| `rotateLeft` | Rotate left |
+| `rotateLeftTitle` | Rotate left 90° |
+| `rotateRight` | Rotate right |
+| `rotateRightTitle` | Rotate right 90° |
+| `flipHorizontal` | Flip horizontal |
+| `flipVertical` | Flip vertical |
+| `centerCrop` | Center crop |
+| `centerCropTitle` | Center crop (Enter) |
+| `cropArea` | Crop area |
+| `cropRatios` | Crop aspect ratio |
+| `free` | Free |
+| `original` | Original |
+| `cropX` | X |
+| `cropY` | Y |
+| `cropWidth` | Width |
+| `cropHeight` | Height |
+| `cropXLabel` | Crop X |
+| `cropYLabel` | Crop Y |
+| `cropWidthLabel` | Crop width |
+| `cropHeightLabel` | Crop height |
+
+**Finetune**
+
+| Key | English |
+| --- | --- |
+| `finetunePanel` | Finetune controls |
+| `adjustments` | Image adjustments |
+| `adjustmentGroup` | {name} adjustment |
+| `brightness` | Brightness |
+| `contrast` | Contrast |
+| `saturation` | Saturation |
+| `exposure` | Exposure |
+| `exposureUnit` | EV |
+| `resetBrightness` | Reset brightness |
+| `resetContrast` | Reset contrast |
+| `resetSaturation` | Reset saturation |
+| `resetExposure` | Reset exposure |
+| `brightnessValue` | {value} brightness |
+| `contrastValue` | {value} contrast |
+| `saturationValue` | {value} saturation |
+| `exposureValue` | {value} exposure |
+
+**Filters**
+
+| Key | English |
+| --- | --- |
+| `filterStrengthGroup` | Filter strength |
+| `strength` | Strength |
+| `filterStrength` | Filter strength |
+| `filterLooks` | Filter looks |
+| `noLook` | No look applied |
+| `strengthValue` | {percent}% strength |
+| `lookOriginal` | Original |
+| `lookVivid` | Vivid |
+| `lookWarm` | Warm |
+| `lookCool` | Cool |
+| `lookFade` | Fade |
+| `lookFilm` | Film |
+| `lookMono` | Mono |
+| `lookNoir` | Noir |
+| `lookDramatic` | Dramatic |
+
+**Annotate**
+
+| Key | English |
+| --- | --- |
+| `annotationPanel` | Annotation tools |
+| `marker` | Marker |
+| `rectangle` | Rectangle |
+| `line` | Line |
+| `text` | Text |
+| `newText` | Your text |
+| `selectedText` | Selected text |
+| `textContent` | Annotation text |
+| `textSize` | Size |
+| `textSizeLabel` | Text size |
+| `textColor` | Text color |
+| `shapeStyle` | Shape style |
+| `lineColor` | Line color |
+| `lineWidth` | Line width |
+| `widthExtraSmall` | Extra small |
+| `widthSmall` | Small |
+| `widthMediumSmall` | Medium small |
+| `widthMedium` | Medium |
+| `widthMediumLarge` | Medium large |
+| `widthLarge` | Large |
+| `widthExtraLarge` | Extra large |
+| `widthCustom` | Custom |
+| `widthPixels` | Width in pixels |
+| `strokeWidth` | Stroke width |
+| `fillColor` | Fill color |
+| `noFill` | No fill |
+| `annotateEmptyHint` | Drag on the image to draw, or choose a shape or text. |
+| `annotateHint` | Drag to move. Double-click text to edit. Drag shape handles to reshape. |
+| `markerHint` | Drag on the image to draw with the marker, or drag annotations to move them. Escape stops drawing. |
+| `linesHint` | Drag empty image space to draw lines. Drag shapes to move. Escape stops drawing. |
+| `rectanglesHint` | Drag empty image space to draw rectangles. Drag shapes to move. Escape stops drawing. |
+
+**Color picker; {color} is the picker's name, such as Line color.**
+
+| Key | English |
+| --- | --- |
+| `colorPicker` | {color} picker |
+| `colorField` | {color} saturation and brightness |
+| `colorSaturation` | {color} saturation |
+| `colorBrightness` | {color} brightness |
+| `hue` | Hue |
+| `colorHue` | {color} hue |
+| `opacity` | Opacity |
+| `colorOpacity` | {color} opacity |
+| `hex` | Hex |
+| `colorHex` | {color} hex |
+| `palette` | Color palette |
+| `colorPalette` | {color} palette |
+| `transparent` | Transparent |
+| `white` | White |
+| `silver` | Silver |
+| `gray` | Gray |
+| `black` | Black |
+| `navy` | Navy |
+| `blue` | Blue |
+| `sky` | Sky |
+| `turquoise` | Turquoise |
+| `teal` | Teal |
+| `green` | Green |
+| `lime` | Lime |
+| `yellow` | Yellow |
+| `orange` | Orange |
+| `red` | Red |
+| `rose` | Rose |
+| `pink` | Pink |
+| `purple` | Purple |
+
+**Resize**
+
+| Key | English |
+| --- | --- |
+| `resizePanel` | Resize controls |
+| `outputSize` | Output size |
+| `outputSizePixels` | Output size in pixels |
+| `outputWidth` | Output width |
+| `outputHeight` | Output height |
+| `widthUnit` | W |
+| `heightUnit` | H |
+| `aspectLock` | Lock aspect ratio |
+
+**Status messages**
+
+| Key | English |
+| --- | --- |
+| `startHint` | Open an image to start editing. |
+| `opening` | Opening {name}… |
+| `opened` | Opened {name}. Choose a tool to start editing. |
+| `openedForCrop` | Opened {name}. Drag the crop frame, edges, or corners. Releasing applies the crop. |
+| `openFailed` | Could not open {name}. {reason} |
+| `chooseAnotherImage` | Choose another image. |
+| `genericError` | Something went wrong. Please try again. |
+| `cropHint` | Drag the crop frame, edges, or corners. Releasing applies the crop. |
+| `cropApplied` | Crop applied · {width} × {height}. Press Enter or Center crop to center it. |
+| `cropCentered` | Crop centered. |
+| `cropInvalid` | Enter a finite crop position or size. |
+| `cropXLimited` | Crop X limited to {value} by the image's edge. |
+| `cropYLimited` | Crop Y limited to {value} by the image's edge. |
+| `cropWidthLimited` | Crop width limited to {value} by the image's edge. |
+| `cropHeightLimited` | Crop height limited to {value} by the image's edge. |
+| `rotatedLeft` | Rotated image left 90°. |
+| `rotatedRight` | Rotated image right 90°. |
+| `flippedHorizontally` | Flipped image horizontally. |
+| `flippedVertically` | Flipped image vertically. |
+| `outputSizeApplied` | Output size applied · {width} × {height}. |
+| `naturalSizeRestored` | Natural size restored · {width} × {height}. |
+| `adjustmentApplied` | {name} applied. |
+| `adjustmentCanceled` | {name} canceled. |
+| `filterApplied` | {name} filter applied. |
+| `filterRemoved` | Filter removed. |
+| `typeOnImage` | Type on the image. Enter keeps your text; Escape cancels typing. Drag text to move it. |
+| `drawLine` | Drag empty image space to draw a line, or drag annotations to move them. Escape stops drawing. |
+| `drawRectangle` | Drag empty image space to draw a rectangle, or drag annotations to move them. Escape stops drawing. |
+| `drawingOff` | Drawing tool off. Drag annotations to move them. |
+| `strokeWidthInvalid` | Stroke width must be greater than zero. |
+| `hexInvalid` | Enter a six-digit hex color, such as #1de0bc. |
+| `textSizeInvalid` | Text size must be at least 1 pixel. |
+| `reverted` | All changes reverted. Undo restores your previous edits. |
+| `exported` | PNG exported · {width} × {height}. |
+
+</details>
 
 ## Isolation and ownership
 
@@ -65,7 +394,7 @@ strings, so no CSS loader, framework, or bundler-specific source import is requi
 The shadow stylesheet uses a native `<style>` element, subject to the host's style CSP.
 The layout responds to the editor's container width, including narrow embeds in a
 wide page. Give the container its desired width and height; the editor has a minimum
-height of 620px. The tool rail moves below the image on narrow containers.
+height of 620px, or 360px with `cropOnly`. The tool rail moves below the image on narrow containers.
 
 The UI owns decoded bitmaps and closes them on replacement or destruction. A source
 still used by an export remains alive until that export settles. Late worker frames
@@ -144,7 +473,12 @@ with full-resolution CPU fallback. Worker rendering coalesces rapid input to the
 newest value. Saved output retains the Canvas 2D source-quality path.
 
 Crop shows the whole image at natural size, oriented and edited, with the crop as a frame
-over it, so a crop can always be widened again. The frame shows a rule-of-thirds grid only
+over it, so a crop can always be widened again. The frame takes keyboard focus: each arrow key
+press moves it by 1% of the image, and Shift with an arrow key resizes it from its right or bottom
+edge, keeping a preset's ratio. Held keys are one gesture, applied as one undo step when the last
+is released or the frame loses focus; Escape restores the frame from before them. On touch
+screens the frame, its edges, and its corners take one-finger drags, with larger touch targets
+than for a mouse. The frame shows a rule-of-thirds grid only
 while it or one of its corners is dragged. Releasing a drag, or entering a crop field,
 applies the crop at once as one undo step, and the view stays where it is. A Center crop
 button then appears at the frame's center; it, or Enter outside a form control, centers the
@@ -261,7 +595,12 @@ import them from `test/browser-commands.ts`, which includes their type declarati
 Run `pnpm check` from the workspace root. UI tests run in Chromium, Firefox, and
 WebKit and cover multiple instances, style and keyboard isolation, container layout,
 callback exports, failed loads, overlapping decodes, destruction/remounting, selection
-geometry, rectangle gestures, and line endpoint edits. The vanilla integration suite
+geometry, rectangle gestures, and line endpoint edits. They also cover custom crop presets and a
+numeric starting crop, the crop-only layout in phone and short desktop dialogs, moving and
+resizing the crop frame from the keyboard, and replacing every string through labels. A touch
+drag of the crop frame and its corners runs in Chromium only, because Playwright has no touch
+drag for Firefox or WebKit; those engines run the same Pointer Events code with a mouse. No
+test runs on a real phone. The vanilla integration suite
 exercises the package's complete editing flow with native file selection, pointer
 capture, density changes, and downloads in Chromium.
 Native pointer/keyboard tests also cover Escape after an SVG gesture starts with

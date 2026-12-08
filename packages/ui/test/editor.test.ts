@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { server, userEvent } from 'vitest/browser';
 import { commands } from './browser-commands.js';
 import { annotationState } from './annotations.js';
 import { mountEditor } from '../src/index.js';
 import type { ImageEditorExport, ImageEditorOptions } from '../src/index.js';
+import { resolveLabels } from '../src/labels.js';
 
 const cleanup: (() => void)[] = [];
 afterEach(async () => {
@@ -29,9 +30,10 @@ async function imageFile(name = 'photo.png', width = 24, height = 16): Promise<F
   return new File([blob], name, { type: 'image/png' });
 }
 
-function fixture(options: ImageEditorOptions = { onExport() {} }, width = 900) {
+function fixture(options: ImageEditorOptions = { onExport() {} }, width = 900, height?: number) {
   const container = document.createElement('div');
   container.style.width = `${width}px`;
+  if (height !== undefined) container.style.height = `${height}px`;
   const sibling = document.createElement('button');
   sibling.textContent = 'Host control';
   container.append(sibling);
@@ -1999,8 +2001,8 @@ describe('embeddable editor', () => {
     expect(Math.abs(field('width').valueAsNumber - 160)).toBeLessThanOrEqual(1);
     expect(field('height').valueAsNumber).toBe(100);
     // Applying a 1:1 ratio fits a centered square and keeps the ratio when resizing via a field.
-    element('[data-crop-ratio="1:1"]').click();
-    expect(element('[data-crop-ratio="1:1"]').getAttribute('aria-pressed')).toBe('true');
+    element('[data-crop-preset="2"]').click();
+    expect(element('[data-crop-preset="2"]').getAttribute('aria-pressed')).toBe('true');
     expect([field('width').valueAsNumber, field('height').valueAsNumber]).toEqual([100, 100]);
     commitValue(field('width'), '60');
     expect([field('width').valueAsNumber, field('height').valueAsNumber]).toEqual([60, 60]);
@@ -2089,5 +2091,191 @@ describe('embeddable editor', () => {
     expect(badge.textContent).toBe('3000 × 1500 · 150%');
     element('[data-tool="crop"]').click();
     expect(overflow.hidden).toBe(true);
+  });
+});
+
+describe('embedding as a crop dialog', () => {
+  const field = (element: ReturnType<typeof fixture>['element'], key: string) => element<HTMLInputElement>(`[data-crop-field="${key}"]`).valueAsNumber;
+  const frame = (element: ReturnType<typeof fixture>['element']) => ['x', 'y', 'width', 'height'].map(key => field(element, key));
+
+  it('opens on the first crop preset, starting a numeric ratio as an unchanged crop, and validates presets', async () => {
+    for (const cropPresets of [[], 'square', [{ label: '', ratio: 1 }], [{ label: 'Zero', ratio: 0 }], [{ label: 'Text', ratio: '4:3' }], [null]]) {
+      expect(() => mountEditor(document.createElement('div'), { onExport() {}, cropPresets: cropPresets as never })).toThrow(TypeError);
+    }
+    expect(() => mountEditor(document.createElement('div'), { onExport() {}, cropOnly: 'yes' as never })).toThrow(TypeError);
+    const defaults = fixture(undefined, 1100);
+    expect([...defaults.root.querySelectorAll('[data-crop-preset]')].map(chip => chip.textContent)).toEqual(['Free', 'Original', '1:1', '4:3', '16:9']);
+    const results: ImageEditorExport[] = [];
+    const { editor, element, root } = fixture({
+      onExport(result) { results.push(result); },
+      cropPresets: [{ label: 'Social', ratio: 1200 / 630 }, { label: 'Free', ratio: 'free' }, { label: 'Square', ratio: 1 }],
+    }, 1100);
+    const chips = () => [...root.querySelectorAll('[data-crop-preset]')];
+    expect(chips().map(chip => chip.textContent)).toEqual(['Social', 'Free', 'Square']);
+    await editor.loadImage(imageCanvas(400, 300));
+    expect(chips().map(chip => chip.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    // The largest centered 1.91:1 frame is where the image starts: nothing to undo, nothing to revert.
+    expect(frame(element)).toEqual([0, 45, 400, 210]);
+    expect(element('[data-image-dims]').textContent).toBe(' · 400 × 210');
+    expect(element<HTMLButtonElement>('[data-undo]').disabled).toBe(true);
+    expect(element('[data-revert]').hasAttribute('data-unchanged')).toBe(true);
+    element('[data-orientation="right"]').click();
+    expect(element('[data-image-dims]').textContent).toBe(' · 210 × 400');
+    // Revert returns to that start in one step, which one Undo takes back.
+    element('[data-revert]').click();
+    expect(frame(element)).toEqual([0, 45, 400, 210]);
+    expect(chips().map(chip => chip.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    element('[data-undo]').click();
+    expect(element('[data-image-dims]').textContent).toBe(' · 210 × 400');
+    element('[data-redo]').click();
+    element('[data-crop-preset="2"]').click();
+    expect(frame(element)).toEqual([50, 0, 300, 300]);
+    element('[data-crop-preset="0"]').click();
+    element('[data-export]').click();
+    await expect.poll(() => results.length).toBe(1);
+    const bitmap = await createImageBitmap(results[0]!.blob);
+    try { expect([bitmap.width, bitmap.height]).toEqual([400, 210]); }
+    finally { bitmap.close(); }
+  });
+
+  it.each([[358, 420], [960, 420], [600, 300]])('fits a crop-only editor in a %sx%spx dialog with only crop controls', async (width, height) => {
+    const { editor, element, root, host } = fixture({
+      onExport() {}, cropOnly: true, layout: 'stage', labels: { done: 'Crop & upload' },
+      cropPresets: [{ label: 'Original', ratio: 'original' }, { label: '1.91:1', ratio: 1200 / 630 }, { label: '16:9', ratio: 16 / 9 }, { label: '4:3', ratio: 4 / 3 }, { label: '1:1', ratio: 1 }],
+    }, width, height);
+    expect(host.hasAttribute('data-crop-only')).toBe(true);
+    expect(element('.empty-preview span').getBoundingClientRect().width).toBe(0);
+    await editor.loadImage(imageCanvas(400, 300));
+    const workbench = element('.workbench').getBoundingClientRect();
+    // The editor takes the dialog's height, down to a 360px minimum.
+    expect(workbench.height).toBeCloseTo(Math.max(height, 360), 0);
+    expect(element('[data-stage]').getBoundingClientRect().height).toBeGreaterThan(180);
+    for (const hidden of ['.tool-rail', '.open-button', '[data-compare]', '.zoom-tools', '[data-natural-size]', '[data-crop-bar]', '.crop-fields']) {
+      expect(element(hidden).getBoundingClientRect().width, hidden).toBe(0);
+    }
+    const shown = ['[data-revert]', '[data-undo]', '[data-redo]', '[data-export]', '[data-crop-overlay]',
+      ...['left', 'right', 'horizontal', 'vertical'].map(action => `.geometry-tools [data-orientation="${action}"]`),
+      ...[0, 1, 2, 3, 4].map(index => `[data-crop-preset="${index}"]`)];
+    for (const selector of shown) {
+      const rect = element(selector).getBoundingClientRect();
+      expect(rect.width, selector).toBeGreaterThan(0);
+      expect(rect.left, selector).toBeGreaterThanOrEqual(workbench.left);
+      expect(rect.right, selector).toBeLessThanOrEqual(workbench.right);
+      expect(rect.bottom, selector).toBeLessThanOrEqual(workbench.bottom);
+    }
+    expect(element('[data-export]').textContent).toBe('Crop & upload');
+    expect(element('[data-crop-preset="0"]').getAttribute('aria-pressed')).toBe('true');
+    // The host loads images; a dropped file does not start replacing the one being cropped.
+    const transfer = new DataTransfer();
+    transfer.items.add(await imageFile('dropped.png'));
+    element('.workbench').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    expect(element('[data-message]').textContent).toBe('Opened image. Drag the crop frame, edges, or corners. Releasing applies the crop.');
+    expect(root.querySelector('[data-image-name]')!.textContent).toBe('image');
+  });
+
+  it('moves and resizes the crop frame from the keyboard, rotates from its buttons, and cancels with Escape', async () => {
+    const { editor, element, root } = fixture({
+      onExport() {}, cropOnly: true,
+      cropPresets: [{ label: 'Free', ratio: 'free' }, { label: 'Square', ratio: 1 }],
+      labels: { cropApplied: 'Recorte aplicado: {width} × {height}.' },
+    }, 600, 480);
+    await editor.loadImage(imageCanvas(400, 300));
+    const overlay = element('[data-crop-overlay]');
+    const undo = element<HTMLButtonElement>('[data-undo]');
+    expect(overlay.getAttribute('tabindex')).toBe('0');
+    expect(overlay.getAttribute('aria-label')).toBe(resolveLabels(undefined).cropFrame);
+    overlay.focus();
+    expect(root.activeElement).toBe(overlay);
+    // Held keys are one gesture, applied when the last is released; a step is 1% of the image.
+    await userEvent.keyboard('{Shift>}{ArrowLeft>2}{ArrowUp>}');
+    expect(overlay.hasAttribute('data-dragging')).toBe(true);
+    expect(frame(element)).toEqual([0, 0, 392, 297]);
+    expect(undo.disabled).toBe(true);
+    await userEvent.keyboard('{/ArrowLeft}{/ArrowUp}{/Shift}');
+    expect(overlay.hasAttribute('data-dragging')).toBe(false);
+    expect(element('[data-message]').textContent).toBe('Recorte aplicado: 392 × 297.');
+    await userEvent.keyboard('{ArrowRight>3}{ArrowDown>}{/ArrowRight}{/ArrowDown}');
+    // Moving stays inside the image.
+    expect(frame(element)).toEqual([8, 3, 392, 297]);
+    await userEvent.keyboard('{ArrowLeft>}');
+    expect(frame(element)).toEqual([4, 3, 392, 297]);
+    await userEvent.keyboard('{Escape}{/ArrowLeft}');
+    expect(frame(element)).toEqual([8, 3, 392, 297]);
+    undo.click();
+    expect(frame(element)).toEqual([0, 0, 392, 297]);
+    undo.click();
+    expect(frame(element)).toEqual([0, 0, 400, 300]);
+    expect(undo.disabled).toBe(true);
+    element('[data-redo]').click();
+    element('[data-redo]').click();
+    // A ratio holds while resizing, from the right or bottom edge with the other side centered.
+    element('[data-crop-preset="1"]').click();
+    expect(frame(element)).toEqual([54, 0, 300, 300]);
+    overlay.focus();
+    await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    expect(frame(element)).toEqual([54, 2, 296, 296]);
+    const rotate = element('.geometry-tools [data-orientation="left"]');
+    rotate.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(element('[data-message]').textContent).toBe('Rotated image left 90°.');
+    expect(element('[data-image-dims]').textContent).toBe(' · 296 × 296');
+    expect(frame(element)).toEqual([2, 50, 296, 296]);
+  });
+
+  it.runIf(server.browser === 'chromium')('drags the crop frame and its corners with touch in a phone-sized dialog', async () => {
+    const { editor, element, root } = fixture({ onExport() {}, cropOnly: true }, 358, 480);
+    await editor.loadImage(imageCanvas(400, 300));
+    const preview = element('[data-preview]').getBoundingClientRect();
+    const scale = root.querySelector('[data-crop-frame]')!.getBoundingClientRect().width / 400;
+    const corner = root.querySelector('[data-crop-corner="se"] ellipse:last-child')!.getBoundingClientRect();
+    const x = corner.left + corner.width / 2 - preview.left;
+    const y = corner.top + corner.height / 2 - preview.top;
+    await commands.uiTouch([{ x, y }, { x: x - 10, y: y - 10 }, { x: x - 100 * scale, y: y - 60 * scale }]);
+    const [left, top, width, height] = frame(element);
+    expect([left, top]).toEqual([0, 0]);
+    expect(Math.abs(width! - 300)).toBeLessThanOrEqual(1);
+    expect(Math.abs(height! - 240)).toBeLessThanOrEqual(1);
+    // Off the frame's center, where Center crop now sits.
+    const body = root.querySelector('[data-crop-frame]')!.getBoundingClientRect();
+    const start = { x: body.left + body.width / 4 - preview.left, y: body.top + body.height / 4 - preview.top };
+    await commands.uiTouch([start, { x: start.x + 5, y: start.y + 5 }, { x: start.x + 50 * scale, y: start.y + 30 * scale }]);
+    const [movedX, movedY] = frame(element);
+    expect(Math.abs(movedX! - 50)).toBeLessThanOrEqual(1);
+    expect(Math.abs(movedY! - 30)).toBeLessThanOrEqual(1);
+    element('[data-undo]').click();
+    element('[data-undo]').click();
+    expect(frame(element)).toEqual([0, 0, 400, 300]);
+  });
+
+  it('shows every string through labels, escapes them, and rejects unknown or non-string labels', async () => {
+    expect(() => mountEditor(document.createElement('div'), { onExport() {}, labels: { dnoe: 'Done' } as never })).toThrow(TypeError);
+    expect(() => mountEditor(document.createElement('div'), { onExport() {}, labels: { done: 5 } as never })).toThrow(TypeError);
+    const labels = Object.fromEntries(Object.keys(resolveLabels(undefined)).map(key => [key, `‹${key}›`]));
+    const { editor, element, root } = fixture({ onExport() {}, labels }, 1100);
+    // Any word left after removing the markers (and hex colors) is a string the host could not replace.
+    function untranslated(): string[] {
+      const found: string[] = [];
+      const check = (text: string): void => {
+        if (/[A-Za-z]{2,}/.test(text.replace(/‹\w+›/g, '').replace(/#[0-9a-f]{6}/gi, ''))) found.push(text);
+      };
+      const walker = document.createTreeWalker(element('.workbench'), NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node instanceof Text) check(node.data);
+        else for (const name of ['aria-label', 'title', 'aria-valuetext']) check((node as Element).getAttribute(name) ?? '');
+      }
+      return found;
+    }
+    expect(untranslated()).toEqual([]);
+    await editor.loadImage(imageCanvas(400, 300), '‹photo›');
+    for (const tool of ['finetune', 'filter', 'annotate', 'resize', 'crop']) element(`[data-tool="${tool}"]`).click();
+    expect(untranslated()).toEqual([]);
+    expect([...root.querySelectorAll('[data-crop-preset]')].map(chip => chip.textContent)).toEqual(['‹free›', '‹original›', '1:1', '4:3', '16:9']);
+    element('[data-orientation="right"]').click();
+    expect(element('[data-message]').textContent).toBe('‹rotatedRight›');
+    // Labels are text, never markup.
+    const marked = fixture({ onExport() {}, labels: { done: '<b>Crop</b> & "upload"' }, cropPresets: [{ label: '<i>Wide</i>', ratio: 2 }] });
+    expect(marked.element('[data-export]').textContent).toBe('<b>Crop</b> & "upload"');
+    expect(marked.element('[data-crop-preset="0"]').textContent).toBe('<i>Wide</i>');
+    expect(marked.root.querySelector('b, i')).toBeNull();
   });
 });

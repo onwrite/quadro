@@ -94,11 +94,15 @@ assert.equal(typeof mountEditor, 'function');
 <div id="editor"></div><output id="result">No export yet</output><script type="module" src="/main.ts"></script></html>`);
   await writeFile(join(consumer, 'main.ts'), `
 import { mountEditor } from ${JSON.stringify(ui.name)};
-import type { ImageEditor, ImageEditorOptions, ImageEditorExport } from ${JSON.stringify(ui.name)};
+import type { ImageEditor, ImageEditorCropPreset, ImageEditorExport, ImageEditorLabels, ImageEditorOptions } from ${JSON.stringify(ui.name)};
 import { createImageDocument } from ${JSON.stringify(core.name)};
 import type { EditorController, CanvasRenderer } from ${JSON.stringify(browser.name)};
 // Consumer declarations must resolve transitively without workspace source paths.
 export type ConsumerTypes = [EditorController, CanvasRenderer, ReturnType<typeof createImageDocument>];
+// The crop-dialog options must type-check against the published declarations.
+const presets: readonly ImageEditorCropPreset[] = [{ label: 'Original', ratio: 'original' }, { label: '1.91:1', ratio: 1200 / 630 }];
+const labels: Partial<ImageEditorLabels> = { done: 'Crop & upload', cropApplied: 'Cropped to {width} × {height}.' };
+export const cropDialog: ImageEditorOptions = { onExport() {}, cropOnly: true, cropPresets: presets, labels };
 const options: ImageEditorOptions = {
   async onExport({ blob, filename }: ImageEditorExport) {
     const image = await createImageBitmap(blob);

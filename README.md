@@ -9,7 +9,8 @@ revert, and PNG export. The original image remains unchanged.
 
 `@onwrite/quadro` provides the complete editor through `mountEditor`, `loadImage`,
 and `destroy`. It uses Shadow DOM for isolated styles and gives the host a PNG export
-callback. The core document model is serializable and has no runtime dependencies;
+callback. Mount options choose its crop presets, a crop-only mode for dialogs, and
+replacement labels for translation. The core document model is serializable and has no runtime dependencies;
 rendering and interaction stay in the browser adapter. Canvas 2D defines preview and
 export semantics. Workers and an optional native WebGL2 color pass improve adjustment
 feedback with CPU fallbacks.

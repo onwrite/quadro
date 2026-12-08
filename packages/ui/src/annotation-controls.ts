@@ -6,6 +6,8 @@ import { measureAnnotationText } from '@onwrite/quadro-browser';
 import type { EditorController } from '@onwrite/quadro-browser';
 import { bindColorPicker } from './color-picker.js';
 import type { DrawingStyle, DrawingTool } from './drawing.js';
+import { resolveLabels } from './labels.js';
+import type { ImageEditorLabels } from './labels.js';
 
 export const defaultShapeColor: AnnotationColor = { r: 29, g: 224, b: 188, a: 1 };
 export const defaultMarkerColor: AnnotationColor = { r: 147, g: 120, b: 255, a: 1 };
@@ -39,6 +41,7 @@ export function bindAnnotationControls(
   onError: (error: unknown) => void,
   onStyleChange: (tool: DrawingTool, change: ShapeStyleChange) => void = () => {},
   getArmedTool: () => { tool: DrawingTool; style: Readonly<DrawingStyle> } | null = () => null,
+  t: Pick<ImageEditorLabels, 'strokeWidthInvalid' | 'hexInvalid' | 'textSizeInvalid' | 'genericError'> = resolveLabels(undefined),
 ) {
   const textControls = panel.querySelector<HTMLFieldSetElement>('[data-text-controls]')!;
   const shapeControls = panel.querySelector<HTMLFieldSetElement>('[data-shape-controls]')!;
@@ -190,11 +193,11 @@ export function bindAnnotationControls(
       if (editingField.validity.customError) {
         validationError = editingField.validationMessage;
       } else if (editingField === strokeWidthInput) {
-        validationError = 'Stroke width must be greater than zero.';
+        validationError = t.strokeWidthInvalid;
       } else if ([colorInput, strokeColorInput, fillColorInput].includes(editingField)) {
-        validationError = 'Enter a six-digit hex color, such as #1de0bc.';
+        validationError = t.hexInvalid;
       } else {
-        validationError = 'Text size must be at least 1 pixel.';
+        validationError = t.textSizeInvalid;
       }
     }
     editingField.setCustomValidity('');
@@ -285,7 +288,7 @@ export function bindAnnotationControls(
       if (field === strokeWidthInput) {
         const width = strokeWidthInput.valueAsNumber;
         if (!Number.isFinite(width) || width <= 0) {
-          throw new RangeError('Stroke width must be greater than zero.');
+          throw new RangeError(t.strokeWidthInvalid);
         }
         return { ...annotation, stroke: { ...stroke, width } };
       }
@@ -341,7 +344,7 @@ export function bindAnnotationControls(
       if (next.type === 'text') measureAnnotationText(next.text, next.fontSize);
       editor.updateAnnotation(next);
     } catch (error) {
-      field.setCustomValidity(error instanceof Error ? error.message : 'Annotation cannot be updated.');
+      field.setCustomValidity(error instanceof Error ? error.message : t.genericError);
       throw error;
     }
   }

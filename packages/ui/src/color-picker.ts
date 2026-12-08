@@ -1,26 +1,31 @@
-const palette = [
-  ['White', '#ffffff'], ['Silver', '#d4d4d4'], ['Gray', '#888888'], ['Black', '#000000'],
-  ['Navy', '#153858'], ['Blue', '#087bdf'], ['Sky', '#7ddcf7'], ['Turquoise', '#31c2c4'], ['Teal', '#1de0bc'],
-  ['Green', '#3f9974'], ['Lime', '#31c844'], ['Yellow', '#ffdf28'], ['Orange', '#ff861b'],
-  ['Red', '#ff4444'], ['Rose', '#9f205a'], ['Pink', '#f210ad'], ['Purple', '#9378ff'],
-] as const;
+import { escapeHtml, format } from './labels.js';
+import type { ImageEditorLabels } from './labels.js';
 
-export function colorPicker(key: string, label: string, initial: string): string {
+const palette = [
+  ['white', '#ffffff'], ['silver', '#d4d4d4'], ['gray', '#888888'], ['black', '#000000'],
+  ['navy', '#153858'], ['blue', '#087bdf'], ['sky', '#7ddcf7'], ['turquoise', '#31c2c4'], ['teal', '#1de0bc'],
+  ['green', '#3f9974'], ['lime', '#31c844'], ['yellow', '#ffdf28'], ['orange', '#ff861b'],
+  ['red', '#ff4444'], ['rose', '#9f205a'], ['pink', '#f210ad'], ['purple', '#9378ff'],
+] as const satisfies readonly (readonly [keyof ImageEditorLabels, string])[];
+
+export function colorPicker(key: string, name: string, initial: string, t: ImageEditorLabels): string {
+  const label = escapeHtml(name);
+  const named = (template: string): string => escapeHtml(format(template, { color: name }));
   return `<div class="color-control" data-color-picker="${key}">
     <span class="color-label">${label}</span>
     <button data-color-trigger type="button" class="color-trigger" aria-label="${label}" aria-haspopup="dialog" aria-expanded="false" style="--picked-color: ${initial}"><span class="color-chip"></span><span data-color-label>${initial}</span></button>
-    <div data-color-popover class="color-popover" popover="auto" role="dialog" aria-label="${label} picker">
-      <div data-color-field class="color-field" role="group" aria-label="${label} saturation and brightness">
+    <div data-color-popover class="color-popover" popover="auto" role="dialog" aria-label="${named(t.colorPicker)}">
+      <div data-color-field class="color-field" role="group" aria-label="${named(t.colorField)}">
         <span data-color-handle class="color-handle"></span>
-        <input data-color-saturation class="sr-only" type="range" min="0" max="100" value="100" aria-label="${label} saturation" />
-        <input data-color-brightness class="sr-only" type="range" min="0" max="100" value="100" aria-label="${label} brightness" />
+        <input data-color-saturation class="sr-only" type="range" min="0" max="100" value="100" aria-label="${named(t.colorSaturation)}" />
+        <input data-color-brightness class="sr-only" type="range" min="0" max="100" value="100" aria-label="${named(t.colorBrightness)}" />
       </div>
       <div class="color-popover-body">
-        <label class="color-slider-label">Hue<input data-color-hue class="color-range hue-range" type="range" min="0" max="360" value="0" aria-label="${label} hue" /></label>
-        <label class="color-slider-label">Opacity<span data-color-alpha-label>100%</span><input data-${key}-alpha data-color-alpha class="color-range alpha-range" type="range" min="0" max="100" value="100" aria-label="${label} opacity" /></label>
-        <label class="color-hex-label">Hex<input data-${key}-color data-color-hex aria-label="${label} hex" type="text" value="${initial}" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" autocomplete="off" required /></label>
-        <p class="palette-label">Color palette</p>
-        <div class="color-palette" role="group" aria-label="${label} palette"><button data-color-transparent class="transparent-swatch" type="button" aria-label="Transparent" title="Transparent"></button>${palette.map(([name, hex]) => `<button data-color-swatch="${hex}" type="button" aria-label="${name}" aria-pressed="false" title="${name}" style="--swatch: ${hex}"></button>`).join('')}</div>
+        <label class="color-slider-label">${escapeHtml(t.hue)}<input data-color-hue class="color-range hue-range" type="range" min="0" max="360" value="0" aria-label="${named(t.colorHue)}" /></label>
+        <label class="color-slider-label">${escapeHtml(t.opacity)}<span data-color-alpha-label>100%</span><input data-${key}-alpha data-color-alpha class="color-range alpha-range" type="range" min="0" max="100" value="100" aria-label="${named(t.colorOpacity)}" /></label>
+        <label class="color-hex-label">${escapeHtml(t.hex)}<input data-${key}-color data-color-hex aria-label="${named(t.colorHex)}" type="text" value="${initial}" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" autocomplete="off" required /></label>
+        <p class="palette-label">${escapeHtml(t.palette)}</p>
+        <div class="color-palette" role="group" aria-label="${named(t.colorPalette)}"><button data-color-transparent class="transparent-swatch" type="button" aria-label="${escapeHtml(t.transparent)}" title="${escapeHtml(t.transparent)}"></button>${palette.map(([swatch, hex]) => `<button data-color-swatch="${hex}" type="button" aria-label="${escapeHtml(t[swatch])}" aria-pressed="false" title="${escapeHtml(t[swatch])}" style="--swatch: ${hex}"></button>`).join('')}</div>
       </div>
     </div>
   </div>`;

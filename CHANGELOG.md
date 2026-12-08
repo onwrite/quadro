@@ -1,5 +1,21 @@
 # Quadro changelog
 
+## 0.2.0 — 2026-12-07
+
+Options for embedding the editor as a crop dialog. Existing integrations keep working unchanged.
+
+- `cropPresets` mount option: the host's own aspect-ratio choices, each `{ label, ratio }` with
+  `ratio` `'free'`, `'original'`, or a width ÷ height. Each image opens on the first; a numeric
+  first ratio becomes the image's starting crop, which Revert returns to.
+- `cropOnly` mount option: only Crop, with rotate, flip, Revert, Undo/Redo, and Done, in one
+  layout at every width with a 360px minimum height. No tool rail, Open, Compare, zoom, or
+  opening of dropped and pasted files.
+- `labels` mount option: replaces any visible text, accessible name, tooltip, value description,
+  or status message by key, including Done's. Labels are text, never markup; unknown keys throw.
+- The crop frame takes keyboard focus: arrow keys move it, Shift with arrow keys resizes it
+  (keeping a preset's ratio), and Escape restores it. Touch screens get larger crop handle targets.
+- New public types `ImageEditorCropPreset` and `ImageEditorLabels`.
+
 ## 0.1.1 — 2026-12-07
 
 - Renamed the Annotate freehand tool from Sharpie to Marker.

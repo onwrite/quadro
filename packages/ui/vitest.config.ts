@@ -43,6 +43,22 @@ export default defineConfig({
           if (action === 'down') await page.mouse.down();
           else if (action === 'up') await page.mouse.up();
         }),
+        // A one-finger drag through points relative to the preview, as real touch input. Playwright drags
+        // only with a mouse, so this drives Chromium's DevTools protocol and is unavailable elsewhere.
+        uiTouch: defineBrowserCommand(async ({ page, frame }, points: readonly { x: number; y: number }[]) => {
+          if (page.context().browser()?.browserType().name() !== 'chromium') throw new Error('Touch input needs Chromium.');
+          const box = await (await frame()).locator('[data-preview]').boundingBox();
+          if (!box) throw new Error('Editor canvas must be visible.');
+          const session = await page.context().newCDPSession(page);
+          try {
+            const at = (index: number) => [{ x: box.x + points[index]!.x, y: box.y + points[index]!.y }];
+            await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+            for (let index = 1; index < points.length; index++) {
+              await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(index) });
+            }
+            await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          } finally { await session.detach(); }
+        }),
       },
     },
   },

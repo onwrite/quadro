@@ -5,22 +5,41 @@ import type { AffineMatrix, ImageDocument, Rect, Size } from '@onwrite/quadro-co
 
 type Corner = 'nw' | 'ne' | 'se' | 'sw';
 type Edge = 'n' | 's' | 'e' | 'w';
-export type CropAspectPreset = 'free' | 'original' | '1:1' | '4:3' | '16:9';
+/** The ratio a crop frame keeps: none, the whole image's, or a width ÷ height. */
+export type CropAspect = number | 'free' | 'original';
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 // Quarter-turn mappings are exact up to floating-point noise; keep frame edges readable.
 const snap = (value: number): number => Math.round(value * 1e6) / 1e6;
 const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
-function aspectRatioFor(preset: CropAspectPreset, bounds: Size): number | null {
-  switch (preset) {
-    case 'free': return null;
-    case 'original': return bounds.width / bounds.height;
-    case '1:1': return 1;
-    case '4:3': return 4 / 3;
-    case '16:9': return 16 / 9;
-  }
+function aspectRatioFor(aspect: CropAspect, bounds: Size): number | null {
+  if (aspect === 'free') return null;
+  return aspect === 'original' ? bounds.width / bounds.height : aspect;
 }
+
+/** The largest whole-pixel frame with the ratio inside `bounds`, centered on `around` where it fits. */
+export function fitAspect(bounds: Size, ratio: number, around: Rect = { x: 0, y: 0, ...bounds }): Rect {
+  let width = bounds.width;
+  let height = width / ratio;
+  if (height > bounds.height) {
+    height = bounds.height;
+    width = height * ratio;
+  }
+  width = clamp(Math.round(width), 1, bounds.width);
+  height = clamp(Math.round(height), 1, bounds.height);
+  return {
+    x: clamp(Math.round(around.x + around.width / 2 - width / 2), 0, bounds.width - width),
+    y: clamp(Math.round(around.y + around.height / 2 - height / 2), 0, bounds.height - height),
+    width,
+    height,
+  };
+}
+
+/** Arrow keys move the frame, or with Shift resize it from its right and bottom edges. */
+const arrowKeys: ReadonlyMap<string, readonly [number, number]> = new Map([
+  ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
+]);
 
 /** The whole image, uncropped and at natural size, as the crop tool shows it. Matches the
  * controller's `uncropped` preview. */
@@ -35,7 +54,7 @@ export function uncroppedDocument(document: ImageDocument): ImageDocument {
  * calls `begin` again with the updated document.
  */
 export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void,
-  onCommit: (sourceRect: Rect, rect: Rect) => void) {
+  onCommit: (sourceRect: Rect, rect: Rect) => void, invalidCrop: () => string) {
   svg.innerHTML = `<rect width="100%" height="100%" fill="transparent" />
     <path data-crop-shade fill="#121216cc" fill-rule="evenodd" pointer-events="none" />
     <rect data-crop-frame fill="transparent" stroke="white" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -47,7 +66,6 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       <ellipse fill="transparent" /><ellipse fill="white" stroke="#3f3f49" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none" />
     </g>`).join('')}`;
   svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('aria-hidden', 'true');
   const frame = svg.querySelector('[data-crop-frame]')!;
   const shade = svg.querySelector('[data-crop-shade]')!;
   const grid = svg.querySelector('[data-crop-grid]')!;
@@ -58,7 +76,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
   let rect: Rect | null = null;
   // The frame as the document has it; drags start from and are compared with it.
   let initial: Rect | null = null;
-  let aspectPreset: CropAspectPreset = 'free';
+  let aspect: CropAspect = 'free';
   let viewport = identityMatrix();
   let size: Size = { width: 1, height: 1 };
   let disposed = false;
@@ -66,6 +84,10 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     pointerId: number; handle: Corner | Edge | null; original: Rect;
     x: number; y: number; mapping: AffineMatrix; inverse: AffineMatrix;
   } | null = null;
+  // A keyboard gesture lasts while arrow keys are held and applies once they are all released.
+  let keys: { original: Rect; held: Set<string> } | null = null;
+  // Touch needs larger targets than a mouse; the visible handles keep their size.
+  const coarse = svg.ownerDocument.defaultView?.matchMedia?.('(any-pointer: coarse)');
 
   function draw(): void {
     svg.toggleAttribute('hidden', rect === null);
@@ -84,6 +106,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     const uy = size.height / bounds.height;
     const cssW = width / ux;
     const cssH = height / uy;
+    const touch = coarse?.matches ? 1.6 : 1;
     for (const handle of edgeHandles) {
       const edge = handle.dataset.cropEdge as Edge;
       const horizontal = edge === 'n' || edge === 's';
@@ -94,8 +117,8 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       const cy = edge === 'n' ? y : edge === 's' ? y + height : y + height / 2;
       handle.setAttribute('transform', `translate(${cx} ${cy})`);
       const [hit, bar] = Array.from(handle.querySelectorAll('rect'));
-      const hitW = (horizontal ? 28 : 18) * ux;
-      const hitH = (horizontal ? 18 : 28) * uy;
+      const hitW = (horizontal ? 28 : 18) * touch * ux;
+      const hitH = (horizontal ? 18 : 28) * touch * uy;
       hit!.setAttribute('x', String(-hitW / 2));
       hit!.setAttribute('y', String(-hitH / 2));
       hit!.setAttribute('width', String(hitW));
@@ -113,8 +136,8 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       const corner = handle.dataset.cropCorner!;
       handle.setAttribute('transform', `translate(${x + (corner.endsWith('e') ? width : 0)} ${y + (corner.startsWith('s') ? height : 0)})`);
       for (const [index, ellipse] of Array.from(handle.querySelectorAll('ellipse')).entries()) {
-        ellipse.setAttribute('rx', String(ux * (index === 0 ? 12 : 5)));
-        ellipse.setAttribute('ry', String(uy * (index === 0 ? 12 : 5)));
+        ellipse.setAttribute('rx', String(ux * (index === 0 ? 12 * touch : 5)));
+        ellipse.setAttribute('ry', String(uy * (index === 0 ? 12 * touch : 5)));
       }
     }
   }
@@ -139,14 +162,57 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     return sourceRect;
   }
 
+  function finishKeys(cancel: boolean): void {
+    const current = keys;
+    if (!current) return;
+    keys = null;
+    svg.removeAttribute('data-dragging');
+    if (cancel) publish(current.original);
+    else commit();
+  }
+
+  function keyDown(event: KeyboardEvent): void {
+    const step = arrowKeys.get(event.key);
+    if (!step || disposed || !rect || !plan || gesture || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (!keys) {
+      keys = { original: rect, held: new Set() };
+      svg.setAttribute('data-dragging', '');
+    }
+    keys.held.add(event.key);
+    const bounds = plan.outputSize;
+    // One step is a hundredth of the image, so a held key crosses it in about two seconds.
+    const dx = step[0] * Math.max(1, Math.round(bounds.width / 100));
+    const dy = step[1] * Math.max(1, Math.round(bounds.height / 100));
+    const ratio = aspectRatioFor(aspect, bounds);
+    if (!event.shiftKey) {
+      publish({ ...rect, x: clamp(rect.x + dx, 0, bounds.width - rect.width), y: clamp(rect.y + dy, 0, bounds.height - rect.height) });
+    } else if (ratio !== null) {
+      publish(resizeWithRatio(rect, bounds, dx !== 0 ? 'e' : 's', dx, dy, ratio));
+    } else {
+      publish({ ...rect, width: clamp(rect.width + dx, 1, bounds.width - rect.x), height: clamp(rect.height + dy, 1, bounds.height - rect.y) });
+    }
+  }
+
+  function keyUp(event: KeyboardEvent): void {
+    if (!keys?.held.delete(event.key) || keys.held.size > 0) return;
+    finishKeys(false);
+  }
+
   function commit(): void {
     if (!rect || !initial || sameRect(rect, initial)) return;
     try { onCommit(sourceRectOf(rect), rect); } catch (error) { onError(error); }
   }
 
+  /** Cancels a pointer or keyboard gesture, restoring the frame it started from. */
+  function cancel(): void {
+    finishKeys(true);
+    finishGesture(true);
+  }
+
   function end(): void {
     if (!rect) return;
-    finishGesture(true);
+    cancel();
     rect = null;
     initial = null;
     plan = null;
@@ -161,7 +227,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
   }
 
   function down(event: PointerEvent): void {
-    if (disposed || !rect || gesture || !event.isPrimary || event.button !== 0 || event.defaultPrevented) return;
+    if (disposed || !rect || gesture || keys || !event.isPrimary || event.button !== 0 || event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     const corner = target?.closest('[data-crop-corner]')?.getAttribute('data-crop-corner');
     const edge = target?.closest('[data-crop-edge]')?.getAttribute('data-crop-edge');
@@ -235,7 +301,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       const dy = Math.round(current.inverse.b * x + current.inverse.d * y);
       const original = current.original;
       const bounds = plan.outputSize;
-      const ratio = aspectRatioFor(aspectPreset, bounds);
+      const ratio = aspectRatioFor(aspect, bounds);
       if (current.handle === null) {
         publish({ ...original, x: clamp(original.x + dx, 0, bounds.width - original.width), y: clamp(original.y + dy, 0, bounds.height - original.height) });
       } else if (ratio !== null) {
@@ -271,11 +337,16 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     if (event.target === svg.ownerDocument && !svg.hasPointerCapture(event.pointerId)) cancelPointer(event);
   }, { ...listen, capture: true });
   svg.ownerDocument.defaultView?.addEventListener('blur', () => finishGesture(true), listen);
+  svg.addEventListener('keydown', keyDown, listen);
+  svg.addEventListener('keyup', keyUp, listen);
+  // Leaving the frame with keys still held applies what they did; Escape is the way to undo it.
+  svg.addEventListener('blur', () => finishKeys(false), listen);
+  coarse?.addEventListener('change', draw, listen);
 
   return {
     cancelGesture(): boolean {
-      if (!gesture) return false;
-      finishGesture(true);
+      if (!gesture && !keys) return false;
+      cancel();
       return true;
     },
     get rect(): Rect | null { return rect; },
@@ -283,31 +354,20 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     get initial(): Rect | null { return initial; },
     /** The whole image's size in frame coordinates, while cropping. */
     get bounds(): Size | null { return plan?.outputSize ?? null; },
-    get aspectPreset(): CropAspectPreset { return aspectPreset; },
-    setAspectPreset(preset: CropAspectPreset, apply = true): void {
-      aspectPreset = preset;
+    /** Sets the ratio later drags keep; applying it also fits the frame to it, as one crop. */
+    setAspect(next: CropAspect, apply = true): void {
+      aspect = next;
       if (!apply || !rect || !plan || disposed) return;
-      const ratio = aspectRatioFor(preset, plan.outputSize);
+      const ratio = aspectRatioFor(next, plan.outputSize);
       if (ratio === null) return;
-      finishGesture(true);
-      const bounds = plan.outputSize;
-      let width = bounds.width;
-      let height = width / ratio;
-      if (height > bounds.height) {
-        height = bounds.height;
-        width = height * ratio;
-      }
-      width = clamp(Math.round(width), 1, bounds.width);
-      height = clamp(Math.round(height), 1, bounds.height);
-      const x = clamp(Math.round(rect.x + rect.width / 2 - width / 2), 0, bounds.width - width);
-      const y = clamp(Math.round(rect.y + rect.height / 2 - height / 2), 0, bounds.height - height);
-      publish({ x, y, width, height });
+      cancel();
+      publish(fitAspect(plan.outputSize, ratio, rect));
       commit();
     },
     /** Shows the document's crop as a frame over the whole image. */
     begin(document: ImageDocument): void {
       if (disposed) return;
-      finishGesture(true);
+      cancel();
       plan = planImageTransform(uncroppedDocument(document));
       const mapped = transformRect(document.geometry.crop, plan.sourceToOutput);
       initial = { x: snap(mapped.x), y: snap(mapped.y), width: snap(mapped.width), height: snap(mapped.height) };
@@ -315,10 +375,10 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
     },
     setRect(patch: Partial<Rect>): void {
       if (!rect || !plan || disposed) return;
-      finishGesture(true);
-      if (!Object.values(patch).every(Number.isFinite)) throw new RangeError('Enter a finite crop position or size.');
+      cancel();
+      if (!Object.values(patch).every(Number.isFinite)) throw new RangeError(invalidCrop());
       const bounds = plan.outputSize;
-      const ratio = aspectRatioFor(aspectPreset, bounds);
+      const ratio = aspectRatioFor(aspect, bounds);
       let { x, y, width, height } = rect;
       // X and Y set where the crop starts: the frame keeps its size where it fits and otherwise shrinks
       // to stay inside the image. Width and height grow only into the pixels past that corner.
@@ -350,6 +410,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
       commit();
     },
     update(outputToCanvas: AffineMatrix, canvasSize: Size): void {
+      // A new view changes where a pointer is over the image; held keys move in image pixels and continue.
       finishGesture(true);
       viewport = outputToCanvas;
       size = { width: canvasSize.width, height: canvasSize.height };

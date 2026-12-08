@@ -3,6 +3,7 @@ import { createImageDocument, identityMatrix } from '@onwrite/quadro-core';
 import { createEditorController } from '@onwrite/quadro-browser';
 import { bindAnnotationControls } from '../src/annotation-controls.js';
 import { view } from '../src/view.js';
+import { resolveLabels } from '../src/labels.js';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const dispose of cleanup.splice(0).reverse()) dispose(); });
@@ -21,7 +22,7 @@ describe('annotation paint controls', () => {
     ]);
     const editor = createEditorController(documentState, bitmap);
     const container = document.createElement('div');
-    container.innerHTML = view;
+    container.innerHTML = view(resolveLabels(undefined), []);
     document.body.append(container);
     const errors: unknown[] = [];
     const binding = bindAnnotationControls(container, editor, error => errors.push(error));

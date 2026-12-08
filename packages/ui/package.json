@@ -1,6 +1,6 @@
 {
   "name": "@onwrite/quadro",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "license": "MIT",
   "publishConfig": { "access": "public" },
   "description": "Quadro by onwrite: an embeddable, open-source JavaScript image editor with crop, filters, annotations, and PNG export.",

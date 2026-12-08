@@ -5,13 +5,14 @@ import type { AnnotationPointerBinding, CanvasRenderer, EditorController } from 
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
 import { bindShapeDrawing } from './drawing.js';
-import { createCropOverlay, uncroppedDocument } from './crop.js';
-import type { CropAspectPreset } from './crop.js';
+import { createCropOverlay, fitAspect, uncroppedDocument } from './crop.js';
 import { bindOutputSize } from './output-size.js';
 import { bindAnnotationControls } from './annotation-controls.js';
 import { bindInlineText } from './inline-text.js';
-import { view } from './view.js';
+import { lookLabels, view } from './view.js';
 import { styles } from './style.js';
+import { format, resolveLabels } from './labels.js';
+import type { ImageEditorLabels } from './labels.js';
 
 export interface ImageEditorExport {
   readonly blob: Blob;
@@ -22,11 +23,27 @@ export interface ImageEditorExport {
  * the tools in a column on the left and the active tool's controls in a strip under the image. */
 export type ImageEditorLayout = 'panel' | 'stage';
 
+/** One aspect-ratio choice in Crop: `free` keeps no ratio, `original` keeps the whole image's, and a
+ * number keeps that width ÷ height, such as `1200 / 630`. */
+export interface ImageEditorCropPreset {
+  readonly label: string;
+  readonly ratio: number | 'free' | 'original';
+}
+
 export interface ImageEditorOptions {
   /** Receives each completed PNG. The host owns saving or uploading the blob. */
   readonly onExport: (result: ImageEditorExport) => void | Promise<void>;
-  /** The layout for containers 900px and wider; narrower containers use compact layouts. Defaults to `panel`. */
+  /** The layout for containers 900px and wider; narrower containers use compact layouts. Defaults to `panel`.
+   * Crop-only editors have one layout of their own and ignore it. */
   readonly layout?: ImageEditorLayout;
+  /** Crop's aspect-ratio choices, in order. Each image opens on the first one. Defaults to Free, Original,
+   * 1:1, 4:3, and 16:9. */
+  readonly cropPresets?: readonly ImageEditorCropPreset[];
+  /** Shows only Crop, with rotate, flip, Revert, undo/redo, and Done, for hosts that load the image themselves.
+   * Defaults to `false`. */
+  readonly cropOnly?: boolean;
+  /** Replacements for any of the editor's English strings, by key. */
+  readonly labels?: Partial<ImageEditorLabels>;
 }
 
 export interface ImageEditor {
@@ -52,12 +69,30 @@ interface Session {
   retired: boolean;
 }
 
-const annotationLabels: Record<Annotation['type'], string> = {
-  rectangle: 'Rectangle',
-  line: 'Line',
-  path: 'Drawing',
-  text: 'Text',
+const annotationLabels: Record<Annotation['type'], keyof ImageEditorLabels> = {
+  rectangle: 'rectangle',
+  line: 'line',
+  path: 'drawing',
+  text: 'text',
 };
+
+function cropPresetsFrom(presets: readonly ImageEditorCropPreset[] | undefined, t: ImageEditorLabels): readonly ImageEditorCropPreset[] {
+  if (presets === undefined) {
+    return [
+      { label: t.free, ratio: 'free' }, { label: t.original, ratio: 'original' },
+      { label: '1:1', ratio: 1 }, { label: '4:3', ratio: 4 / 3 }, { label: '16:9', ratio: 16 / 9 },
+    ];
+  }
+  if (!Array.isArray(presets) || presets.length === 0) throw new TypeError('Crop presets must be a non-empty array.');
+  return presets.map(preset => {
+    const { label, ratio } = preset ?? {};
+    if (typeof label !== 'string' || label === '') throw new TypeError('Each crop preset needs a label.');
+    if (ratio !== 'free' && ratio !== 'original' && !(typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0)) {
+      throw new TypeError('A crop preset ratio must be "free", "original", or a positive number.');
+    }
+    return Object.freeze({ label, ratio });
+  });
+}
 
 /** Mounts an isolated UI; the browser SDK owns documents, history, and rendering. */
 export function mountEditor(container: HTMLElement, options: ImageEditorOptions): ImageEditor {
@@ -65,11 +100,16 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const onExport = options.onExport;
   const layout = options.layout ?? 'panel';
   if (layout !== 'panel' && layout !== 'stage') throw new TypeError('Layout must be "panel" or "stage".');
+  const cropOnly = options.cropOnly ?? false;
+  if (typeof cropOnly !== 'boolean') throw new TypeError('cropOnly must be a boolean.');
+  const t = resolveLabels(options.labels);
+  const presets = cropPresetsFrom(options.cropPresets, t);
   const host = container.ownerDocument.createElement('div');
   host.setAttribute('data-image-editor', '');
   host.setAttribute('data-layout', layout);
+  host.toggleAttribute('data-crop-only', cropOnly);
   const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${styles}</style>${view}`;
+  root.innerHTML = `<style>${styles}</style>${view(t, presets)}`;
   container.append(host);
   function element<T extends Element = HTMLElement>(selector: string): T {
     const found = root.querySelector<T>(selector);
@@ -104,7 +144,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const imageDims = element<HTMLElement>('[data-image-dims]');
   const orientationButtons = root.querySelectorAll<HTMLButtonElement>('[data-orientation]');
   const cropControls = element('[data-crop-controls]');
-  const cropRatioButtons = root.querySelectorAll<HTMLButtonElement>('[data-crop-ratio]');
+  const cropPresetButtons = root.querySelectorAll<HTMLButtonElement>('[data-crop-preset]');
   const cropFields = root.querySelectorAll<HTMLInputElement>('[data-crop-field]');
   const cropOverlay = element<SVGSVGElement>('[data-crop-overlay]');
   const sizeControls = element<HTMLFieldSetElement>('[data-size-controls]');
@@ -130,11 +170,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     readonly write: (editor: EditorController, value: number) => void;
   }
   const adjustmentControls = ([
-    ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
-    ['exposure', 'Exposure'],
-  ] as const).map(([key, label]) => ({
+    ['brightness', 'brightnessValue'], ['contrast', 'contrastValue'], ['saturation', 'saturationValue'],
+    ['exposure', 'exposureValue'],
+  ] as const).map(([key, valueText]) => ({
     key,
-    label,
+    label: t[key],
+    valueText: t[valueText],
     tool: 'finetune',
     neutral: key === 'exposure' ? 0 : 1,
     button: element<HTMLButtonElement>(`[data-${key}]`),
@@ -147,7 +188,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }));
   const strengthValue = element('[data-strength-value]');
   const strength: SliderGesture = {
-    label: 'Filter strength',
+    label: t.filterStrength,
     tool: 'filter',
     slider: element<HTMLInputElement>('[data-strength-slider]'),
     read: document => document.filter?.strength ?? 0,
@@ -167,6 +208,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   // A new or reverted image starts in Crop, with its frame ready to drag.
   const defaultTool = 'crop';
   let activeTool = defaultTool;
+  // The selected crop preset; each image starts on the first.
+  let cropPreset = 0;
   let selectedAdjustment = adjustmentControls[0]!;
   // Filter thumbnails redraw only when what they show changes: the image, its geometry or adjustments.
   let thumbnailsKey = '';
@@ -198,7 +241,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       }
     }
     syncControls();
-  }, report, commitCrop);
+  }, report, commitCrop, () => t.cropInvalid);
 
   // A released frame or an entered field applies the crop at once, as one undo step, then the
   // view centres on it with the rest of the image dimmed around it.
@@ -218,7 +261,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     crop.begin(editor.state.document);
     placeCropCenter();
     const output = showOutputSize();
-    status(`Crop applied · ${output.width} × ${output.height}. Press Enter or Center crop to center it.`);
+    status(format(t.cropApplied, output));
   }
 
   function applyOutputSize(size: Size | null): void {
@@ -232,7 +275,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const output = planImageTransform(editor.state.document).outputSize;
       outputSize.update(editor.state.document.source.id, output, size === null);
       refreshViewport(changed, changed ? scaledViewport(current, output) : undefined, 380);
-      status(`${size === null ? 'Natural size restored' : 'Output size applied'} · ${output.width} × ${output.height}.`);
+      status(format(size === null ? t.naturalSizeRestored : t.outputSizeApplied, output));
     });
   }
   const outputSize = bindOutputSize(sizeForm, applyOutputSize);
@@ -322,7 +365,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   }
 
   function report(error: unknown): void {
-    status(error instanceof Error ? error.message : 'Something went wrong. Please try again.', true);
+    status(error instanceof Error ? error.message : t.genericError, true);
   }
 
   function syncZoomButtons(): void {
@@ -334,13 +377,20 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
   }
 
+  // A numeric first preset crops each image to its ratio as it opens; Revert returns there.
+  function startingCrop(source: Size): Rect {
+    const ratio = presets[0]!.ratio;
+    return typeof ratio === 'number' ? fitAspect(source, ratio) : { x: 0, y: 0, width: source.width, height: source.height };
+  }
+
   function hasImageEdits(): boolean {
     const document = active?.editor.state.document;
     if (!document) return false;
     const { source, geometry, adjustments, annotations } = document;
     const { crop, rotation, flipX, flipY, outputSize } = geometry;
+    const start = startingCrop(source);
     return annotations.length > 0 || rotation !== 0 || flipX || flipY || outputSize !== null ||
-      crop.x !== 0 || crop.y !== 0 || crop.width !== source.width || crop.height !== source.height ||
+      crop.x !== start.x || crop.y !== start.y || crop.width !== start.width || crop.height !== start.height ||
       adjustmentControls.some(control => adjustments[control.key] !== control.neutral) || document.filter !== null;
   }
 
@@ -378,15 +428,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     line.setAttribute('aria-pressed', String(drawingTool === 'line'));
     rectangle.setAttribute('aria-pressed', String(drawingTool === 'rectangle'));
     setText(annotationHint, drawingTool
-      ? drawingTool === 'path'
-        ? 'Drag on the image to draw with the marker, or drag annotations to move them. Escape stops drawing.'
-        : `Drag empty image space to draw ${drawingTool === 'line' ? 'lines' : 'rectangles'}. Drag shapes to move. Escape stops drawing.`
-      : 'Drag to move. Double-click text to edit. Drag shape handles to reshape.');
+      ? drawingTool === 'path' ? t.markerHint : drawingTool === 'line' ? t.linesHint : t.rectanglesHint
+      : t.annotateHint);
     for (const button of orientationButtons) button.disabled = state === undefined || busy;
     cropControls.hidden = !cropping;
-    for (const button of cropRatioButtons) {
+    for (const button of cropPresetButtons) {
       button.disabled = state === undefined || busy;
-      button.setAttribute('aria-pressed', String(crop.aspectPreset === button.dataset.cropRatio));
+      button.setAttribute('aria-pressed', String(Number(button.dataset.cropPreset) === cropPreset));
     }
     for (const control of adjustmentControls) {
       control.button.disabled = state === undefined || busy;
@@ -395,14 +443,14 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       control.panel.dataset.selected = String(selectedAdjustment === control);
       control.slider.value = String(Math.round((state?.document.adjustments[control.key] ?? control.neutral) * 100));
       const relative = Number(control.slider.value) - control.neutral * 100;
-      const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} EV` : String(relative);
+      const displayed = control.key === 'exposure' ? `${(relative / 100).toFixed(2)} ${t.exposureUnit}` : String(relative);
       setText(control.value, `${relative > 0 ? '+' : ''}${displayed}`);
       control.slider.disabled = state === undefined || busy;
       const position = (Number(control.slider.value) - Number(control.slider.min)) / (Number(control.slider.max) - Number(control.slider.min));
       const pct = position * 100;
       control.slider.style.setProperty('--range-start', `${Math.min(50, pct)}%`);
       control.slider.style.setProperty('--range-end', `${Math.max(50, pct)}%`);
-      control.slider.setAttribute('aria-valuetext', `${control.value.textContent} ${control.key}`);
+      control.slider.setAttribute('aria-valuetext', format(control.valueText, { value: control.value.textContent ?? '' }));
       control.reset.disabled = state === undefined || busy || state.document.adjustments[control.key] === control.neutral;
     }
     const filter = state?.document.filter ?? null;
@@ -415,7 +463,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const percent = filter === null ? 0 : Math.round(filter.strength * 100);
     strength.slider.value = String(percent);
     strength.slider.style.setProperty('--range-fill', `${percent}%`);
-    strength.slider.setAttribute('aria-valuetext', filter === null ? 'No look applied' : `${percent}% strength`);
+    strength.slider.setAttribute('aria-valuetext', filter === null ? t.noLook : format(t.strengthValue, { percent }));
     setText(strengthValue, filter === null ? '—' : `${percent}%`);
     scheduleThumbnails();
     if (activeTool === 'filter') syncFilterFades();
@@ -428,7 +476,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (remove.dataset.annotationId !== selectedId || remove.disabled || !showSelection) remove.hidden = true;
     remove.dataset.annotationId = selectedId;
     exportButton.disabled = state === undefined || busy || (active?.exports ?? 0) > 0;
-    setText(exportButton, (active?.exports ?? 0) > 0 ? 'Exporting…' : 'Done');
+    setText(exportButton, (active?.exports ?? 0) > 0 ? t.exporting : t.done);
     zoom.disabled = state === undefined;
     syncZoomButtons();
     emptyPreview.hidden = state !== undefined;
@@ -436,13 +484,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const selectedIndex = nodes.findIndex(node => node.id === selectedId);
     const selected = nodes[selectedIndex];
     setText(selectedDescription, selected
-      ? `${annotationLabels[selected.type]} ${selectedIndex + 1} selected.` : 'No object selected.');
+      ? format(t.objectSelected, { type: t[annotationLabels[selected.type]], index: selectedIndex + 1 }) : t.noObjectSelected);
     setText(annotationCount, String(nodes.length));
     // Show one annotation hint: getting started, drawing, or editing.
     sceneEmpty.hidden = nodes.length > 0 || drawingTool !== null;
     annotationHint.hidden = nodes.length === 0 && drawingTool === null;
     if (state === undefined) {
-      setText(imageName, 'No image loaded');
+      setText(imageName, t.noImage);
       setText(imageDims, '');
     }
     syncResizeBadge();
@@ -649,7 +697,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     cropFocus = crop.initial;
     pan = { x: 0, y: 0 };
     refreshViewport(true);
-    status('Crop centered.');
+    status(t.cropCentered);
   }
 
   // Begins or resyncs the crop frame; a new orientation or visit centers the view on it.
@@ -744,7 +792,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     }
     previewScale = scale;
     syncZoomButtons();
-    zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : 'Fit';
+    zoom.options[0]!.textContent = zoom.value === 'fit' ? `${Math.round(scale * 100)}%` : t.zoomFit;
     if (zoom.value === 'fit') pan = { x: 0, y: 0 };
     const maxPanX = zoom.value === 'fit' ? 0 : Math.max(0, (focus.width * scale - width) / 2 + 48);
     const maxPanY = zoom.value === 'fit' ? 0 : Math.max(0, (focus.height * scale - height) / 2 + 48);
@@ -802,7 +850,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   async function openImage(source: Blob | HTMLCanvasElement, name = source instanceof File ? source.name : 'image'): Promise<void> {
     if (disposed) throw new Error('Editor has been destroyed.');
     const version = ++loadVersion;
-    status(`Opening ${name}…`);
+    status(format(t.opening, { name }));
     let bitmap: ImageBitmap | undefined;
     let next: Session | undefined;
     try {
@@ -811,7 +859,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         bitmap.close();
         return;
       }
-      const editor = createEditorController(createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height }), bitmap, {
+      const opened = createImageDocument({ id: crypto.randomUUID(), width: bitmap.width, height: bitmap.height });
+      const editor = createEditorController(updateImageGeometry(opened, { crop: startingCrop(opened.source) }), bitmap, {
         onError: (error) => { if (active === next) report(error); },
       });
       next = { editor, bitmap, name, compareRenderer: null, overflowRenderer: null, pointers: null, handles: null, drawing: null, annotationControls: null, inlineText: null, unsubscribe: () => {}, exports: 0, retired: false };
@@ -819,7 +868,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active = next;
       activeTool = defaultTool;
       selectedAdjustment = adjustmentControls[0]!;
-      crop.setAspectPreset('free', false);
+      cropPreset = 0;
+      crop.setAspect(presets[0]!.ratio, false);
       pan = { x: 0, y: 0 };
       zoom.value = 'fit';
       next.pointers = bindAnnotationPointerEvents(canvas, editor, {
@@ -832,11 +882,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       next.drawing = bindShapeDrawing(selection, editor, () => viewport, report, tool => {
         syncControls();
         next?.annotationControls?.sync();
-        status(tool
-          ? tool === 'path'
-            ? 'Drag on the image to draw with the marker, or drag annotations to move them. Escape stops drawing.'
-            : `Drag empty image space to draw a ${tool}, or drag annotations to move them. Escape stops drawing.`
-          : 'Drawing tool off. Drag annotations to move them.');
+        status(tool ? tool === 'path' ? t.markerHint : tool === 'line' ? t.drawLine : t.drawRectangle : t.drawingOff);
       });
       const drawing = next.drawing;
       next.annotationControls = bindAnnotationControls(
@@ -845,6 +891,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
         report,
         (tool, change) => drawing.setStyle(tool, change),
         () => drawing.tool ? { tool: drawing.tool, style: drawing.getStyle(drawing.tool) } : null,
+        t,
       );
       next.inlineText = bindInlineText(element('[data-inline-text-layer]'), canvas, editor, () => viewport,
         next.annotationControls, report);
@@ -852,7 +899,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       if (activeTool === 'crop') beginCrop(true);
       refreshViewport();
       syncControls();
-      status(`Opened ${name}. Choose a tool to start editing.`);
+      status(format(cropOnly ? t.openedForCrop : t.opened, { name }));
     } catch (error) {
       if (next) {
         retire(next);
@@ -860,7 +907,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       } else bitmap?.close();
       if (!disposed && version === loadVersion) {
         syncControls();
-        status(`Could not open ${name}. ${error instanceof Error ? error.message : 'Choose another image.'}`, true);
+        status(format(t.openFailed, { name, reason: error instanceof Error ? error.message : t.chooseAnotherImage }), true);
         throw error;
       }
     }
@@ -905,7 +952,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       if (commit) active.editor.commitTransaction();
       else active.editor.cancelTransaction();
       if (!disposed) {
-        status(`${control.label} ${commit ? 'applied' : 'canceled'}.`);
+        status(format(commit ? t.adjustmentApplied : t.adjustmentCanceled, { name: control.label }));
       }
     } catch (error) { report(error); }
   }
@@ -938,17 +985,17 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const { width, height } = planImageTransform(editor.state.document).outputSize;
       // Whole pixels keep the Size field readable.
       const fontSize = Math.max(1, Math.round(Math.min(width, height) * 0.12));
-      const bounds = measureAnnotationText('Your text', fontSize);
+      const bounds = measureAnnotationText(t.newText, fontSize);
       const id = crypto.randomUUID();
       editor.addAnnotation({
         id, transform: identityMatrix(), opacity: 1,
-        type: 'text', text: 'Your text', fontSize,
+        type: 'text', text: t.newText, fontSize,
         position: { x: (width - bounds.width) / 2 - bounds.x, y: (height - bounds.height) / 2 - bounds.y },
         fill: { r: 255, g: 255, b: 255, a: 1 },
       });
       editor.selectAnnotation(id);
       inlineText?.start();
-      status('Type on the image. Enter keeps your text; Escape cancels typing. Drag text to move it.');
+      status(t.typeOnImage);
     });
   }
 
@@ -961,12 +1008,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
           rotation: ((turns + (action === 'left' ? 3 : 1)) % 4) * Math.PI / 2,
           outputSize: geometry.outputSize ? { width: geometry.outputSize.height, height: geometry.outputSize.width } : null,
         });
-        status(`Rotated image ${action} 90°.`);
+        status(action === 'left' ? t.rotatedLeft : t.rotatedRight);
       } else if (action === 'horizontal' || action === 'vertical') {
         // Core flips precede rotation; the UI flips along the displayed axes.
         const axis = (action === 'horizontal') !== (turns % 2 !== 0) ? 'flipX' : 'flipY';
         editor.updateGeometry({ [axis]: !geometry[axis] });
-        status(`Flipped image ${action === 'horizontal' ? 'horizontally' : 'vertically'}.`);
+        status(action === 'horizontal' ? t.flippedHorizontally : t.flippedVertically);
       }
       if (activeTool === 'crop') beginCrop(true);
       pan = { x: 0, y: 0 };
@@ -994,7 +1041,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       const png = await session.editor.exportPng();
       if (disposed) return;
       await onExport({ blob: png, filename: `${session.name.replace(/\.[^.]+$/, '') || 'image'}-edited.png` });
-      if (active === session) status(`PNG exported · ${output.width} × ${output.height}.`);
+      if (active === session) status(format(t.exported, output));
     } catch (error) {
       if (!disposed && active === session) report(error);
     } finally {
@@ -1023,7 +1070,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       }
       if (activeTool === 'crop') {
         beginCrop(true);
-        status('Drag the crop frame, edges, or corners. Releasing applies the crop.');
+        status(t.cropHint);
         refreshViewport();
       } else if (activeTool === 'resize' || previousTool === 'resize') {
         refreshViewport(true, viewport, 340);
@@ -1075,25 +1122,33 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       active.annotationControls?.finish(false);
       finishAdjustment(false);
       crop.end();
-      active.editor.revert();
+      const { editor } = active;
+      // Back to where the image opened, as one undo step: the original, cropped to a numeric first preset.
+      editor.beginTransaction();
+      try {
+        editor.revert();
+        editor.updateGeometry({ crop: startingCrop(editor.state.document.source) });
+      } catch (error) { editor.cancelTransaction(); throw error; }
+      editor.commitTransaction();
       activeTool = defaultTool;
       cropFocus = null;
-      crop.setAspectPreset('free', false);
+      cropPreset = 0;
+      crop.setAspect(presets[0]!.ratio, false);
       if (activeTool === 'crop') beginCrop(true);
       selectedAdjustment = adjustmentControls[0]!;
       pan = { x: 0, y: 0 };
       zoom.value = 'fit';
-      const source = active.editor.state.document.source;
-      outputSize.update(source.id, source, true);
+      outputSize.update(editor.state.document.source.id, planImageTransform(editor.state.document).outputSize, true);
       aspectLock.checked = true;
       refreshViewport();
       syncControls();
-      status('All changes reverted. Undo restores your previous edits.');
+      status(t.reverted);
     } catch (error) { report(error); }
   }, listen);
   for (const button of orientationButtons) button.addEventListener('click', () => orient(button.dataset.orientation!), listen);
-  for (const button of cropRatioButtons) button.addEventListener('click', () => command(() => {
-    crop.setAspectPreset(button.dataset.cropRatio as CropAspectPreset);
+  for (const button of cropPresetButtons) button.addEventListener('click', () => command(() => {
+    cropPreset = Number(button.dataset.cropPreset);
+    crop.setAspect(presets[cropPreset]!.ratio);
     syncControls();
   }), listen);
   for (const control of adjustmentControls) {
@@ -1148,7 +1203,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   for (const button of lookButtons) button.addEventListener('click', () => command(({ editor }) => {
     activeTool = 'filter';
     const look = button.dataset.look!;
-    const label = button.textContent!.trim();
+    const label = t[lookLabels[look as keyof typeof lookLabels]];
     // A new look keeps the current strength, so trying looks compares like with like. A look at
     // 0% shows nothing, so the next one starts at full strength instead. As a one-step transaction it
     // previews at display resolution first, as slider changes do, then refines from the original.
@@ -1156,7 +1211,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     try { editor.updateFilter(look === 'original' ? null : { name: look as ImageFilterName, strength: editor.state.document.filter?.strength || 1 }); }
     catch (error) { editor.cancelTransaction(); throw error; }
     editor.commitTransaction();
-    status(look === 'original' ? 'Filter removed.' : `${label} filter applied.`);
+    status(look === 'original' ? t.filterRemoved : format(t.filterApplied, { name: label }));
   }), listen);
   naturalSize.addEventListener('click', () => applyOutputSize(null), listen);
   filterLooks.addEventListener('scroll', syncFilterFades, { ...listen, passive: true });
@@ -1187,13 +1242,13 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   compareButton.addEventListener('blur', endCompare, listen);
   // Drag-and-drop image files onto the editor.
   workbench.addEventListener('dragenter', event => {
-    if (!event.dataTransfer?.types.includes('Files')) return;
+    if (cropOnly || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     dragDepth++;
     dropOverlay.hidden = false;
   }, listen);
   workbench.addEventListener('dragover', event => {
-    if (!event.dataTransfer?.types.includes('Files')) return;
+    if (cropOnly || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   }, listen);
@@ -1202,6 +1257,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     if (--dragDepth === 0) dropOverlay.hidden = true;
   }, listen);
   workbench.addEventListener('drop', event => {
+    if (cropOnly) return;
     dragDepth = 0;
     dropOverlay.hidden = true;
     const files = event.dataTransfer?.files;
@@ -1220,7 +1276,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     return false;
   }
   const onPaste = (event: ClipboardEvent): void => {
-    if (disposed || isEditableTarget(event.composedPath()[0] ?? null)) return;
+    if (disposed || cropOnly || isEditableTarget(event.composedPath()[0] ?? null)) return;
     const items = event.clipboardData?.files;
     if (!items?.length) return;
     const imageFile = Array.from(items).find(item => item.type.startsWith('image/'));
@@ -1260,7 +1316,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   stage.addEventListener('pointercancel', event => endPan(event.pointerId), listen);
   stage.addEventListener('lostpointercapture', event => endPan(event.pointerId), listen);
   stage.addEventListener('wheel', event => {
-    if (disposed || !active || comparing) return;
+    // A crop-only editor has no zoom: the view always frames the crop.
+    if (disposed || !active || comparing || cropOnly) return;
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       wheelZoomAccum += event.deltaY;
@@ -1382,7 +1439,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     // A value past the image's edge is limited to it; say so rather than silently changing the field.
     const applied = crop.rect?.[key];
     if (applied !== undefined && applied !== Math.round(requested)) {
-      status(`Crop ${key === 'x' || key === 'y' ? key.toUpperCase() : key} limited to ${applied} by the image's edge.`);
+      const limited = { x: t.cropXLimited, y: t.cropYLimited, width: t.cropWidthLimited, height: t.cropHeightLimited }[key];
+      status(format(limited, { value: applied }));
     }
   }, listen);
   function removeSelected(): void {
@@ -1396,7 +1454,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   remove.addEventListener('click', removeSelected, listen);
   cropCenter.addEventListener('click', () => { centerCrop(); canvas.focus({ preventScroll: true }); }, listen);
   // A gesture can end without changing the frame; show its actions again either way.
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) cropOverlay.addEventListener(type, () => placeCropCenter(), listen);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keyup', 'blur']) cropOverlay.addEventListener(type, () => placeCropCenter(), listen);
   const annotationKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -1435,6 +1493,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   selection.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }), { ...listen, capture: true });
   cropOverlay.addEventListener('pointerdown', () => cropOverlay.focus({ preventScroll: true }), { ...listen, capture: true });
   window.addEventListener('resize', () => refreshViewport(), listen);
+  if (cropOnly) {
+    // Without annotations the image itself takes no input; the crop frame does.
+    canvas.tabIndex = -1;
+    canvas.setAttribute('aria-label', t.cropPreview);
+    canvas.removeAttribute('aria-describedby');
+  }
   watchDensity();
   const observer = new ResizeObserver(() => refreshViewport());
   observer.observe(stage);

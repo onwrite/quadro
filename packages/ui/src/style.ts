@@ -2,6 +2,8 @@ export const styles = `
 :host { display: block; min-width: 0; height: 100%; container-type: inline-size; container-name: quadro-panel; }
 /* Each desktop layout's rules query the container by its layout's name. */
 :host([data-layout="stage"]) { container-name: quadro-stage; }
+/* A crop-only editor has one layout of its own, so neither desktop layout's rules apply to it. */
+:host([data-crop-only]) { container-name: quadro-crop; }
 *, *::before, *::after { box-sizing: border-box; }
 /* Design values are internal: declared on .workbench so host pages cannot restyle the editor through them. */
 .workbench {
@@ -164,6 +166,8 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .crop-fields { display: none; gap: 8px; }
 /* The crop frame takes focus while dragged, only to keep Escape and field commits in the editor. */
 .crop-overlay:focus { outline: none; }
+/* Focused from the keyboard, the frame itself shows the focus. */
+.crop-overlay:focus-visible [data-crop-frame] { stroke: var(--accent); stroke-width: 2; }
 .crop-fields label { display: grid; gap: 4px; color: var(--text-muted); font-size: var(--fs-xs); }
 input[type="number"] { appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -486,4 +490,14 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .add-tools { gap: 1px; }
   .add-tools button { padding: 0 6px; gap: 3px; }
 }
+/* Crop only: the top bar, the image, and one strip of orientation and aspect-ratio controls at every
+   width, short enough for a dialog on a phone. Its selectors outrank the width queries above. */
+:host([data-crop-only]) .workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) auto 20px; min-height: 360px; }
+:host([data-crop-only]) :is(.tool-rail, .open-button, .compare-button, .zoom-tools, .natural-size, .empty-preview span, .keyboard-hint, #annotation-summary) { display: none; }
+:host([data-crop-only]) .toolbar { grid-column: 1; grid-row: 1; }
+:host([data-crop-only]) .stage { grid-column: 1; grid-row: 2; margin: 0 12px; }
+:host([data-crop-only]) .tool-dock { grid-column: 1; grid-row: 3; padding: 8px 12px 0; }
+:host([data-crop-only]) .crop-panel { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
+:host([data-crop-only]) .crop-controls { flex-direction: row; }
+:host([data-crop-only]) .status-bar { grid-column: 1; grid-row: 4; padding: 0 16px 2px; }
 `;

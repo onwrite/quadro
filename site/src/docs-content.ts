@@ -143,7 +143,7 @@ export const docsHtml = `
   <h2>Quick Start</h2>
   <p>
     Install <code>@onwrite/quadro</code>, give the editor a container with an explicit height
-    (minimum <code>620px</code>), and call <code>mountEditor</code> with an <code>onExport</code> callback.
+    (minimum <code>620px</code>, or <code>360px</code> for a crop-only editor), and call <code>mountEditor</code> with an <code>onExport</code> callback.
     No CSS import or framework adapter is required—Quadro isolates its styles inside Shadow DOM.
   </p>
 
@@ -202,7 +202,7 @@ await editor.loadImage(file);`)}
   <h2>Editor API (<code>@onwrite/quadro</code>)</h2>
   <p>
     The public surface of <code>@onwrite/quadro</code> stays intentionally small and predictable:
-    one mount function and three TypeScript interfaces.
+    one mount function, its options, and the handle it returns.
   </p>
 
   <h3>Functions &amp; Handle</h3>
@@ -244,6 +244,18 @@ await editor.loadImage(file);`)}
           <td>Optional desktop layout at container widths &ge; 900px: <code>'panel'</code> (default — card sidebar beside the image) or <code>'stage'</code> (left tool rail + bottom strip). Narrower containers use the compact layout automatically.</td>
         </tr>
         <tr>
+          <td><code>options.cropPresets</code></td>
+          <td>Optional <code>ImageEditorCropPreset[]</code>: Crop's aspect-ratio choices in order, each <code>{ label, ratio }</code> with <code>ratio</code> <code>'free'</code>, <code>'original'</code>, or a positive width ÷ height such as <code>1200 / 630</code>. Each image opens on the first; a numeric first ratio becomes its starting crop. Defaults to Free, Original, 1:1, 4:3, and 16:9.</td>
+        </tr>
+        <tr>
+          <td><code>options.cropOnly</code></td>
+          <td>Optional <code>boolean</code>. <code>true</code> shows only Crop—rotate, flip, presets, Revert, undo/redo, and Done—in one layout at every width with a <code>360px</code> minimum height, for crop dialogs. There is no Open button, and dropped or pasted files are not opened: the host calls <code>loadImage</code>. <code>layout</code> has no effect.</td>
+        </tr>
+        <tr>
+          <td><code>options.labels</code></td>
+          <td>Optional <code>Partial&lt;ImageEditorLabels&gt;</code>: replacements for any visible text, accessible name, tooltip, or status message, by key, such as <code>{ done: 'Crop &amp; upload' }</code>. Words in braces like <code>{width}</code> are filled in by the editor. Unknown keys throw. The <a href="https://github.com/onwrite/quadro/blob/main/packages/ui/README.md#labels">UI README</a> lists every key.</td>
+        </tr>
+        <tr>
           <td><code>result.blob</code></td>
           <td><code>Blob</code> — 8-bit sRGB PNG at the document's planned output resolution, independent of preview zoom or pan.</td>
         </tr>
@@ -271,7 +283,7 @@ await editor.loadImage(file);`)}
       <tbody>
         <tr>
           <td><strong>Crop</strong></td>
-          <td>Whole-image crop frame applied on release, rule-of-thirds grid while dragging, <strong>Center crop</strong> button, aspect-ratio presets (<code>Free</code>, <code>1:1</code>, <code>4:3</code>, <code>16:9</code>), quarter-turn rotation, and displayed-axis flips.</td>
+          <td>Whole-image crop frame applied on release, rule-of-thirds grid while dragging, <strong>Center crop</strong> button, aspect-ratio presets (<code>Free</code>, <code>Original</code>, <code>1:1</code>, <code>4:3</code>, <code>16:9</code>, or your own through <code>cropPresets</code>), quarter-turn rotation, and displayed-axis flips.</td>
         </tr>
         <tr>
           <td><strong>Finetune</strong></td>
@@ -298,6 +310,7 @@ await editor.loadImage(file);`)}
     <li><kbd>Space</kbd> + drag, middle-mouse drag, or wheel pans a zoomed image; <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + wheel zooms.</li>
     <li>Hold the top-bar <strong>Compare</strong> eye button to preview the unedited original at any time.</li>
     <li><kbd>Esc</kbd> cancels an active drag, closes popovers, exits drawing mode, or discards an invalid field draft.</li>
+    <li>With the crop frame focused: arrow keys move it, <kbd>Shift</kbd> + arrow keys resize it, and <kbd>Esc</kbd> restores it; holding keys applies one crop when they are released.</li>
     <li>With the canvas focused: <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> cycle annotations, <kbd>Home</kbd> / <kbd>End</kbd> jump to first/last, <kbd>Enter</kbd> opens text editing or centers a crop, and <kbd>Delete</kbd> / <kbd>Backspace</kbd> removes the selected object.</li>
   </ul>
 </section>
@@ -395,7 +408,7 @@ bitmap.close(); // Caller owns the original ImageBitmap at the browser layer.`)}
     <li><strong>Module workers:</strong> <code>@onwrite/quadro-browser</code> spawns its color-processing worker via <code>new Worker(new URL('./render.worker.js', import.meta.url), { type: 'module' })</code>. Vite bundles and emits this asset automatically; if a worker cannot initialize, Quadro falls back to synchronous Canvas 2D/CPU rendering without failing.</li>
     <li><strong>WebGL2 acceleration:</strong> Used automatically for large interactive adjustment previews with an automatic per-frame CPU fallback on unavailable or lost GPU contexts.</li>
     <li><strong>Secure context &amp; APIs:</strong> Requires HTTPS or <code>localhost</code> (for <code>crypto.randomUUID</code>), Canvas 2D, <code>createImageBitmap</code>, Shadow DOM, <code>ResizeObserver</code>, Pointer Events, CSS container queries, and the native Popover API.</li>
-    <li><strong>CSP considerations:</strong> Permit the emitted worker script under <code>worker-src</code> to enable background processing. The UI injects a native <code>&lt;style&gt;</code> element inside its Shadow DOM; strict inline-style CSP environments should validate host policy (there is no style nonce API in <code>0.1.0</code>).</li>
+    <li><strong>CSP considerations:</strong> Permit the emitted worker script under <code>worker-src</code> to enable background processing. The UI injects a native <code>&lt;style&gt;</code> element inside its Shadow DOM; strict inline-style CSP environments should validate host policy (there is no style nonce API yet).</li>
     <li><strong>v0.1 limits:</strong> Exports a single 8-bit sRGB PNG with transparency (original EXIF metadata and animation are not preserved). Text annotations are single-line built-in sans-serif. Automated validation runs across Playwright Chromium, Firefox, and WebKit (915 test cases + offline packed consumer smoke checks).</li>
   </ul>
 </section>

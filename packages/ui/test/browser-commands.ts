@@ -4,5 +4,6 @@ export { commands } from 'vitest/browser';
 declare module 'vitest/browser' {
   interface BrowserCommands {
     uiPointer(action: 'down' | 'move' | 'up' | 'release' | 'double', x?: number, y?: number): Promise<void>;
+    uiTouch(points: readonly { x: number; y: number }[]): Promise<void>;
   }
 }

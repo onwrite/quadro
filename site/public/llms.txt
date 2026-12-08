@@ -5,13 +5,14 @@
 Key facts:
 
 - Install: `npm install @onwrite/quadro` (or `pnpm add` / `yarn add`).
-- One mount function, `mountEditor(container, { onExport, layout? })`, returns a handle with `loadImage(source, name?)` and `destroy()`.
+- One mount function, `mountEditor(container, { onExport, layout?, cropPresets?, cropOnly?, labels? })`, returns a handle with `loadImage(source, name?)` and `destroy()`.
 - Works with React, Vue, Svelte and plain JavaScript: it mounts into any `HTMLElement`, with no framework adapter or CSS import.
 - The UI is isolated in Shadow DOM, so host styles do not leak in and its styles do not leak out.
 - The core document model (`@onwrite/quadro-core`) has zero runtime dependencies. `@onwrite/quadro-browser` is a headless Canvas renderer and controller for building a custom UI.
 - Rendering uses Canvas 2D in a Web Worker, with optional WebGL2 acceleration and CPU fallbacks. Preview and export use the same transforms.
 - Edits are non-destructive: the original image is never modified, and the document is serializable.
 - Two desktop layouts: `panel` (default) and `stage`. Narrow containers get compact layouts.
+- `cropOnly: true` shows only the crop tool (rotate, flip, Revert, undo/redo, Done) for crop dialogs; `cropPresets` sets the aspect-ratio choices, and `labels` replaces any English string for translation.
 
 Minimal example:
 
@@ -28,7 +29,7 @@ await editor.loadImage(file); // a File, Blob or HTMLCanvasElement
 
 Requirements and limits:
 
-- The container needs an explicit height of at least 620px.
+- The container needs an explicit height of at least 620px (360px with `cropOnly`).
 - Runs in modern browsers over HTTPS or localhost. It needs Canvas 2D, `createImageBitmap`, Shadow DOM, ResizeObserver, Pointer Events, CSS container queries and the Popover API; no polyfills are bundled.
 - The bundler must support module workers written as `new Worker(new URL(..., import.meta.url), { type: 'module' })`. Vite is tested.
 - Exports a single 8-bit sRGB PNG. EXIF metadata, animation, RAW/HDR and color profiles are not preserved.

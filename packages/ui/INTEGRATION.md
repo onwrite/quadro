@@ -14,7 +14,8 @@ creates an isolated installed consumer and production bundle for local inspectio
 ## Mount and export
 
 Create a container with an explicit height. Layout follows its width, including
-when embedded in a narrow panel on a wide page; the minimum editor height is 620px.
+when embedded in a narrow panel on a wide page; the minimum editor height is 620px
+(360px for a [crop dialog](#crop-dialog)).
 
 ```html
 <div id="editor" style="height: 720px"></div>
@@ -83,6 +84,54 @@ installation. A name can be supplied as the second argument for Blob/canvas sour
 For remote images, fetch a Blob under your application's normal CORS permissions
 before calling `loadImage`. URL strings are not accepted. The UI owns its decoded
 bitmaps; the host owns its original inputs and any URLs it creates.
+
+## Crop dialog
+
+To crop an image before your application uploads it, mount a crop-only editor in the dialog's
+body, load the image yourself, and upload from `onExport`:
+
+```ts
+import { mountEditor } from '@onwrite/quadro';
+import type { ImageEditorCropPreset, ImageEditorLabels } from '@onwrite/quadro';
+
+const cropPresets: ImageEditorCropPreset[] = [
+  { label: 'Original', ratio: 'original' }, // The first preset is where each image opens.
+  { label: '1.91:1', ratio: 1200 / 630 },
+  { label: '16:9', ratio: 16 / 9 },
+  { label: '4:3', ratio: 4 / 3 },
+  { label: '1:1', ratio: 1 },
+];
+const labels: Partial<ImageEditorLabels> = {
+  done: 'Crop & upload',
+  doneLabel: 'Crop and upload the image',
+  doneTitle: 'Crop and upload the image',
+};
+
+const editor = mountEditor(dialogBody, {
+  cropOnly: true,
+  cropPresets,
+  labels,
+  async onExport({ blob, filename }) {
+    await upload(blob, filename); // Done shows Exporting… until this settles.
+    closeDialog();
+  },
+});
+await editor.loadImage(file);
+// When the dialog closes, however it closes:
+editor.destroy();
+```
+
+Give `dialogBody` a height, such as `min(70vh, 560px)`; the editor needs at least 360px and
+uses one layout at every width. It shows the image with its crop frame, a strip of rotate,
+flip, and preset buttons, and a top bar with Revert, Undo/Redo, and Done. It does not open
+dropped or pasted files. Done is the editor's export action; rename it with `labels` rather
+than adding a separate button. A rejected upload promise shows its message in the editor and
+leaves Done ready to retry.
+
+The crop frame works with a mouse, one-finger touch, and the keyboard: Tab reaches the frame,
+arrow keys move it, Shift with arrow keys resizes it, and Escape cancels a move or resize while its keys are held.
+Rotate and flip are ordinary buttons. Translate the editor by passing every key you need in
+`labels`; the [UI README](README.md#labels) lists them all with their English text.
 
 Destroy the editor when its host is removed. Destruction is idempotent and preserves
 the container's other children. It closes resources and suppresses unfinished export

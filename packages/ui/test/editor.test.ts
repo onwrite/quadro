@@ -1286,7 +1286,6 @@ describe('embeddable editor', () => {
     element('[data-tool="crop"]').click();
     expect(element('.crop-panel .geometry-tools').getBoundingClientRect().height).toBeGreaterThan(0);
     expect(element('.crop-fields').getBoundingClientRect().height).toBe(0);
-    expect(element('[data-crop-bar]').getBoundingClientRect().height).toBe(0);
     // With a shape selected, its style shares the strip and the drawing tools stay clickable.
     element('[data-tool="annotate"]').click();
     await drawRectangle(element);
@@ -1297,8 +1296,21 @@ describe('embeddable editor', () => {
     expect(rectangle.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it.each([[900, 'panel'], [1000, 'panel'], [1200, 'panel'], [1440, 'panel'], [900, 'stage'], [850, 'panel']] as const)('keeps the image name and size out of the history buttons at %spx (%s)', async (width, layout) => {
+    const { editor, element } = fixture({ onExport() {}, layout }, width);
+    await editor.loadImage(imageCanvas(2000, 1273), 'a-long-photo-name-straight-from-the-camera.jpg');
+    const history = element('.history-tools').getBoundingClientRect();
+    expect(element('[data-compare]').getBoundingClientRect().right).toBeLessThan(history.left);
+    // The name shortens first; with no room for the whole size, both hide instead of overlapping.
+    const info = element('[data-image-info]').getBoundingClientRect();
+    const dims = element('[data-image-dims]').getBoundingClientRect();
+    expect(info.right).toBeLessThanOrEqual(history.left);
+    if (dims.width > 0) expect(dims.right).toBeLessThanOrEqual(info.right + 0.5);
+    if (width >= 1200) expect(dims.width).toBeGreaterThan(0);
+  });
+
   it('shows the active tool on cards in a desktop panel beside the image, under the tool tabs', async () => {
-    const { editor, element, root } = fixture(undefined, 1100);
+    const { editor, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas());
     const stage = element('[data-stage]');
     const bounds = stage.getBoundingClientRect().toJSON();
@@ -1351,14 +1363,18 @@ describe('embeddable editor', () => {
     for (const key of ['brightness', 'contrast', 'saturation', 'exposure']) {
       expect(element(`[data-${key}-slider]`).getBoundingClientRect().height, key).toBeGreaterThan(0);
     }
-    // Crop's rotate and flip ride with the frame on the image, not in the panel.
+    // Crop's rotate and flip sit in the panel, in a card below the ratios and fields.
     element('[data-tool="crop"]').click();
-    const bar = element('[data-crop-bar]');
-    await expect.poll(() => bar.hidden).toBe(false);
-    const barBounds = bar.getBoundingClientRect();
-    expect(barBounds.left).toBeGreaterThanOrEqual(stage.getBoundingClientRect().left);
-    expect(barBounds.right).toBeLessThanOrEqual(stage.getBoundingClientRect().right);
-    expect(root.querySelector('.crop-panel .geometry-tools')!.getBoundingClientRect().height).toBe(0);
+    const cropCard = element('[data-crop-controls]').getBoundingClientRect();
+    const geometry = element('.crop-panel .geometry-tools').getBoundingClientRect();
+    expect(geometry.top).toBeGreaterThanOrEqual(cropCard.bottom);
+    expect([geometry.left, geometry.right]).toEqual([cropCard.left, cropCard.right]);
+    for (const action of ['left', 'right', 'horizontal', 'vertical']) {
+      const button = element(`.crop-panel [data-orientation="${action}"]`).getBoundingClientRect();
+      expect(button.width, action).toBeGreaterThan(0);
+      expect(button.left, action).toBeGreaterThanOrEqual(dock.left);
+      expect(button.right, action).toBeLessThanOrEqual(dock.right);
+    }
     element('[data-tool="annotate"]').click();
     await drawRectangle(element, 24, 16);
     expect(element('[data-count]').textContent).toBe('1');
@@ -2159,7 +2175,7 @@ describe('embedding as a crop dialog', () => {
     // The editor takes the dialog's height, down to a 360px minimum.
     expect(workbench.height).toBeCloseTo(Math.max(height, 360), 0);
     expect(element('[data-stage]').getBoundingClientRect().height).toBeGreaterThan(180);
-    for (const hidden of ['.tool-rail', '.open-button', '[data-compare]', '.zoom-tools', '[data-natural-size]', '[data-crop-bar]', '.crop-fields']) {
+    for (const hidden of ['.tool-rail', '.open-button', '[data-compare]', '.zoom-tools', '[data-natural-size]', '.crop-fields']) {
       expect(element(hidden).getBoundingClientRect().width, hidden).toBe(0);
     }
     const shown = ['[data-revert]', '[data-undo]', '[data-redo]', '[data-export]', '[data-crop-overlay]',

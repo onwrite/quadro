@@ -222,7 +222,7 @@ readers use instead of the text), and `doneTitle` (its tooltip). Replace all thr
 | Key | English |
 | --- | --- |
 | `cropPanel` | Crop and orientation |
-| `cropActions` | Crop actions |
+| `cropActions` | Crop actions (not shown since 0.3.2; still accepted so existing label sets mount) |
 | `orientation` | Image orientation |
 | `rotateLeft` | Rotate left |
 | `rotateLeftTitle` | Rotate left 90° |
@@ -444,12 +444,12 @@ There are no per-tool Apply or Cancel buttons.
 At container widths of 900px and above, the layout follows the `layout` option. With
 `'stage'`, tool buttons stack in a labelled column left of the image and the active tool's
 controls sit in a fixed-height strip under it, so the image keeps one size across tools;
-Crop's rotate and flip ride with its frame. With `'panel'`, the default, the image sits on the left and a 320px panel
+Crop's rotate and flip sit in that strip with its presets. With `'panel'`, the default, the image sits on the left and a 320px panel
 sits on the right, under Done. The five tools are tabs on a card at the top of the panel,
 and the active tool's controls show below on cards, all at once, scrolling if they do not
 fit. Finetune shows all four sliders with signed values and individual undoable reset
 buttons; neutral values disable their reset. Crop shows aspect-ratio presets and X, Y, width, and height
-fields, and its rotate and flip buttons ride with the crop frame on the image. Annotate
+fields, with its rotate and flip buttons on a card below them. Annotate
 defaults to Marker (freehand drawing) and shows Marker, Rectangle, Line, and Text along
 with the active tool or selected object's style controls: a circular line-color ring,
 line-width dropdown, and fill controls for rectangles, or text, size, and color for text.

@@ -1,5 +1,15 @@
 # Quadro changelog
 
+## 0.3.2 — 2026-12-08
+
+- In the `panel` layout, Crop's rotate and flip buttons sit on a card in the panel, below the
+  aspect ratios and crop fields, instead of floating over the image under the crop frame.
+- The `cropActions` label named that floating toolbar. Nothing shows it now, but it is still
+  accepted, so label sets written for earlier versions keep mounting.
+- The image name and size in the top bar no longer run into Undo/Redo on a narrow editor: the
+  name shortens first, and when the whole size no longer fits, both hide. Near 900px wide, the
+  history and zoom controls move right rather than touch the file buttons.
+
 ## 0.3.1 — 2026-12-07
 
 - Escape works inside dialogs that prevent its default before the editor sees it, as Radix

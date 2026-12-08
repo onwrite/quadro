@@ -145,7 +145,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const text = element<HTMLButtonElement>('[data-text]');
   const remove = element<HTMLButtonElement>('[data-delete]');
   const cropCenter = element<HTMLButtonElement>('[data-crop-center]');
-  const cropBar = element('[data-crop-bar]');
   const exportButton = element<HTMLButtonElement>('[data-export]');
   const message = element<HTMLElement>('[data-message]');
   const imageName = element<HTMLElement>('[data-image-name]');
@@ -346,7 +345,6 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     resizeBadge.hidden = true;
     cropOverlay.setAttribute('hidden', '');
     overflowCanvas.hidden = true;
-    cropBar.hidden = true;
     cropCenter.hidden = true;
     selection.setAttribute('hidden', '');
     remove.hidden = true;
@@ -658,36 +656,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       frame.width !== cropFocus.width || frame.height !== cropFocus.height);
   }
 
-  // Rotate and flip ride with the crop frame: centered under it, or above it when there is no room
-  // below, or inside its bottom edge when there is room for neither. Hidden while the frame moves.
-  function placeCropBar(): void {
-    const frame = crop.rect;
-    if (!frame || comparing || viewportMotion !== null || cropOverlay.hasAttribute('data-dragging') || canvas.width <= 0) {
-      cropBar.hidden = true;
-      return;
-    }
-    const box = canvas.getBoundingClientRect();
-    if (box.width <= 0) {
-      cropBar.hidden = true;
-      return;
-    }
-    cropBar.hidden = false;
-    const scaleX = box.width / canvas.width; const scaleY = box.height / canvas.height;
-    const left = (viewport.a * frame.x + viewport.e) * scaleX;
-    const right = (viewport.a * (frame.x + frame.width) + viewport.e) * scaleX;
-    const top = (viewport.d * frame.y + viewport.f) * scaleY;
-    const bottom = (viewport.d * (frame.y + frame.height) + viewport.f) * scaleY;
-    const height = cropBar.offsetHeight; const gap = 12;
-    let y = bottom + gap;
-    if (y + height > box.height - 8) y = top - gap - height >= 8 ? top - gap - height : bottom - gap - height;
-    const x = Math.min(Math.max((left + right) / 2, cropBar.offsetWidth / 2 + 8), box.width - cropBar.offsetWidth / 2 - 8);
-    cropBar.style.left = `${x}px`;
-    cropBar.style.top = `${y}px`;
-  }
-
   // The button sits at the center of the applied frame, hidden while it is dragged or moving.
   function placeCropCenter(): void {
-    placeCropBar();
     const frame = crop.rect;
     const show = !!frame && !comparing && cropOffCenter() && viewportMotion === null && !cropOverlay.hasAttribute('data-dragging');
     cropCenter.hidden = !show;

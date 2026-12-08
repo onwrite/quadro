@@ -51,6 +51,8 @@ const english = {
   escToCancel: 'Esc to cancel',
   // Crop
   cropPanel: 'Crop and orientation',
+  // Named the toolbar that floated rotate and flip over the image, removed in 0.3.2. Kept so label sets
+  // written for earlier versions still mount; nothing shows it.
   cropActions: 'Crop actions',
   orientation: 'Image orientation',
   rotateLeft: 'Rotate left',

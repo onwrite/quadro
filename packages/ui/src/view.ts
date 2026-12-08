@@ -69,7 +69,6 @@ export function view(t: ImageEditorLabels, presets: readonly CropPresetView[]): 
     <canvas data-preview tabindex="0" role="img" aria-describedby="annotation-summary" aria-label="${l.preview}"></canvas>
     <svg data-selection class="selection-overlay"></svg><svg data-crop-overlay class="crop-overlay" tabindex="0" role="application" aria-label="${l.cropFrame}" hidden></svg>
     <div data-inline-text-layer class="inline-text-layer" hidden><input data-inline-text class="inline-text" aria-label="${l.editText}" type="text" autocomplete="off" spellcheck="false" dir="ltr" /></div>
-    <div data-crop-bar class="crop-bar" role="toolbar" aria-label="${l.cropActions}" hidden>${orientation}<span class="crop-bar-divider" aria-hidden="true"></span>${flips}</div>
     <button data-crop-center class="crop-center" type="button" aria-label="${l.centerCrop}" title="${l.centerCropTitle}" hidden>${icon('focus-centered')}</button>
     <button data-delete class="selection-delete" type="button" aria-label="${l.removeSelected}" title="${l.removeSelectedTitle}" hidden disabled>${icon('trash')}</button>
     <span data-compare-badge class="compare-badge" aria-hidden="true" hidden>${l.compareBadge}</span>

@@ -62,22 +62,31 @@ editor.destroy();`,
 import { mountEditor } from '@onwrite/quadro';
 import type { ImageEditor, ImageEditorExport } from '@onwrite/quadro';
 
-export function PhotoEditor({ file, onSave }: {
+type PhotoEditorProps = {
   file?: File;
-  onSave: (result: ImageEditorExport) => void | Promise<void>;
-}) {
+  onExport: (result: ImageEditorExport) => void | Promise<void>;
+};
+
+export function PhotoEditor({ file, onExport }: PhotoEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<ImageEditor | null>(null);
+  const onExportRef = useRef(onExport);
+
+  // Call the latest onExport without remounting, which would discard the user's edits.
+  useEffect(() => {
+    onExportRef.current = onExport;
+  }, [onExport]);
 
   useEffect(() => {
-    if (!hostRef.current) return;
-    const editor = mountEditor(hostRef.current, { onExport: onSave });
+    const editor = mountEditor(hostRef.current!, {
+      onExport: (result) => onExportRef.current(result),
+    });
     editorRef.current = editor;
     return () => {
       editor.destroy();
       editorRef.current = null;
     };
-  }, [onSave]);
+  }, []);
 
   useEffect(() => {
     if (file) void editorRef.current?.loadImage(file);
@@ -89,20 +98,28 @@ export function PhotoEditor({ file, onSave }: {
   vue: {
     lang: 'Vue SFC',
     code: `<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { mountEditor } from '@onwrite/quadro';
 import type { ImageEditor, ImageEditorExport } from '@onwrite/quadro';
 
-const emit = defineEmits<{ export: [result: ImageEditorExport] }>();
+// onExport is a prop rather than an emit, so a parent's @export handler can
+// return a promise and Done stays busy until its upload settles.
+const props = defineProps<{
+  file?: File;
+  onExport: (result: ImageEditorExport) => void | Promise<void>;
+}>();
 const host = ref<HTMLElement | null>(null);
 let editor: ImageEditor | null = null;
 
 onMounted(() => {
-  if (!host.value) return;
-  editor = mountEditor(host.value, {
-    layout: 'panel',
-    onExport: (result) => emit('export', result),
+  editor = mountEditor(host.value!, {
+    onExport: (result) => props.onExport(result),
   });
+  if (props.file) void editor.loadImage(props.file);
+});
+
+watch(() => props.file, (file) => {
+  if (file) void editor?.loadImage(file);
 });
 
 onBeforeUnmount(() => editor?.destroy());
@@ -113,22 +130,32 @@ onBeforeUnmount(() => editor?.destroy());
 </template>`,
   },
   svelte: {
-    lang: 'Svelte',
+    lang: 'Svelte 5',
     code: `<script lang="ts">
   import { onMount } from 'svelte';
   import { mountEditor } from '@onwrite/quadro';
-  import type { ImageEditorExport } from '@onwrite/quadro';
+  import type { ImageEditor, ImageEditorExport } from '@onwrite/quadro';
 
-  export let onExport: (result: ImageEditorExport) => void | Promise<void>;
+  let { file, onExport }: {
+    file?: File;
+    onExport: (result: ImageEditorExport) => void | Promise<void>;
+  } = $props();
+
   let host: HTMLElement;
+  let editor = $state.raw<ImageEditor>();
 
   onMount(() => {
-    const editor = mountEditor(host, { onExport });
-    return () => editor.destroy();
+    const instance = mountEditor(host, { onExport: (result) => onExport(result) });
+    editor = instance;
+    return () => instance.destroy();
+  });
+
+  $effect(() => {
+    if (file) void editor?.loadImage(file);
   });
 </script>
 
-<div bind:this={host} style="height: 720px" />`,
+<div bind:this={host} style="height: 720px"></div>`,
   },
 };
 
@@ -179,22 +206,113 @@ await editor.loadImage(file);`)}
 <section id="frameworks" class="doc-section">
   <h2>Framework Integration</h2>
   <p>
-    Because Quadro mounts into any <code>HTMLElement</code> and cleans up with a single
-    <code>editor.destroy()</code> call, integrating with React, Vue, Svelte, or plain TypeScript takes
-    only a few lines—zero wrapper libraries required.
+    Quadro mounts into any <code>HTMLElement</code>, so React, Vue, Svelte, and plain TypeScript need
+    no wrapper library. In a component, mount the editor once, call <code>loadImage</code> when the
+    file changes, and call <code>destroy()</code> on unmount. Remounting creates a new, empty editor
+    and discards the user's edits.
   </p>
 
   <div class="code-block" data-framework-tabs>
     <div class="code-head">
       <div class="code-tabs" role="tablist" aria-label="Framework examples">
-        <button type="button" role="tab" data-fw="vanilla" aria-selected="true">Vanilla TS</button>
-        <button type="button" role="tab" data-fw="react" aria-selected="false">React</button>
-        <button type="button" role="tab" data-fw="vue" aria-selected="false">Vue</button>
-        <button type="button" role="tab" data-fw="svelte" aria-selected="false">Svelte</button>
+        <button type="button" role="tab" data-fw="vanilla" aria-selected="true" aria-controls="framework-code">Vanilla TS</button>
+        <button type="button" role="tab" data-fw="react" aria-selected="false" aria-controls="framework-code">React</button>
+        <button type="button" role="tab" data-fw="vue" aria-selected="false" aria-controls="framework-code">Vue</button>
+        <button type="button" role="tab" data-fw="svelte" aria-selected="false" aria-controls="framework-code">Svelte</button>
       </div>
       <button type="button" class="copy-btn" data-fw-copy>Copy</button>
     </div>
-    <pre><code data-fw-code></code></pre>
+    <pre id="framework-code" role="tabpanel" tabindex="0"><code data-fw-code></code></pre>
+  </div>
+</section>
+
+<section id="dialogs" class="doc-section">
+  <h2>Dialogs</h2>
+  <p>
+    Quadro fits two dialogs: a crop step after an upload, and the full editor over the whole page.
+    In both, your app loads the image with <code>loadImage</code>, uploads it from
+    <code>onExport</code>, and calls <code>destroy()</code> when the dialog closes.
+  </p>
+
+  <h3 id="crop-dialog">Crop after upload</h3>
+  <p>
+    <code>cropOnly: true</code> shows only Crop: the image in its crop frame, a strip of rotate, flip,
+    and aspect-ratio buttons, and a top bar with Revert, Undo/Redo, and Done. It uses one layout at
+    every width and needs <code>360px</code> of height. Each image opens on the first of your
+    <code>cropPresets</code>, already cropped when its ratio is a number, and <code>labels</code>
+    renames Done. <a href="#playground" data-playground-mode="crop">Try it in the playground</a>.
+  </p>
+
+  ${codeBlock('TypeScript', `import { mountEditor } from '@onwrite/quadro';
+import type { ImageEditorCropPreset, ImageEditorLabels } from '@onwrite/quadro';
+
+const cropPresets: ImageEditorCropPreset[] = [
+  { label: 'Original', ratio: 'original' }, // Each image opens on the first preset.
+  { label: '1.91:1', ratio: 1200 / 630 },
+  { label: '16:9', ratio: 16 / 9 },
+  { label: '4:3', ratio: 4 / 3 },
+  { label: '1:1', ratio: 1 },
+];
+const labels: Partial<ImageEditorLabels> = {
+  done: 'Crop & upload',
+  doneLabel: 'Crop and upload the image',
+  doneTitle: 'Crop and upload the image',
+};
+
+const editor = mountEditor(dialogBody, {
+  cropOnly: true,
+  cropPresets,
+  labels,
+  async onExport({ blob, filename }) {
+    await upload(blob, filename); // Done shows Exporting… until this settles.
+    closeDialog();
+  },
+});
+await editor.loadImage(file);
+// When the dialog closes, however it closes:
+editor.destroy();`)}
+
+  <p>
+    Give <code>dialogBody</code> a height such as <code>min(70vh, 560px)</code>. The editor does not
+    open dropped or pasted files. If the upload rejects, its message shows in the editor and Done
+    stays ready to retry.
+  </p>
+
+  <h3 id="editor-dialog">Full editor in a dialog</h3>
+  <p>
+    <code>onClose</code> puts a Close button where Open would be and calls your function when it is
+    pressed. Closing the dialog, or asking first, is up to you; the editor does not unmount itself.
+    Give the dialog the whole viewport: the editor needs at least <code>620px</code> of height.
+  </p>
+
+  ${codeBlock('HTML', `<dialog id="editor-dialog" style="width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0"></dialog>`)}
+
+  ${codeBlock('TypeScript', `import { mountEditor } from '@onwrite/quadro';
+
+const dialog = document.querySelector<HTMLDialogElement>('#editor-dialog')!;
+// The editor uses Escape itself, so keep the dialog from closing on it.
+dialog.addEventListener('cancel', (event) => event.preventDefault());
+
+async function editImage(file: File) {
+  dialog.showModal();
+  const editor = mountEditor(dialog, {
+    onClose: () => dialog.close(),
+    async onExport({ blob, filename }) {
+      await upload(blob, filename);
+      dialog.close();
+    },
+  });
+  dialog.addEventListener('close', () => editor.destroy(), { once: true });
+  await editor.loadImage(file);
+}`)}
+
+  <div class="callout">
+    <strong>Keep Escape inside the editor.</strong> The editor uses Escape to cancel a drag, stop
+    drawing, and leave text editing, so a dialog that closes on Escape throws away the user's edits.
+    For a native <code>&lt;dialog&gt;</code>, call <code>preventDefault()</code> in its
+    <code>cancel</code> event. For a component library, prevent Escape's default in its callback,
+    such as Radix's <code>onEscapeKeyDown</code>. The editor still handles Escape after the page
+    prevents its default.
   </div>
 </section>
 
@@ -202,7 +320,10 @@ await editor.loadImage(file);`)}
   <h2>Editor API (<code>@onwrite/quadro</code>)</h2>
   <p>
     The public surface of <code>@onwrite/quadro</code> stays intentionally small and predictable:
-    one mount function, its options, and the handle it returns.
+    one mount function, its options, and the handle it returns. An invalid option throws a
+    <code>TypeError</code> and mounts nothing. The other exports are types:
+    <code>ImageEditor</code>, <code>ImageEditorOptions</code>, <code>ImageEditorExport</code>,
+    <code>ImageEditorLayout</code>, <code>ImageEditorCropPreset</code>, and <code>ImageEditorLabels</code>.
   </p>
 
   <h3>Functions &amp; Handle</h3>
@@ -413,7 +534,8 @@ bitmap.close(); // Caller owns the original ImageBitmap at the browser layer.`)}
     <li><strong>WebGL2 acceleration:</strong> Used automatically for large interactive adjustment previews with an automatic per-frame CPU fallback on unavailable or lost GPU contexts.</li>
     <li><strong>Secure context &amp; APIs:</strong> Requires HTTPS or <code>localhost</code> (for <code>crypto.randomUUID</code>), Canvas 2D, <code>createImageBitmap</code>, Shadow DOM, <code>ResizeObserver</code>, Pointer Events, CSS container queries, and the native Popover API.</li>
     <li><strong>CSP considerations:</strong> Permit the emitted worker script under <code>worker-src</code> to enable background processing. The UI injects a native <code>&lt;style&gt;</code> element inside its Shadow DOM; strict inline-style CSP environments should validate host policy (there is no style nonce API yet).</li>
-    <li><strong>v0.1 limits:</strong> Exports a single 8-bit sRGB PNG with transparency (original EXIF metadata and animation are not preserved). Text annotations are single-line built-in sans-serif. Automated validation runs across Playwright Chromium, Firefox, and WebKit (915 test cases + offline packed consumer smoke checks).</li>
+    <li><strong>Limits:</strong> Exports a single 8-bit sRGB PNG with transparency; EXIF metadata, animation, and color profiles are not preserved. Text annotations are single-line built-in sans-serif. The largest image you can open depends on the browser's decoder and canvas memory limits.</li>
+    <li><strong>Tested browsers:</strong> Automated tests run in the desktop Chromium, Firefox, and WebKit builds pinned by Playwright, and against the packed npm archives in a clean install. They do not set a minimum browser version or cover real mobile devices.</li>
   </ul>
 </section>
 `;

@@ -1,5 +1,5 @@
 import { mountEditor } from '@onwrite/quadro';
-import type { ImageEditor } from '@onwrite/quadro';
+import type { ImageEditor, ImageEditorExport, ImageEditorOptions } from '@onwrite/quadro';
 import northernLightsUrl from '../../examples/vanilla/src/assets/northern-lights.jpg';
 import mountainLakeUrl from './assets/mountain-lake.jpg';
 import alpineLakeUrl from './assets/alpine-lake.jpg';
@@ -8,14 +8,33 @@ import { copiedSnippets, renderFrameworkCode } from './docs-content.js';
 import './style.css';
 
 type LayoutMode = 'panel' | 'stage';
+type EditorMode = 'full' | 'crop';
 type SampleKey = 'northern-lights' | 'mountain-lake' | 'alpine-lake' | 'sunset-lake';
 
-const samples: Record<SampleKey, { name: string; url: string }> = {
-  'northern-lights': { name: 'Northern lights', url: northernLightsUrl },
-  'mountain-lake': { name: 'Zermatt', url: mountainLakeUrl },
-  'alpine-lake': { name: 'Alpine lake', url: alpineLakeUrl },
-  'sunset-lake': { name: 'Sunset', url: sunsetLakeUrl },
+// The file name becomes the export's suggested name, e.g. northern-lights-edited.png.
+const samples: Record<SampleKey, { file: string; url: string }> = {
+  'northern-lights': { file: 'northern-lights.jpg', url: northernLightsUrl },
+  'mountain-lake': { file: 'zermatt.jpg', url: mountainLakeUrl },
+  'alpine-lake': { file: 'alpine-lake.jpg', url: alpineLakeUrl },
+  'sunset-lake': { file: 'sunset.jpg', url: sunsetLakeUrl },
 };
+
+// Matches the crop dialog recipe in docs-content.ts.
+const cropDialogOptions = {
+  cropOnly: true,
+  cropPresets: [
+    { label: 'Original', ratio: 'original' },
+    { label: '1.91:1', ratio: 1200 / 630 },
+    { label: '16:9', ratio: 16 / 9 },
+    { label: '4:3', ratio: 4 / 3 },
+    { label: '1:1', ratio: 1 },
+  ],
+  labels: {
+    done: 'Crop & upload',
+    doneLabel: 'Crop and upload the image',
+    doneTitle: 'Crop and upload the image',
+  },
+} satisfies Partial<ImageEditorOptions>;
 
 const installCommands: Record<string, string> = {
   pnpm: 'pnpm add @onwrite/quadro',
@@ -63,24 +82,42 @@ async function copyText(button: HTMLButtonElement, value: string): Promise<void>
   }, 1600);
 }
 
+/** Tabs with arrow-key, Home, and End movement and one tab stop, per the ARIA tabs pattern. */
+function bindTabs(tabs: HTMLButtonElement[], onSelect: (tab: HTMLButtonElement) => void): void {
+  const select = (tab: HTMLButtonElement): void => {
+    for (const candidate of tabs) {
+      candidate.setAttribute('aria-selected', String(candidate === tab));
+      candidate.tabIndex = candidate === tab ? 0 : -1;
+    }
+    onSelect(tab);
+  };
+  for (const [index, tab] of tabs.entries()) {
+    tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (event) => {
+      const moves: Record<string, number> = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 };
+      const target = moves[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      const next = tabs[(target + tabs.length) % tabs.length]!;
+      next.focus();
+      select(next);
+    });
+  }
+}
+
 // The docs are prerendered into index.html at build time (see vite.config.ts);
 // importing docs-content still fills copiedSnippets in the same order.
 
 // Package manager install switcher
 const installCmd = document.querySelector<HTMLElement>('[data-install-cmd]')!;
 const copyInstallBtn = document.querySelector<HTMLButtonElement>('[data-copy-install]')!;
-const pmButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-pm]')];
 let activePm = 'pnpm';
 
-for (const button of pmButtons) {
-  button.addEventListener('click', () => {
-    activePm = button.dataset.pm!;
-    for (const candidate of pmButtons) {
-      candidate.setAttribute('aria-selected', String(candidate === button));
-    }
-    installCmd.textContent = installCommands[activePm] ?? installCommands.pnpm!;
-  });
-}
+bindTabs([...document.querySelectorAll<HTMLButtonElement>('[data-pm]')], (tab) => {
+  activePm = tab.dataset.pm!;
+  installCmd.textContent = installCommands[activePm] ?? installCommands.pnpm!;
+});
 
 copyInstallBtn.addEventListener('click', () => {
   void copyText(copyInstallBtn, installCommands[activePm] ?? installCommands.pnpm!);
@@ -89,23 +126,14 @@ copyInstallBtn.addEventListener('click', () => {
 // Framework integration tabs
 const fwCodeEl = document.querySelector<HTMLElement>('[data-fw-code]')!;
 const fwCopyBtn = document.querySelector<HTMLButtonElement>('[data-fw-copy]')!;
-const fwButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-fw]')];
-let activeFrameworkCode = '';
+let activeFrameworkCode = renderFrameworkCode('vanilla').code;
 
-function selectFramework(key: string): void {
-  const rendered = renderFrameworkCode(key);
+bindTabs([...document.querySelectorAll<HTMLButtonElement>('[data-fw]')], (tab) => {
+  const rendered = renderFrameworkCode(tab.dataset.fw!);
   activeFrameworkCode = rendered.code;
   fwCodeEl.innerHTML = rendered.highlighted;
-  for (const button of fwButtons) {
-    button.setAttribute('aria-selected', String(button.dataset.fw === key));
-  }
-}
-
-for (const button of fwButtons) {
-  button.addEventListener('click', () => selectFramework(button.dataset.fw!));
-}
+});
 fwCopyBtn.addEventListener('click', () => void copyText(fwCopyBtn, activeFrameworkCode));
-selectFramework('vanilla');
 
 // Generic code block copy buttons
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-index]')) {
@@ -117,17 +145,24 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-in
 
 // Live Quadro playground
 const editorHost = document.querySelector<HTMLElement>('#live-editor')!;
+const editorFrame = document.querySelector<HTMLElement>('[data-editor-frame]')!;
+const layoutGroup = document.querySelector<HTMLElement>('[data-layout-group]')!;
+const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode-choice]')];
+const modeTips = [...document.querySelectorAll<HTMLElement>('[data-mode-tip]')];
 const layoutButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-layout-choice]')];
 const sampleButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-sample-choice]')];
-const exportBanner = document.querySelector<HTMLElement>('[data-export-result]')!;
-const exportThumb = document.querySelector<HTMLImageElement>('[data-export-thumb]')!;
-const exportDetails = document.querySelector<HTMLElement>('[data-export-details]')!;
+const exportDialog = document.querySelector<HTMLDialogElement>('[data-export-dialog]')!;
+const exportImage = document.querySelector<HTMLImageElement>('[data-export-image]')!;
+const exportFilename = document.querySelector<HTMLElement>('[data-export-filename]')!;
+const exportBlob = document.querySelector<HTMLElement>('[data-export-blob]')!;
+const exportPixels = document.querySelector<HTMLElement>('[data-export-pixels]')!;
 const exportDownload = document.querySelector<HTMLAnchorElement>('[data-export-download]')!;
-const exportDismiss = document.querySelector<HTMLButtonElement>('[data-export-dismiss]')!;
 
+let currentMode: EditorMode = 'full';
 let currentLayout: LayoutMode = new URLSearchParams(location.search).get('layout') === 'stage' ? 'stage' : 'panel';
 let currentSample: SampleKey = 'northern-lights';
 let editor: ImageEditor | null = null;
+// One export URL stays alive so Download works after the dialog closes.
 let exportObjectUrl: string | null = null;
 
 function revokeExportUrl(): void {
@@ -137,7 +172,14 @@ function revokeExportUrl(): void {
   }
 }
 
-function syncPlaygroundButtons(): void {
+function syncPlaygroundControls(): void {
+  for (const button of modeButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.modeChoice === currentMode));
+  }
+  for (const tip of modeTips) tip.hidden = tip.dataset.modeTip !== currentMode;
+  // A crop-only editor has one layout at every width.
+  layoutGroup.hidden = currentMode === 'crop';
+  editorFrame.dataset.mode = currentMode;
   for (const button of layoutButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.layoutChoice === currentLayout));
   }
@@ -150,38 +192,57 @@ async function loadActiveSample(instance: ImageEditor): Promise<void> {
   try {
     const blob = await loadSampleBlob(currentSample);
     if (editor !== instance) return;
-    await instance.loadImage(blob, samples[currentSample].name);
+    await instance.loadImage(blob, samples[currentSample].file);
   } catch {
     // Editor displays its own status message if decode fails.
   }
 }
 
+async function showExport({ blob, filename }: ImageEditorExport): Promise<void> {
+  revokeExportUrl();
+  const url = URL.createObjectURL(blob);
+  exportObjectUrl = url;
+  let pixels = 'Unknown';
+  try {
+    const bitmap = await createImageBitmap(blob);
+    pixels = `${bitmap.width} × ${bitmap.height} px`;
+    bitmap.close();
+  } catch {
+    // Ignore dimension decode failures.
+  }
+  exportImage.src = url;
+  exportFilename.textContent = filename;
+  exportBlob.textContent = `${blob.type || 'image/png'} · ${formatBytes(blob.size)}`;
+  exportPixels.textContent = pixels;
+  exportDownload.href = url;
+  exportDownload.download = filename;
+  if (!exportDialog.open) exportDialog.showModal();
+}
+
 function mountPlayground(): void {
   editor?.destroy();
   const instance = mountEditor(editorHost, {
-    layout: currentLayout,
-    async onExport({ blob, filename }) {
-      revokeExportUrl();
-      const url = URL.createObjectURL(blob);
-      exportObjectUrl = url;
-      let dims = '';
-      try {
-        const bitmap = await createImageBitmap(blob);
-        dims = `${bitmap.width} × ${bitmap.height} · `;
-        bitmap.close();
-      } catch {
-        // Ignore dimension decode failures.
-      }
-      exportThumb.src = url;
-      exportDetails.textContent = `${filename} · ${dims}${formatBytes(blob.size)}`;
-      exportDownload.href = url;
-      exportDownload.download = filename;
-      exportBanner.hidden = false;
-    },
+    ...(currentMode === 'crop' ? cropDialogOptions : { layout: currentLayout }),
+    onExport: showExport,
   });
   editor = instance;
-  syncPlaygroundButtons();
+  syncPlaygroundControls();
   void loadActiveSample(instance);
+}
+
+function setMode(next: EditorMode): void {
+  if (next === currentMode) return;
+  currentMode = next;
+  mountPlayground();
+}
+
+for (const button of modeButtons) {
+  button.addEventListener('click', () => setMode(button.dataset.modeChoice as EditorMode));
+}
+
+// Links such as "Try it in the playground" switch the mode before the page scrolls.
+for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-playground-mode]')) {
+  link.addEventListener('click', () => setMode(link.dataset.playgroundMode as EditorMode));
 }
 
 for (const button of layoutButtons) {
@@ -195,22 +256,22 @@ for (const button of layoutButtons) {
 
 for (const button of sampleButtons) {
   button.addEventListener('click', () => {
-    const next = button.dataset.sampleChoice as SampleKey;
-    currentSample = next;
-    syncPlaygroundButtons();
+    currentSample = button.dataset.sampleChoice as SampleKey;
+    syncPlaygroundControls();
     if (editor) void loadActiveSample(editor);
   });
 }
 
-exportDismiss.addEventListener('click', () => {
-  exportBanner.hidden = true;
-  revokeExportUrl();
+// A click on the backdrop lands on the dialog element itself.
+exportDialog.addEventListener('click', (event) => {
+  if (event.target === exportDialog) exportDialog.close();
 });
 
 mountPlayground();
 
 // Sticky TOC scroll spy
-const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('[data-toc] a')];
+const tocNav = document.querySelector<HTMLElement>('[data-toc]')!;
+const tocLinks = [...tocNav.querySelectorAll<HTMLAnchorElement>('a')];
 const sections = tocLinks
   .map((link) => document.querySelector<HTMLElement>(link.getAttribute('href')!))
   .filter((section): section is HTMLElement => section !== null);
@@ -224,7 +285,15 @@ if ('IntersectionObserver' in window && sections.length > 0) {
       if (!visible) return;
       const id = `#${visible.target.id}`;
       for (const link of tocLinks) {
-        link.setAttribute('aria-current', String(link.getAttribute('href') === id));
+        const current = link.getAttribute('href') === id;
+        link.setAttribute('aria-current', String(current));
+        // On narrow screens the TOC is a horizontal strip: keep the current link in view.
+        if (current && tocNav.scrollWidth > tocNav.clientWidth) {
+          const navBox = tocNav.getBoundingClientRect();
+          const linkBox = link.getBoundingClientRect();
+          const left = tocNav.scrollLeft + linkBox.left - navBox.left - (navBox.width - linkBox.width) / 2;
+          tocNav.scrollTo({ left, behavior: 'smooth' });
+        }
       }
     },
     { rootMargin: '-84px 0px -65% 0px', threshold: 0 },

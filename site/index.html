@@ -33,6 +33,7 @@
         "programmingLanguage": "TypeScript",
         "runtimePlatform": "Web browser",
         "license": "https://opensource.org/licenses/MIT",
+        "version": "__QUADRO_VERSION__",
         "keywords": "image editor, photo editor, image cropper, JavaScript, TypeScript, React, Vue, Svelte",
         "author": { "@type": "Organization", "name": "onwrite", "url": "https://onwrite.app" }
       }
@@ -55,12 +56,13 @@
             <path d="M9.5 21.5l4.8-4.8 3.2 3.2 2.2-2.2 3 3.8" fill="none" stroke="#f4f3f8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <span class="brand-name">Quadro</span>
-          <span class="brand-version">v0.3.2</span>
+          <span class="brand-version">v__QUADRO_VERSION__</span>
         </a>
 
         <nav class="topnav" aria-label="Primary">
           <a href="#playground">Playground</a>
           <a href="#quickstart">Quick Start</a>
+          <a href="#dialogs">Dialogs</a>
           <a href="#api">API</a>
           <a href="#packages">Core &amp; Browser</a>
           <a href="#requirements">Requirements</a>
@@ -99,11 +101,11 @@
           <div class="hero-cta">
             <div class="install-box" role="group" aria-label="Install command">
               <div class="pm-tabs" role="tablist" aria-label="Package manager">
-                <button type="button" role="tab" data-pm="pnpm" aria-selected="true">pnpm</button>
-                <button type="button" role="tab" data-pm="npm" aria-selected="false">npm</button>
-                <button type="button" role="tab" data-pm="yarn" aria-selected="false">yarn</button>
+                <button type="button" role="tab" data-pm="pnpm" aria-selected="true" aria-controls="install-cmd">pnpm</button>
+                <button type="button" role="tab" data-pm="npm" aria-selected="false" aria-controls="install-cmd">npm</button>
+                <button type="button" role="tab" data-pm="yarn" aria-selected="false" aria-controls="install-cmd">yarn</button>
               </div>
-              <code class="install-cmd" data-install-cmd>pnpm add @onwrite/quadro</code>
+              <code class="install-cmd" id="install-cmd" role="tabpanel" data-install-cmd>pnpm add @onwrite/quadro</code>
               <button type="button" class="copy-btn" data-copy-install aria-label="Copy install command">Copy</button>
             </div>
             <a class="primary-btn" href="#quickstart">Read the docs</a>
@@ -112,7 +114,14 @@
 
         <section id="playground" class="container playground-section" aria-label="Interactive playground">
           <div class="playground-bar">
-            <div class="playground-group playground-group-layout">
+            <div class="playground-group">
+              <span class="bar-label">Mode</span>
+              <div class="segmented" role="group" aria-label="Editor mode">
+                <button type="button" data-mode-choice="full" aria-pressed="true">Full editor</button>
+                <button type="button" data-mode-choice="crop" aria-pressed="false">Crop dialog</button>
+              </div>
+            </div>
+            <div class="playground-group playground-group-layout" data-layout-group>
               <span class="bar-label">Layout</span>
               <div class="segmented" role="group" aria-label="Desktop layout">
                 <button type="button" data-layout-choice="panel" aria-pressed="true">Panel</button>
@@ -128,24 +137,34 @@
                 <button type="button" data-sample-choice="sunset-lake" aria-pressed="false">Sunset</button>
               </div>
             </div>
-            <p class="playground-tip">Try editing below, then press <strong>Done</strong> to test <code>onExport</code>.</p>
+            <p class="playground-tip" data-mode-tip="full">Press <strong>Done</strong> to see what <code>onExport</code> gets.</p>
+            <p class="playground-tip" data-mode-tip="crop" hidden>
+              <code>cropOnly</code> with custom <code>cropPresets</code> and <code>labels</code>.
+              <a href="#crop-dialog">See the code</a>
+            </p>
           </div>
 
-          <div class="editor-frame">
+          <div class="editor-frame" data-editor-frame data-mode="full">
             <div id="live-editor" class="live-editor"></div>
           </div>
 
-          <div class="export-result" data-export-result hidden aria-live="polite">
-            <img class="export-thumb" data-export-thumb alt="Exported PNG preview" />
-            <div class="export-meta">
-              <strong>Exported via <code>onExport</code></strong>
-              <span data-export-details></span>
+          <dialog class="export-dialog" data-export-dialog aria-labelledby="export-title">
+            <div class="export-head">
+              <h2 id="export-title"><code>onExport</code> received a PNG</h2>
             </div>
+            <div class="export-preview">
+              <img data-export-image alt="The exported PNG" />
+            </div>
+            <dl class="export-info">
+              <div><dt><code>result.filename</code></dt><dd data-export-filename></dd></div>
+              <div><dt><code>result.blob</code></dt><dd data-export-blob></dd></div>
+              <div><dt>Dimensions</dt><dd data-export-pixels></dd></div>
+            </dl>
             <div class="export-actions">
+              <form method="dialog"><button type="submit" class="ghost-btn small">Close</button></form>
               <a class="primary-btn small" data-export-download download>Download PNG</a>
-              <button type="button" class="ghost-btn small" data-export-dismiss>Dismiss</button>
             </div>
-          </div>
+          </dialog>
         </section>
       </section>
 
@@ -164,8 +183,8 @@
             <p>Freehand marker drawing with a live circular brush cursor, rectangles, lines, direct on-image text, and full undo/redo.</p>
           </li>
           <li class="card">
-            <h3>Two Desktop Layouts</h3>
-            <p>Choose <code>panel</code> (default card sidebar) or <code>stage</code> (left rail + bottom strip). Adapts cleanly down to 320px containers.</p>
+            <h3>Layouts &amp; Dialogs</h3>
+            <p><code>panel</code> or <code>stage</code> on desktop and a compact layout down to 320px. <code>cropOnly</code> makes a crop step for uploads, <code>onClose</code> fits a full-screen dialog, and <code>labels</code> translates every string.</p>
           </li>
           <li class="card">
             <h3>Shadow DOM Isolated</h3>
@@ -184,6 +203,7 @@
           <nav data-toc>
             <a href="#quickstart">Quick Start</a>
             <a href="#frameworks">Framework Integration</a>
+            <a href="#dialogs">Dialogs</a>
             <a href="#api">Editor API</a>
             <a href="#tools">Tools &amp; Shortcuts</a>
             <a href="#packages">Core &amp; Browser SDKs</a>
@@ -218,7 +238,7 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <strong>Quadro</strong>
-          <span>by <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a> · MIT License · v0.3.2</span>
+          <span>by <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a> · MIT License · v__QUADRO_VERSION__</span>
         </div>
         <div class="footer-links">
           <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a>

@@ -561,23 +561,23 @@ pre code {
   color: var(--text-strong);
 }
 
+/* The frame shrinks to the image, so a height-limited image leaves no bars beside it. */
 .export-preview {
-  display: flex;
-  justify-content: center;
+  align-self: center;
+  max-width: calc(100% - 40px);
   min-height: 0;
   margin: 0 20px;
   border-radius: var(--r-md);
   border: 1px solid var(--line);
   overflow: hidden;
-  /* A checkerboard shows any transparency in the PNG. */
-  background: repeating-conic-gradient(#26262c 0 25%, #1f1f24 0 50%) 0 0 / 16px 16px;
 }
 
 .export-preview img {
   display: block;
   max-width: 100%;
   max-height: min(52vh, 480px);
-  object-fit: contain;
+  /* Shows through only where the PNG is transparent. */
+  background: repeating-conic-gradient(#26262c 0 25%, #1f1f24 0 50%) 0 0 / 16px 16px;
 }
 
 .export-info {

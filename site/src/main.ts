@@ -11,7 +11,7 @@ type LayoutMode = 'panel' | 'stage';
 type EditorMode = 'full' | 'crop';
 type SampleKey = 'northern-lights' | 'mountain-lake' | 'alpine-lake' | 'sunset-lake';
 
-// The file name becomes the export's suggested name, e.g. northern-lights-edited.png.
+// The file name becomes the export's suggested name, e.g. alpine-lake-edited.png.
 const samples: Record<SampleKey, { file: string; url: string }> = {
   'northern-lights': { file: 'northern-lights.jpg', url: northernLightsUrl },
   'mountain-lake': { file: 'zermatt.jpg', url: mountainLakeUrl },
@@ -160,7 +160,7 @@ const exportDownload = document.querySelector<HTMLAnchorElement>('[data-export-d
 
 let currentMode: EditorMode = 'full';
 let currentLayout: LayoutMode = new URLSearchParams(location.search).get('layout') === 'stage' ? 'stage' : 'panel';
-let currentSample: SampleKey = 'northern-lights';
+let currentSample: SampleKey = 'alpine-lake';
 let editor: ImageEditor | null = null;
 // One export URL stays alive so Download works after the dialog closes.
 let exportObjectUrl: string | null = null;

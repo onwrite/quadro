@@ -85,17 +85,17 @@
       <section class="hero">
         <div class="container hero-header">
           <div class="eyebrow">
-            <span>Built by <a class="eyebrow-brand" href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a></span>
-            <span class="dot" aria-hidden="true"></span>
             <span>MIT License</span>
+            <span class="dot" aria-hidden="true"></span>
+            <span>TypeScript</span>
             <span class="dot" aria-hidden="true"></span>
             <span>Zero core deps</span>
           </div>
-          <h1>An embeddable image editor for the web.</h1>
+          <h1>A drop-in image editor for any web app.</h1>
           <p class="hero-lead">
             Quadro by <a class="inline-brand" href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite</a>
-            adds a fast photo editor to any web app with one function call: crop, adjust,
-            filter, draw, and export full-resolution PNGs.
+            takes one function call to set up. Your users crop, adjust, filter, and draw;
+            your app gets a full-resolution PNG.
           </p>
           <div class="hero-cta">
             <div class="install-box" role="group" aria-label="Install command">
@@ -130,9 +130,9 @@
             <div class="playground-group">
               <span class="bar-label">Sample photo</span>
               <div class="segmented" role="group" aria-label="Sample photo">
-                <button type="button" data-sample-choice="northern-lights" aria-pressed="true">Northern lights</button>
+                <button type="button" data-sample-choice="alpine-lake" aria-pressed="true">Alpine lake</button>
+                <button type="button" data-sample-choice="northern-lights" aria-pressed="false">Northern lights</button>
                 <button type="button" data-sample-choice="mountain-lake" aria-pressed="false">Zermatt</button>
-                <button type="button" data-sample-choice="alpine-lake" aria-pressed="false">Alpine lake</button>
                 <button type="button" data-sample-choice="sunset-lake" aria-pressed="false">Sunset</button>
               </div>
             </div>
@@ -167,7 +167,8 @@
         </section>
       </section>
 
-      <section class="container features" aria-label="Why Quadro">
+      <section class="container features" aria-labelledby="why-quadro">
+        <h2 class="section-title" id="why-quadro">Why Quadro</h2>
         <ul class="feature-grid">
           <li class="card">
             <span class="card-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8l-4 4l4 4" /><path d="M17 8l4 4l-4 4" /><path d="M14 4l-4 16" /></svg></span>
@@ -212,13 +213,10 @@
       <section class="container onwrite-section" aria-label="About onwrite">
         <div class="onwrite-banner">
           <div class="onwrite-copy">
-            <span class="onwrite-eyebrow">Built by onwrite</span>
-            <h2>Open-source craft from the team behind onwrite.app</h2>
+            <h2>Built by onwrite</h2>
             <p>
-              Quadro is designed, built, and maintained by
-              <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a>.
-              We build fast, thoughtful writing, media, and publishing tools for the modern web—and
-              open-source the building blocks that power them.
+              We build fast, thoughtful writing, media, and publishing tools for the modern web, and
+              open-source the building blocks behind them. Quadro is one of them.
             </p>
           </div>
           <div class="onwrite-actions">
@@ -233,10 +231,9 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <strong>Quadro</strong>
-          <span>by <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a> · MIT License · v__QUADRO_VERSION__</span>
+          <span>by <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a> · v__QUADRO_VERSION__</span>
         </div>
         <div class="footer-links">
-          <a href="https://onwrite.app" target="_blank" rel="noreferrer">onwrite.app</a>
           <a href="https://github.com/onwrite/quadro" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://www.npmjs.com/package/@onwrite/quadro" target="_blank" rel="noreferrer">npm</a>
           <a href="https://github.com/onwrite/quadro/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a>

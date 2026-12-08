@@ -166,15 +166,15 @@ pre code {
   gap: 4px;
   padding: 6px 10px;
   border-radius: var(--r-pill);
-  color: var(--on);
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .onwrite-link:hover {
-  color: var(--on-text);
-  background: var(--on-fill);
+  color: var(--text-strong);
+  background: var(--raised);
 }
 
 .ghost-link {
@@ -242,17 +242,6 @@ pre code {
   height: 3px;
   border-radius: 50%;
   background: var(--line-selected);
-}
-
-.eyebrow-brand {
-  color: var(--on-text);
-  font-weight: 600;
-}
-
-.eyebrow-brand:hover {
-  color: var(--text-strong);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .inline-brand {
@@ -631,6 +620,14 @@ pre code {
   padding: 20px 0 56px;
 }
 
+.section-title {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+}
+
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1007,20 +1004,6 @@ kbd {
 
 .onwrite-copy {
   max-width: 620px;
-}
-
-.onwrite-eyebrow {
-  display: inline-block;
-  margin-bottom: 10px;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
-  background: var(--on-fill);
-  color: var(--on-text);
-  border: 1px solid rgb(169 157 255 / 26%);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
 }
 
 .onwrite-banner h2 {

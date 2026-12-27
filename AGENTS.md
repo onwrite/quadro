@@ -135,7 +135,7 @@ At the maintainer's request on 2026-12-07, 0.2.0 added the crop-dialog options `
 `cropOnly`, and `labels` so onwrite can embed Quadro as its crop-after-upload dialog, and 0.3.0
 added `onClose` so onwrite can open the full editor in a full-screen dialog.
 At the maintainer's request on 2026-12-27, Background (built-in backgrounds behind the image,
-with padding, corners, and shadow) joined the scope for the next release.
+with padding, corners, and shadow) joined the scope as 0.4.0.
 
 Scope:
 
@@ -145,7 +145,7 @@ Scope:
 - Keep API, integration, browser-support, and release documentation accurate.
 - Preserve the MIT project license and third-party notices.
 - Keep `@onwrite/quadro`, `@onwrite/quadro-core`, and `@onwrite/quadro-browser` on the
-  same version (currently `0.3.2`); the release workflow refuses a tag that does not
+  same version (currently `0.4.0`); the release workflow refuses a tag that does not
   match all three.
 
 Do not add editing features, framework adapters, or new dependencies without an

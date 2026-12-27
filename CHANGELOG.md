@@ -1,6 +1,9 @@
 # Quadro changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-27
+
+A Background tool. Editors mounted with `mountEditor` keep working unchanged; the core and browser
+packages have one type change, noted below.
 
 - Background tool: places the image on one of eight built-in backgrounds, with sliders for
   padding, rounded corners, and shadow. The padding enlarges the exported PNG; Resize sets the

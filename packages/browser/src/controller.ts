@@ -1,9 +1,9 @@
 import {
   addAnnotation, createImageDocument, createImageHistory, identityMatrix, invertMatrix, planImageTransform, removeAnnotation,
-  reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageFilter, updateImageGeometry,
+  reorderAnnotation, updateAnnotation, updateImageAdjustments, updateImageBackground, updateImageFilter, updateImageGeometry,
 } from '@onwrite/quadro-core';
 import type {
-  AffineMatrix, Annotation, ImageAdjustments, ImageDocument, ImageFilter, ImageGeometry, Point,
+  AffineMatrix, Annotation, ImageAdjustments, ImageBackground, ImageDocument, ImageFilter, ImageGeometry, Point,
 } from '@onwrite/quadro-core';
 import { neutralEdits } from './adjustments.js';
 import { hitTestAnnotation } from './hit-test.js';
@@ -29,7 +29,7 @@ export interface PreviewOptions extends CanvasRenderOptions {
   /**
    * Shows the whole image as if uncropped and at natural size, keeping orientation, pixel
    * edits, and annotations anchored to their content. `outputToCanvas` then maps that
-   * uncropped output. For crop tools that show the frame over the whole image.
+   * uncropped output, which leaves out any background. For crop tools that show the frame over the whole image.
    */
   readonly uncropped?: boolean;
 }
@@ -48,6 +48,8 @@ export interface EditorController {
   readonly updateAdjustments: (changes: Partial<ImageAdjustments>) => EditorState;
   /** Applies a filter look, or removes it with null, as one undo step or within an active transaction. */
   readonly updateFilter: (filter: ImageFilter | null) => EditorState;
+  /** Places the image on a background, or removes it with null, as one undo step or within an active transaction. */
+  readonly updateBackground: (background: ImageBackground | null) => EditorState;
   /** Annotation commands commit one step, or update a transaction. Nodes are complete replacements. */
   readonly addAnnotation: (annotation: Annotation) => EditorState;
   readonly updateAnnotation: (annotation: Annotation) => EditorState;
@@ -75,7 +77,7 @@ export interface EditorController {
   readonly setPreview: (target: CanvasTarget | null, options?: PreviewOptions) => void;
   /**
    * Draws the current image with another filter look into a small canvas, filling it and centred,
-   * for a filter thumbnail. Uses the current geometry and adjustments and leaves out annotations.
+   * for a filter thumbnail. Uses the current geometry and adjustments and leaves out annotations and any background.
    */
   readonly renderFilterThumbnail: (target: CanvasTarget, filter: ImageFilter | null) => void;
   /** Exports the current document independently of pending preview draws. */
@@ -116,6 +118,8 @@ export function createEditorController(
   }
   const renderer = createCanvasRenderer(history.document.source.id, image);
   let selectedAnnotationId: string | null = null;
+  // Where a transaction's background edits start from, so live values never accumulate rounding.
+  let backgroundBase: ImageDocument | null = null;
   let drag: { annotation: Annotation; origin: Point; canvasToOutput: AffineMatrix } | null = null;
   let state: EditorState = snapshot();
   let disposed = false;
@@ -200,7 +204,7 @@ export function createEditorController(
   function uncropped(document: ImageDocument): ImageDocument {
     if (uncroppedView?.document !== document) {
       const { width, height } = document.source;
-      uncroppedView = { document, shown: updateImageGeometry(document, { crop: { x: 0, y: 0, width, height }, outputSize: null }) };
+      uncroppedView = { document, shown: updateImageGeometry(updateImageBackground(document, null), { crop: { x: 0, y: 0, width, height }, outputSize: null }) };
     }
     return uncroppedView.shown;
   }
@@ -325,6 +329,7 @@ export function createEditorController(
 
   function commit(document: ImageDocument, adjustmentOnly = false): EditorState {
     planImageTransform(document);
+    backgroundBase = null;
     return publish(history.commit(document), adjustmentOnly);
   }
 
@@ -344,6 +349,17 @@ export function createEditorController(
       assertActive();
       assertNoDrag();
       return commit(updateImageFilter(history.document, filter), true);
+    },
+    updateBackground(background: ImageBackground | null): EditorState {
+      assertActive();
+      assertNoDrag();
+      const base = backgroundBase ?? history.document;
+      const document = updateImageBackground(base, background);
+      planImageTransform(document);
+      // Subscribers can edit during publishing, so remember the base first.
+      const committed = history.commit(document);
+      backgroundBase = history.isTransactionActive ? base : null;
+      return publish(committed);
     },
     addAnnotation(annotation: Annotation): EditorState {
       assertActive();
@@ -418,17 +434,20 @@ export function createEditorController(
     },
     beginTransaction(): EditorState {
       assertActive();
+      backgroundBase = null;
       return publish(history.beginTransaction());
     },
     commitTransaction(): EditorState {
       assertActive();
       const document = history.commitTransaction();
+      backgroundBase = null;
       drag = null;
       return publish(document);
     },
     cancelTransaction(): EditorState {
       assertActive();
       const document = history.cancelTransaction();
+      backgroundBase = null;
       drag = null;
       return publish(document);
     },
@@ -454,7 +473,7 @@ export function createEditorController(
     },
     renderFilterThumbnail(target: CanvasTarget, filter: ImageFilter | null): void {
       assertActive();
-      const document = { ...history.document, filter, annotations: [] };
+      const document = updateImageBackground({ ...history.document, filter, annotations: [] }, null);
       const { width, height } = planImageTransform(document).outputSize;
       const scale = Math.max(target.width / width, target.height / height);
       thumbnailRenderer ??= createInteractiveRenderer(document.source.id, image);

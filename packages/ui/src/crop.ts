@@ -1,5 +1,5 @@
 import {
-  identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect, updateImageGeometry,
+  identityMatrix, intersectRects, invertMatrix, multiplyMatrices, planImageTransform, transformRect, updateImageBackground, updateImageGeometry,
 } from '@onwrite/quadro-core';
 import type { AffineMatrix, ImageDocument, Rect, Size } from '@onwrite/quadro-core';
 
@@ -41,11 +41,11 @@ const arrowKeys: ReadonlyMap<string, readonly [number, number]> = new Map([
   ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
 ]);
 
-/** The whole image, uncropped and at natural size, as the crop tool shows it. Matches the
+/** The whole image, uncropped, at natural size, and without a background, as the crop tool shows it. Matches the
  * controller's `uncropped` preview. */
 export function uncroppedDocument(document: ImageDocument): ImageDocument {
   const { width, height } = document.source;
-  return updateImageGeometry(document, { crop: { x: 0, y: 0, width, height }, outputSize: null });
+  return updateImageGeometry(updateImageBackground(document, null), { crop: { x: 0, y: 0, width, height }, outputSize: null });
 }
 
 /**
@@ -54,7 +54,7 @@ export function uncroppedDocument(document: ImageDocument): ImageDocument {
  * calls `begin` again with the updated document.
  */
 export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | null) => void, onError: (error: unknown) => void,
-  onCommit: (sourceRect: Rect, rect: Rect) => void, invalidCrop: () => string) {
+  onCommit: (sourceRect: Rect) => void, invalidCrop: () => string) {
   svg.innerHTML = `<rect width="100%" height="100%" fill="transparent" />
     <path data-crop-shade fill="#121216cc" fill-rule="evenodd" pointer-events="none" />
     <rect data-crop-frame fill="transparent" stroke="white" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -201,7 +201,7 @@ export function createCropOverlay(svg: SVGSVGElement, onChange: (rect: Rect | nu
 
   function commit(): void {
     if (!rect || !initial || sameRect(rect, initial)) return;
-    try { onCommit(sourceRectOf(rect), rect); } catch (error) { onError(error); }
+    try { onCommit(sourceRectOf(rect)); } catch (error) { onError(error); }
   }
 
   /** Cancels a pointer or keyboard gesture, restoring the frame it started from. */

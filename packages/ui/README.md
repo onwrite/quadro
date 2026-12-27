@@ -97,7 +97,7 @@ the frame to it at once, as one undo step, and later drags and resizes keep it.
 `cropOnly: true` turns the editor into a cropper for a dialog: the top bar keeps Revert,
 the image name and size where they fit, Undo/Redo, and Done; below the image, one strip holds
 rotate left/right, flip horizontal/vertical, and the crop presets. There is no tool rail,
-Finetune, Filters, Annotate, Resize, Open, Compare original, or zoom, and the crop fields are
+Finetune, Filters, Background, Annotate, Resize, Open, Compare original, or zoom, and the crop fields are
 not shown. Dropping or pasting a file does not open it: the host loads images with `loadImage`.
 The layout is the same at every width, and its minimum height is 360px, so it fits a dialog on
 a 390 × 844 phone or a short desktop window. `layout` has no effect.
@@ -195,6 +195,7 @@ readers use instead of the text), and `doneTitle` (its tooltip). Replace all thr
 | `crop` | Crop |
 | `finetune` | Finetune |
 | `filters` | Filters |
+| `background` | Background |
 | `annotate` | Annotate |
 | `resize` | Resize |
 
@@ -285,6 +286,29 @@ readers use instead of the text), and `doneTitle` (its tooltip). Replace all thr
 | `lookMono` | Mono |
 | `lookNoir` | Noir |
 | `lookDramatic` | Dramatic |
+
+**Background**
+
+| Key | English |
+| --- | --- |
+| `backgrounds` | Backgrounds |
+| `backgroundSettings` | Background settings |
+| `padding` | Padding |
+| `corners` | Corners |
+| `shadow` | Shadow |
+| `noBackground` | No background |
+| `paddingValue` | {percent}% padding |
+| `cornersValue` | {percent}% corner radius |
+| `shadowValue` | {percent}% shadow |
+| `backgroundNone` | None |
+| `backgroundCobalt` | Cobalt |
+| `backgroundAurora` | Aurora |
+| `backgroundViolet` | Violet |
+| `backgroundSunset` | Sunset |
+| `backgroundPeach` | Peach |
+| `backgroundMint` | Mint |
+| `backgroundGraphite` | Graphite |
+| `backgroundPaper` | Paper |
 
 **Annotate**
 
@@ -399,6 +423,8 @@ readers use instead of the text), and `doneTitle` (its tooltip). Replace all thr
 | `adjustmentCanceled` | {name} canceled. |
 | `filterApplied` | {name} filter applied. |
 | `filterRemoved` | Filter removed. |
+| `backgroundApplied` | {name} background applied. |
+| `backgroundRemoved` | Background removed. |
 | `typeOnImage` | Type on the image. Enter keeps your text; Escape cancels typing. Drag text to move it. |
 | `drawLine` | Drag empty image space to draw a line, or drag annotations to move them. Escape stops drawing. |
 | `drawRectangle` | Drag empty image space to draw a rectangle, or drag annotations to move them. Escape stops drawing. |
@@ -429,7 +455,7 @@ remains owned by the caller. Original image pixels, document state, viewport map
 and selection follow the existing SDK's ownership rules.
 
 Included controls cover file loading, crop with aspect-ratio presets, quarter-turn rotation, flips, output size,
-exposure/brightness/contrast/saturation, filter looks with strength, freehand marker/rectangle/line/text annotations, selection, dragging,
+exposure/brightness/contrast/saturation, filter looks with strength, backgrounds with padding, rounded corners, and shadow, freehand marker/rectangle/line/text annotations, selection, dragging,
 rectangle resizing, compare original, zoom and zoomed panning, undo/redo, revert, and PNG export. Demo branding, sample imagery,
 and saving are host responsibilities. Framework adapters and theme configuration
 are outside this first UI package.
@@ -437,7 +463,8 @@ are outside this first UI package.
 ## Tool layout
 
 An opened image starts in Crop, with its handles ready; Finetune contains brightness, contrast,
-saturation, and exposure; Filters contains the looks and their strength; Annotate contains
+saturation, and exposure; Filters contains the looks and their strength; Background contains
+the backgrounds with their padding, corners, and shadow; Annotate contains
 shape and selection controls; Resize contains output dimensions. The selected tool uses `aria-pressed`; only its panel is visible.
 There are no per-tool Apply or Cancel buttons.
 
@@ -445,7 +472,7 @@ At container widths of 900px and above, the layout follows the `layout` option. 
 `'stage'`, tool buttons stack in a labelled column left of the image and the active tool's
 controls sit in a fixed-height strip under it, so the image keeps one size across tools;
 Crop's rotate and flip sit in that strip with its presets. With `'panel'`, the default, the image sits on the left and a 320px panel
-sits on the right, under Done. The five tools are tabs on a card at the top of the panel,
+sits on the right, under Done. The six tools are tabs on a card at the top of the panel,
 and the active tool's controls show below on cards, all at once, scrolling if they do not
 fit. Finetune shows all four sliders with signed values and individual undoable reset
 buttons; neutral values disable their reset. Crop shows aspect-ratio presets and X, Y, width, and height
@@ -455,11 +482,12 @@ with the active tool or selected object's style controls: a circular line-color 
 line-width dropdown, and fill controls for rectangles, or text, size, and color for text.
 Resize shows inline width and height fields with an aspect lock, auto-applying valid dimensions
 with a live scale badge and a top-bar Natural size reset button. Filters shows Strength, disabled and showing a dash while no look
-is applied, above a grid of look thumbnails. The image area keeps one size across tools.
+is applied, above a grid of look thumbnails. Background shows Padding, Corners, and Shadow above a grid of backgrounds. The image area keeps one size across tools.
 The top bar holds Open (or Close, with `onClose`), Revert, Compare original, history, zoom (plus Natural size while in Resize), and Done.
 Below 900px, controls use the compact bottom layout. Finetune uses adjustment tabs
 to reveal a slider with its reset button. Filters shows the strength slider
-beside or above a horizontally scrolling strip of looks.
+beside or above a horizontally scrolling strip of looks, and Background its three sliders
+above a strip of backgrounds.
 The same inputs and document state persist when the container crosses the breakpoint.
 
 Moving a slider previews immediately.
@@ -477,6 +505,14 @@ change. Choosing a look is one undo step, and a new look keeps the current stren
 looks compare like with like; after 0% it starts at 100%, since a look at 0% shows nothing. Original removes the filter. Strength runs from 0% to
 100% and follows the same slider gestures as Finetune. A look applies before Finetune,
 so Finetune adjusts the filtered image.
+
+Background places the image on one of eight built-in backgrounds: Cobalt, Aurora, Violet, Sunset, Peach, Mint, Graphite, and Paper. None
+removes it. The first choice starts with 10% padding, 2% corners, and a 50%
+shadow; another background keeps the current settings. Padding and Corners run from 0% to 50% of the
+image's shorter side and Shadow from 0% to 100%, with the same slider gestures as Finetune. The
+padding enlarges the exported image, and Resize sets the final size, background included. Crop shows and
+crops the image alone, and the background returns around the result. Annotations stay within
+the image.
 
 Exposure uses a −2.00 to +2.00 EV (stops) scale, with 0.00 unchanged and 0.01-stop
 steps. Positive values use smooth highlight roll-off, with bright colours fading toward

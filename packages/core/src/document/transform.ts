@@ -38,22 +38,25 @@ function imageRotation(radians: number): AffineMatrix {
 }
 
 /**
- * Derives crop → flips → rotation → resize without changing document state.
+ * Derives crop → flips → rotation → background padding → resize without changing document state.
  * Natural output dimensions round up to whole pixels without rescaling content.
- * Explicit outputSize scales the rotated bounds independently on each axis.
+ * Explicit outputSize scales the padded bounds independently on each axis.
  * Validates restored plain documents; throws if geometry has no finite inverse.
  */
 export function planImageTransform(document: ImageDocument): ImageTransformPlan {
-  const { geometry } = copyImageDocument(document);
+  const { geometry, background } = copyImageDocument(document);
   const { crop } = geometry;
   const orientation = multiplyMatrices(
     imageRotation(geometry.rotation),
     scaleMatrix(geometry.flipX ? -1 : 1, geometry.flipY ? -1 : 1),
   );
   const bounds = transformRect({ x: 0, y: 0, width: crop.width, height: crop.height }, orientation);
+  // Whole-pixel padding keeps an unresized image on the output's pixel grid.
+  const padding = background === null ? 0 : Math.round(background.padding * Math.min(bounds.width, bounds.height));
+  const natural = { width: bounds.width + 2 * padding, height: bounds.height + 2 * padding };
   const outputSize = geometry.outputSize ?? {
-    width: Math.ceil(bounds.width),
-    height: Math.ceil(bounds.height),
+    width: Math.ceil(natural.width),
+    height: Math.ceil(natural.height),
   };
   if (
     !Number.isSafeInteger(outputSize.width) || outputSize.width <= 0 ||
@@ -63,11 +66,11 @@ export function planImageTransform(document: ImageDocument): ImageTransformPlan 
   }
   const resize = geometry.outputSize === null
     ? scaleMatrix(1)
-    : scaleMatrix(outputSize.width / bounds.width, outputSize.height / bounds.height);
+    : scaleMatrix(outputSize.width / natural.width, outputSize.height / natural.height);
   const sourceToOutput = multiplyMatrices(
     resize,
     multiplyMatrices(
-      translationMatrix(-bounds.x, -bounds.y),
+      translationMatrix(padding - bounds.x, padding - bounds.y),
       multiplyMatrices(orientation, translationMatrix(-crop.x, -crop.y)),
     ),
   );

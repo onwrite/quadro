@@ -7,6 +7,7 @@ import {
   planImageTransform,
   updateImageGeometry,
   updateImageAdjustments,
+  updateImageBackground,
   updateImageFilter,
 } from '../src/index.js';
 import type { ImageDocument, ImageGeometry } from '../src/index.js';
@@ -50,6 +51,21 @@ describe('image history', () => {
     expect(history.redo()).toBe(faded);
     expect(history.commit(updateImageFilter(faded, null))).not.toBe(faded);
     expect(history.undo()).toBe(faded);
+  });
+
+  it('records each background setting as an edit and ignores identical backgrounds', () => {
+    const original = createImageDocument({ id: 'original', width: 400, height: 300 });
+    const history = createImageHistory(original);
+    const background = { name: 'cobalt' as const, padding: 0.1, cornerRadius: 0.02, shadow: 0.5 };
+    history.commit(updateImageBackground(original, background));
+    for (const patch of [{ name: 'mint' as const }, { padding: 0.2 }, { cornerRadius: 0.1 }, { shadow: 1 }]) {
+      const current = history.document;
+      const next = updateImageBackground(current, { ...current.background!, ...patch });
+      expect(history.commit(next)).not.toBe(current);
+      expect(history.commit(next)).toBe(history.document);
+      expect(history.undo()).toBe(current);
+      history.redo();
+    }
   });
 
   it('walks backwards and forwards through complete edit snapshots in order', () => {

@@ -88,20 +88,24 @@ positive area and lie completely within the original source.
 | `ImageAdjustments` | Source-image exposure in stops (−2 to +2, 0 unchanged), plus brightness, contrast, and saturation factors (0 to 2, 1 unchanged). |
 | `ImageFilter` | A built-in look `{ name, strength }`: `name` is an `ImageFilterName` and `strength` runs from 0 (unchanged) to 1 (the full look). |
 | `imageFilterNames` | The built-in looks in display order: `vivid`, `warm`, `cool`, `fade`, `film`, `mono`, `noir`, `dramatic`. |
-| `ImageDocument` | `{ source, geometry, adjustments, filter, annotations }`; serializable state without image handles or viewport state. `filter` is an `ImageFilter` or `null`. |
+| `ImageBackground` | A built-in background `{ name, padding, cornerRadius, shadow }` behind the image. `padding` and `cornerRadius` are fractions of the image's shorter side (0 to 0.5); `shadow` runs from 0 (none) to 1. |
+| `imageBackgroundNames` | The built-in backgrounds in display order: `cobalt`, `aurora`, `violet`, `sunset`, `peach`, `mint`, `graphite`, `paper`. |
+| `ImageDocument` | `{ source, geometry, adjustments, filter, background, annotations }`; serializable state without image handles or viewport state. `filter` is an `ImageFilter` or `null`, and `background` an `ImageBackground` or `null`. |
 | `ImageTransformPlan` | Sampled `sourceRect`, integer `outputSize`, `sourceToOutput`, and `outputToSource`. |
-| `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, no filter, and an empty scene. Copies caller-owned objects. |
+| `createImageDocument(source, geometry = {}, annotations = [])` | Validated immutable snapshot; defaults to the full untransformed image, neutral adjustments, no filter, no background, and an empty scene. Copies caller-owned objects. |
 | `updateImageGeometry(document, changes)` | New validated snapshot; supplied geometry fields replace complete fields. Remaps annotation transforms to preserve source anchoring. |
 | `updateImageAdjustments(document, changes)` | New validated snapshot with supplied pixel edits. Geometry, annotation coordinates, and paint values are preserved. |
 | `updateImageFilter(document, filter)` | New validated snapshot with the filter look replaced, or removed with `null`. Everything else is preserved. |
-| `planImageTransform(document)` | Pure derived geometry for crop → source-axis flips → rotation → resize. |
+| `updateImageBackground(document, background)` | New validated snapshot with the background replaced, or removed with `null`. Annotations stay on the image, and an explicit `outputSize` keeps its scale, so it changes with the padding. |
+| `planImageTransform(document)` | Pure derived geometry for crop → source-axis flips → rotation → background padding → resize. |
 
 Rotation occurs after cropping and flipping. Rotated bounds are rebased to a top-left
 output origin. Quarter turns within machine roundoff use exact matrix coefficients
 to avoid extra pixels. At natural scale, canvas dimensions round up to whole
 pixels and content keeps its scale; there can be a subpixel margin at the right and
-bottom. An explicit output size scales the rotated bounds independently along each
-axis, so it can change the aspect ratio. Set `outputSize: null` to restore natural scale.
+bottom. A background adds its padding, rounded to whole pixels, on every side. An explicit
+output size is the final size, background included; it scales the padded bounds independently
+along each axis, so it can change the aspect ratio. Set `outputSize: null` to restore natural scale.
 
 Document creation and updates reject invalid numeric values with `RangeError`, and
 invalid source identifiers or flip flags with `TypeError`. Planning also rejects
@@ -112,11 +116,12 @@ resource/rendering boundary.
 Defaults apply only during document creation. Planning and updates require complete
 document geometry and reject omitted fields in restored snapshots. Legacy documents
 without an `annotations` field restore an empty scene, those without `adjustments`
-restore neutral adjustments, and those without `filter` restore no filter. Older snapshots restore neutral contrast, saturation, and exposure
+restore neutral adjustments, and those without `filter` or `background` restore none. Older snapshots restore neutral contrast, saturation, and exposure
 when those fields are absent.
 Missing brightness in a supplied adjustment object, explicitly invalid adjustment values,
 and malformed scenes are rejected. Every returned snapshot includes all four adjustments.
-An unknown filter name is rejected with `TypeError`, and a strength outside 0–1 with `RangeError`.
+Unknown filter and background names are rejected with `TypeError`, and a strength or background
+setting outside its range with `RangeError`.
 
 Exposure applies first in linear RGB. Its −2 to +2 range is measured in stops,
 with 0 unchanged. Negative stops multiply light by `2^exposure`; positive stops

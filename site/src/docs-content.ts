@@ -446,6 +446,10 @@ async function editImage(file: File) {
           <td>Eight built-in color recipes (<code>Vivid</code>, <code>Warm</code>, <code>Cool</code>, <code>Fade</code>, <code>Film</code>, <code>Mono</code>, <code>Noir</code>, <code>Dramatic</code>) with adjustable 0–100% strength and live thumbnails, applied before Finetune.</td>
         </tr>
         <tr>
+          <td><strong>Background</strong></td>
+          <td>Eight built-in backgrounds (<code>Cobalt</code>, <code>Aurora</code>, <code>Violet</code>, <code>Sunset</code>, <code>Peach</code>, <code>Mint</code>, <code>Graphite</code>, <code>Paper</code>) behind the image, with sliders for padding, rounded corners, and shadow.</td>
+        </tr>
+        <tr>
           <td><strong>Annotate</strong></td>
           <td>Defaults to <strong>Marker</strong> freehand drawing (with a live circular brush cursor), plus <strong>Rectangle</strong>, <strong>Line</strong>, and direct on-image <strong>Text</strong>. Includes a circular <strong>Line color</strong> ring, compact <strong>Line width</strong> selector, HSV/hex/opacity/palette picker, selection, dragging, and floating delete.</td>
         </tr>
@@ -520,11 +524,11 @@ const serialized = JSON.stringify(history.document);`)}
       <tbody>
         <tr>
           <td><code>@onwrite/quadro-core</code></td>
-          <td><code>createImageDocument</code>, <code>updateImageGeometry</code>, <code>updateImageAdjustments</code>, <code>updateImageFilter</code>, <code>imageFilterNames</code>, <code>planImageTransform</code>, <code>addAnnotation</code>, <code>updateAnnotation</code>, <code>removeAnnotation</code>, <code>reorderAnnotation</code>, <code>createImageHistory</code>, matrix &amp; coordinate helpers, and types (<code>ImageDocument</code>, <code>PathAnnotation</code>, <code>RectangleAnnotation</code>, <code>LineAnnotation</code>, <code>TextAnnotation</code>).</td>
+          <td><code>createImageDocument</code>, <code>updateImageGeometry</code>, <code>updateImageAdjustments</code>, <code>updateImageFilter</code>, <code>updateImageBackground</code>, <code>imageFilterNames</code>, <code>imageBackgroundNames</code>, <code>planImageTransform</code>, <code>addAnnotation</code>, <code>updateAnnotation</code>, <code>removeAnnotation</code>, <code>reorderAnnotation</code>, <code>createImageHistory</code>, matrix &amp; coordinate helpers, and types (<code>ImageDocument</code>, <code>PathAnnotation</code>, <code>RectangleAnnotation</code>, <code>LineAnnotation</code>, <code>TextAnnotation</code>).</td>
         </tr>
         <tr>
           <td><code>@onwrite/quadro-browser</code></td>
-          <td><code>createEditorController</code> (state, history, transactions, background worker, filter thumbnails, PNG export), <code>createCanvasRenderer</code> (direct Canvas 2D render &amp; PNG export), <code>hitTestAnnotation</code>, <code>bindAnnotationPointerEvents</code>, <code>measureAnnotationText</code>.</td>
+          <td><code>createEditorController</code> (state, history, transactions, background worker, filter thumbnails, PNG export), <code>createCanvasRenderer</code> (direct Canvas 2D render &amp; PNG export), <code>hitTestAnnotation</code>, <code>bindAnnotationPointerEvents</code>, <code>measureAnnotationText</code>, <code>renderBackgroundThumbnail</code>.</td>
         </tr>
       </tbody>
     </table>

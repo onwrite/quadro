@@ -11,9 +11,11 @@ import {
   translationMatrix,
   updateImageGeometry,
   updateImageAdjustments,
+  updateImageBackground,
   updateImageFilter,
 } from '@onwrite/quadro-core';
 import { createCanvasRenderer } from '../src/index.js';
+import { createInteractiveRenderer } from '../src/renderer.js';
 import type { CanvasTarget } from '../src/index.js';
 
 const red = [255, 0, 0, 255];
@@ -513,6 +515,43 @@ describe('Canvas renderer pixels', () => {
     const preview = canvas(3, 1);
     renderer.render(preview, filtered);
     expect(pixels(await decode(await renderer.exportPng(filtered)))).toEqual(pixels(preview));
+  });
+
+  it('sets the image on a background with padding, rounded corners, and a shadow, the same in preview and PNG', async () => {
+    const { bitmap, renderer, state } = await fixture(100, 80, Array.from({ length: 8000 }, () => red));
+    const plain = updateImageBackground(state, { name: 'paper', padding: 0.25, cornerRadius: 0, shadow: 0 });
+    const at = (target: HTMLCanvasElement, x: number, y: number) => pixels(target)[y * target.width + x]!;
+    const target = canvas(140, 120);
+    renderer.render(target, plain);
+    // 20px of opaque background on every side, then the image's exact pixels.
+    expect(at(target, 20, 20)).toEqual(red);
+    expect(at(target, 119, 99)).toEqual(red);
+    for (const [x, y] of [[0, 0], [139, 119], [19, 60], [120, 60]] as const) {
+      const [r, g, b, a] = at(target, x, y);
+      expect(Math.min(r!, g!, b!)).toBeGreaterThan(200);
+      expect(a).toBe(255);
+    }
+    const below = at(target, 70, 104)[0]!;
+    const styled = updateImageBackground(state, { name: 'paper', padding: 0.25, cornerRadius: 0.25, shadow: 1 });
+    renderer.render(target, styled);
+    expect(at(target, 20, 20)[1]).toBeGreaterThan(80);
+    expect(at(target, 70, 20)).toEqual(red);
+    expect(at(target, 70, 104)[0]).toBeLessThan(below - 20);
+    expect(pixels(await decode(await renderer.exportPng(styled)))).toEqual(pixels(target));
+    // The viewport moves the whole composition, and nothing paints outside the output.
+    const wide = canvas(160, 140);
+    renderer.render(wide, styled, { outputToCanvas: translationMatrix(10, 10) });
+    expect(at(wide, 5, 70)).toEqual([0, 0, 0, 0]);
+    expect(at(wide, 80, 135)).toEqual([0, 0, 0, 0]);
+    expect(at(wide, 80, 70)).toEqual(red);
+    // Adjustment gestures draw through the display-resolution path; it composes alike.
+    const interactive = createInteractiveRenderer('original', bitmap);
+    cleanup.push(() => interactive.dispose());
+    const adjusted = updateImageAdjustments(styled, { brightness: 0.5 });
+    renderer.render(target, adjusted);
+    const live = canvas(140, 120);
+    interactive.render(live, adjusted);
+    expect(pixels(live)).toEqual(pixels(target));
   });
 
   it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {

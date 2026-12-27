@@ -411,8 +411,8 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
 }
 @container (max-width: 800px) {
   .workbench { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: 68px minmax(260px, 1fr) 136px 20px; }
-  .tool-rail { padding: 8px 4px; }
-  .tool-rail button { width: 68px; height: 64px; }
+  .tool-rail { padding: 8px 2px; }
+  .tool-rail button { width: 72px; height: 64px; }
   .toolbar { padding: 0 16px; }
   .image-info { display: none; }
   .stage { margin: 0 12px 0 4px; }
@@ -491,6 +491,8 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .add-tools button svg { width: 14px; height: 14px; }
 }
 @container (max-width: 340px) {
+  /* Wider system fonts need all of the bar's width for six labels. */
+  .tool-rail { gap: 0; padding: 4px 2px; }
   .toolbar { padding: 0 4px; gap: 2px; }
   .open-button, .close-button, .revert-button, .compare-button, .natural-size { width: 25px; height: 26px; }
   .close-button, .revert-button, .compare-button, .natural-size { padding: 3px; }

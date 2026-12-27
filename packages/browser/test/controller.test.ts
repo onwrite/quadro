@@ -84,6 +84,22 @@ function box(id: string): RectangleAnnotation {
 }
 
 describe('Editor controller', () => {
+  it('derives live background values from where the gesture began, so rounding never accumulates', async () => {
+    const { editor } = await fixture();
+    editor.updateGeometry({ outputSize: { width: 801, height: 333 } });
+    const before = editor.state.document;
+    const background = { name: 'mint' as const, cornerRadius: 0, shadow: 0 };
+    editor.beginTransaction();
+    for (let step = 0; step <= 50; step++) editor.updateBackground({ ...background, padding: step / 100 });
+    editor.updateBackground(null);
+    expect(editor.state.document).toEqual(before);
+    editor.updateBackground({ ...background, padding: 0.5 });
+    editor.commitTransaction();
+    // Half the 1px side rounds to 1px all round: 2 × 1 becomes 4 × 3 at the same scale.
+    expect(editor.state.document.geometry.outputSize).toEqual({ width: 1602, height: 999 });
+    expect(editor.undo().document).toEqual(before);
+  });
+
   it('reverts every document edit atomically and restores original pixels without losing undo', async () => {
     const frames = animationFrames();
     const { editor, bitmap } = await fixture();

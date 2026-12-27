@@ -2,8 +2,8 @@ import { icon } from './icons.js';
 import { colorPicker } from './color-picker.js';
 import { escapeHtml, format } from './labels.js';
 import type { ImageEditorLabels } from './labels.js';
-import { imageFilterNames } from '@onwrite/quadro-core';
-import type { ImageFilterName } from '@onwrite/quadro-core';
+import { imageBackgroundNames, imageFilterNames } from '@onwrite/quadro-core';
+import type { ImageBackgroundName, ImageFilterName } from '@onwrite/quadro-core';
 
 type Look = 'original' | ImageFilterName;
 
@@ -14,6 +14,15 @@ export const lookLabels: Record<Look, keyof ImageEditorLabels> = {
 };
 
 const looks: readonly Look[] = ['original', ...imageFilterNames];
+
+type Backdrop = 'none' | ImageBackgroundName;
+
+export const backgroundLabels: Record<Backdrop, keyof ImageEditorLabels> = {
+  none: 'backgroundNone', cobalt: 'backgroundCobalt', aurora: 'backgroundAurora', violet: 'backgroundViolet',
+  sunset: 'backgroundSunset', peach: 'backgroundPeach', mint: 'backgroundMint', graphite: 'backgroundGraphite', paper: 'backgroundPaper',
+};
+
+const backgrounds: readonly Backdrop[] = ['none', ...imageBackgroundNames];
 
 type Adjustment = 'brightness' | 'contrast' | 'saturation' | 'exposure';
 const resetLabels = { brightness: 'resetBrightness', contrast: 'resetContrast', saturation: 'resetSaturation', exposure: 'resetExposure' } as const;
@@ -26,6 +35,11 @@ export function view(t: ImageEditorLabels, presets: readonly CropPresetView[]): 
   const l = Object.fromEntries(Object.entries(t).map(([key, value]) => [key, escapeHtml(value)])) as unknown as ImageEditorLabels;
   // Thumbnails are drawn at twice their 64 × 44 CSS size for sharp high-density screens.
   const lookItem = (look: Look): string => `<button data-look="${look}" class="look-item" type="button" aria-pressed="${look === 'original'}" disabled><canvas data-look-thumb class="look-thumb" width="128" height="88" aria-hidden="true"></canvas><span>${l[lookLabels[look]]}</span></button>`;
+  const backgroundItem = (name: Backdrop): string => `<button data-background="${name}" class="look-item" type="button" aria-pressed="${name === 'none'}" disabled>${name === 'none' ? '<span class="look-thumb no-background" aria-hidden="true"></span>' : '<canvas class="look-thumb" width="128" height="88" aria-hidden="true"></canvas>'}<span>${l[backgroundLabels[name]]}</span></button>`;
+  const backgroundSlider = (key: 'padding' | 'corners' | 'shadow', max: number, step: number): string => `<div class="adjustment-slider">
+          <div class="adjustment-heading"><label class="adjustment-label" for="background-${key}-slider">${l[key]}</label><div class="adjustment-readout"><span data-background-${key}-value class="adjustment-value">—</span></div></div>
+          <input data-background-${key}-slider id="background-${key}-slider" type="range" min="0" max="${max}" step="${step}" value="0" disabled />
+        </div>`;
   const adjustment = (key: Adjustment): string => `<div data-${key}-controls id="${key}-controls" class="adjustment-controls" data-selected="false" role="group" aria-label="${escapeHtml(format(t.adjustmentGroup, { name: t[key] }))}">
     <div class="adjustment-slider">
       <div class="adjustment-heading"><label class="adjustment-label" for="${key}-slider">${l[key]}</label><div class="adjustment-readout"><span data-${key}-value class="adjustment-value">0</span><button data-reset-${key} class="adjustment-reset" type="button" aria-label="${l[resetLabels[key]]}" title="${l[resetLabels[key]]}" disabled>${icon('rotate-2')}</button></div></div>
@@ -62,6 +76,7 @@ export function view(t: ImageEditorLabels, presets: readonly CropPresetView[]): 
     <button data-tool="crop" type="button" aria-pressed="true" aria-controls="crop-panel" disabled>${icon('crop')}<span>${l.crop}</span></button>
     <button data-tool="finetune" type="button" aria-pressed="false" aria-controls="finetune-panel" disabled>${icon('adjustments-horizontal')}<span>${l.finetune}</span></button>
     <button data-tool="filter" type="button" aria-pressed="false" aria-controls="filter-panel" disabled>${icon('filters')}<span>${l.filters}</span></button>
+    <button data-tool="background" type="button" aria-pressed="false" aria-controls="background-panel" disabled>${icon('background')}<span>${l.background}</span></button>
     <button data-tool="annotate" type="button" aria-pressed="false" aria-controls="annotate-panel" disabled>${icon('pencil')}<span>${l.annotate}</span></button>
     <button data-tool="resize" type="button" aria-pressed="false" aria-controls="resize-panel" disabled>${icon('aspect-ratio')}<span>${l.resize}</span></button>
   </nav>
@@ -91,7 +106,15 @@ export function view(t: ImageEditorLabels, presets: readonly CropPresetView[]): 
           </div>
         </div>
       </div>
-      <div class="filter-looks" role="group" aria-label="${l.filterLooks}">${looks.map(lookItem).join('')}</div>
+      <div class="look-strip" role="group" aria-label="${l.filterLooks}">${looks.map(lookItem).join('')}</div>
+    </section>
+    <section data-panel="background" id="background-panel" class="background-panel" aria-label="${l.background}" hidden>
+      <div class="background-settings" role="group" aria-label="${l.backgroundSettings}">
+        ${backgroundSlider('padding', 50, 1)}
+        ${backgroundSlider('corners', 50, 0.5)}
+        ${backgroundSlider('shadow', 100, 1)}
+      </div>
+      <div class="look-strip" role="group" aria-label="${l.backgrounds}">${backgrounds.map(backgroundItem).join('')}</div>
     </section>
     <section data-panel="crop" id="crop-panel" class="crop-panel" aria-label="${l.cropPanel}">
       <div class="geometry-tools" role="group" aria-label="${l.orientation}">${orientation}<span class="divider"></span>${flips}</div>

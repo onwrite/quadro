@@ -145,15 +145,21 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .strength-area { display: contents; }
 .strength-card { flex: 0 0 196px; min-width: 0; }
 .strength-card .adjustment-slider { width: 100%; }
-.filter-looks { display: flex; gap: 4px; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
-.filter-looks::-webkit-scrollbar { display: none; }
-.filter-looks[data-fade-left] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px); mask-image: linear-gradient(to right, transparent, #000 20px); }
-.filter-looks[data-fade-right] { -webkit-mask-image: linear-gradient(to left, transparent, #000 20px); mask-image: linear-gradient(to left, transparent, #000 20px); }
-.filter-looks[data-fade-left][data-fade-right] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+.look-strip { display: flex; gap: 4px; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; }
+.look-strip::-webkit-scrollbar { display: none; }
+.look-strip[data-fade-left] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px); mask-image: linear-gradient(to right, transparent, #000 20px); }
+.look-strip[data-fade-right] { -webkit-mask-image: linear-gradient(to left, transparent, #000 20px); mask-image: linear-gradient(to left, transparent, #000 20px); }
+.look-strip[data-fade-left][data-fade-right] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
 .look-item { flex: 0 0 auto; flex-direction: column; gap: 4px; padding: 4px 4px 2px; border: 0; border-radius: var(--r-md); color: var(--text-muted); font-size: var(--fs-xs); }
 .look-thumb { display: block; width: 64px; height: 44px; border-radius: var(--r-sm); background: var(--raised); }
 .look-item[aria-pressed="true"] { color: var(--text-strong); }
 .look-item[aria-pressed="true"] .look-thumb { outline: 2px solid var(--on); outline-offset: 1px; }
+/* Background: three sliders side by side above a strip of backgrounds. */
+.background-panel { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.background-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; width: min(560px, 100%); }
+.background-settings .adjustment-slider { width: 100%; gap: 0; }
+.background-panel .look-strip { max-width: 100%; }
+.no-background { border: 1px solid var(--line-strong); background: linear-gradient(to top right, transparent calc(50% - 1px), var(--text-faint) calc(50% - 1px), var(--text-faint) calc(50% + 1px), transparent calc(50% + 1px)), var(--raised); }
 .geometry-tools { display: flex; justify-content: center; align-items: center; gap: 4px; }
 .geometry-tools > button { min-height: var(--h-sm); padding: 6px 8px; }
 .divider { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
@@ -285,14 +291,15 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .workbench .stage { grid-column: 1; grid-row: 2 / 4; margin: 8px 20px 0; }
   .workbench .status-bar { grid-column: 1; grid-row: 4; }
   .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; align-items: stretch; gap: 2px; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
-  .workbench .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
+  /* Tabs share the spare room rather than the whole width, so the longest label fits beside short ones. */
+  .workbench .tool-rail button { flex: 1 1 auto; width: auto; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
   .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
   .workbench .tool-rail svg { width: 20px; height: 20px; }
   /* Fields on cards use the editor background, so they read as set into them. */
   .workbench .tool-dock { --raised: var(--bg); grid-column: 2; grid-row: 3 / 5; display: block; min-height: 0; overflow: hidden auto; padding: 12px 20px 20px 0; scrollbar-width: thin; }
   .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; height: auto; max-width: none; padding: 0; }
   .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint, .tune-tabs { display: none; }
-  .tune-controls, .strength-area, .filter-looks, .crop-controls, .add-tools,
+  .tune-controls, .strength-area, .look-strip, .background-settings, .crop-controls, .add-tools,
   .style-card > .annotation-controls, .output-size fieldset { margin: 0; padding: 16px; border: 0; border-radius: var(--r-lg); background: var(--card); }
   .add-tools button, .look-item { position: relative; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); }
   .add-tools button:enabled:hover, .add-tools button:focus-visible,
@@ -308,8 +315,15 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   /* Filters: strength above a grid of looks. */
   .strength-area { display: block; }
   .strength-card { display: flex; align-items: center; width: auto; }
-  .filter-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .look-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .look-item { width: auto; height: auto; flex-direction: column; gap: 5px; padding: 6px 0 7px; }
+  /* Background: one-row sliders above a grid of backgrounds, so both fit at the minimum height. */
+  .background-settings { grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
+  .background-settings .adjustment-slider { grid-template-columns: 56px minmax(0, 1fr) 48px; align-items: center; column-gap: 8px; }
+  .background-settings .adjustment-heading { display: contents; }
+  .background-settings .adjustment-label { grid-area: 1 / 1; }
+  .background-settings .adjustment-slider input { grid-area: 1 / 2; }
+  .background-settings .adjustment-readout { grid-area: 1 / 3; justify-content: flex-end; }
   /* Crop: aspect ratios and crop fields, then rotate and flip in a card below them. */
   .crop-controls { display: grid; gap: 14px; }
   .crop-panel .geometry-tools { order: 1; gap: 2px; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
@@ -398,7 +412,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
 @container (max-width: 800px) {
   .workbench { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: 68px minmax(260px, 1fr) 136px 20px; }
   .tool-rail { padding: 8px 4px; }
-  .tool-rail button { width: 64px; height: 64px; }
+  .tool-rail button { width: 68px; height: 64px; }
   .toolbar { padding: 0 16px; }
   .image-info { display: none; }
   .stage { margin: 0 12px 0 4px; }
@@ -425,12 +439,12 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .toolbar button::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
   .stage { grid-column: 1; grid-row: 2; margin: 0 8px; }
   .tool-dock { grid-column: 1; grid-row: 3; padding: 6px 12px 2px; }
-  .tool-rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: center; gap: 4px; padding: 4px 12px; }
-  /* Five tools share the bar: each takes an equal share up to 76px, so all fit from 320px. */
-  .tool-rail button { flex: 1 1 0; width: auto; min-width: 0; max-width: 76px; height: 60px; gap: 4px; padding: 6px 0; font-size: var(--fs-xs); }
+  .tool-rail { grid-column: 1; grid-row: 4; flex-direction: row; justify-content: center; gap: 2px; padding: 4px 8px; }
+  /* Six tools share the bar: each fits its label, takes a share of the spare room, and stays a 44px target from 320px. */
+  .tool-rail button { flex: 1 1 auto; width: auto; min-width: 44px; max-width: 76px; height: 60px; gap: 4px; padding: 6px 0; font-size: var(--fs-xs); }
   .filter-panel { flex-direction: column; gap: 4px; }
   .strength-card { flex: none; width: 92%; }
-  .filter-looks { max-width: 100%; }
+  .look-strip { max-width: 100%; }
   .look-thumb { width: 58px; height: 40px; }
   .tool-rail svg { width: 24px; height: 24px; }
   .status-bar { grid-column: 1; grid-row: 5; padding: 0 16px 2px; }

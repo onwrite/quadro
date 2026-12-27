@@ -6,12 +6,13 @@ import {
   transformPoint,
 } from '@onwrite/quadro-core';
 import type {
-  AffineMatrix, AnnotationColor, ImageAdjustments, ImageDocument, ImageFilter, ImageTransformPlan, PathAnnotation, Point, Rect, TextAnnotation,
+  AffineMatrix, AnnotationColor, ImageAdjustments, ImageBackground, ImageDocument, ImageFilter, ImageTransformPlan, PathAnnotation, Point, Rect, TextAnnotation,
 } from '@onwrite/quadro-core';
 import { prepareAnnotationPaints } from './annotations.js';
 import { setAnnotationFont, textAnnotationBounds } from './text.js';
 import { applyAdjustments, neutralEdits } from './adjustments.js';
 import { createGpuAdjustments } from './gpu-adjustments.js';
+import { fillBackground } from './backgrounds.js';
 
 export type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
 type CanvasContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -176,6 +177,59 @@ function drawTextAnnotation(
   }
 }
 
+/** Traces a rectangle with rounded corners; transforms on the context shape the corners too. */
+function traceRoundedRect(context: CanvasContext, { x, y, width, height }: Rect, radius: number): void {
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.arcTo(x + width, y, x + width, y + height, radius);
+  context.arcTo(x + width, y + height, x, y + height, radius);
+  context.arcTo(x, y + height, x, y, radius);
+  context.arcTo(x, y, x + width, y, radius);
+  context.closePath();
+}
+
+/** Composites a drawn image layer, rounded and shadowed, over a background covering the whole output. */
+function placeOnBackground(
+  target: CanvasTarget, layer: CanvasTarget, background: ImageBackground,
+  plan: ImageTransformPlan, viewport: AffineMatrix, sourceToCanvas: AffineMatrix,
+): void {
+  const { sourceRect, outputSize } = plan;
+  const shorterSide = Math.min(sourceRect.width, sourceRect.height);
+  const radius = background.cornerRadius * shorterSide;
+  if (radius > 0) {
+    // Rounding the finished layer also rounds annotations that reach the image's corners.
+    const mask = context2d(layer);
+    const { a, b, c, d, e, f } = sourceToCanvas;
+    mask.setTransform(a, b, c, d, e, f);
+    mask.globalCompositeOperation = 'destination-in';
+    mask.fillStyle = 'white';
+    traceRoundedRect(mask, sourceRect, radius);
+    mask.fill();
+  }
+  const context = context2d(target);
+  if (typeof context.reset === 'function') context.reset();
+  else target.width = target.width;
+  context.save();
+  try {
+    const { a, b, c, d, e, f } = multiplyMatrices(viewport, { a: outputSize.width, b: 0, c: 0, d: outputSize.height, e: 0, f: 0 });
+    context.setTransform(a, b, c, d, e, f);
+    fillBackground(context, background.name);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    // Shadows ignore transforms, so size them in canvas pixels. Drawing atop the background keeps
+    // the shadow inside the output.
+    context.globalCompositeOperation = 'source-atop';
+    if (background.shadow > 0) {
+      const size = shorterSide * Math.sqrt(Math.abs(sourceToCanvas.a * sourceToCanvas.d - sourceToCanvas.b * sourceToCanvas.c));
+      context.shadowColor = `rgba(0, 0, 0, ${background.shadow * 0.7})`;
+      context.shadowBlur = size * 0.09;
+      context.shadowOffsetY = size * 0.025;
+    }
+    context.drawImage(layer, 0, 0);
+  } finally {
+    context.restore();
+  }
+}
+
 /** @internal Presents an already-rendered worker frame with the same destination-state reset. */
 export function presentFrame(target: CanvasTarget, image: ImageBitmap): void {
   const context = context2d(target);
@@ -315,7 +369,7 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
         // Rasterize the original once at the actual destination density. Sampling
         // only visible pixels keeps zoomed previews bounded without stretching a
         // small proxy over fine detail. Annotations are composited afterward.
-        render(canvas, { ...document, adjustments: neutralAdjustments, filter: null, annotations: [] }, {
+        renderImage(canvas, { ...document, adjustments: neutralAdjustments, filter: null, annotations: [] }, {
           outputToCanvas: viewport, imageSmoothingEnabled: smoothing, imageSmoothingQuality: quality,
         }, false);
         const context = context2d(canvas);
@@ -364,6 +418,29 @@ function createRenderer(sourceId: string, image: ImageBitmap, preview: boolean):
     document: ImageDocument,
     options: CanvasRenderOptions = {},
     interactivePreview = preview,
+  ): ImageTransformPlan {
+    const background = document.background ?? null;
+    if (background === null) return renderImage(target, document, options, interactivePreview);
+    if (target.width <= 0 || target.height <= 0) {
+      throw new RangeError('Destination canvas must have positive dimensions.');
+    }
+    const layer = createCanvas(target.width, target.height);
+    try {
+      const plan = renderImage(layer, document, options, interactivePreview);
+      const viewport = options.outputToCanvas ?? identityMatrix();
+      placeOnBackground(target, layer, background, plan, viewport, multiplyMatrices(viewport, plan.sourceToOutput));
+      return plan;
+    } finally {
+      release(layer);
+    }
+  }
+
+  /** Draws the edited image and its annotations where the output places them, without any background. */
+  function renderImage(
+    target: CanvasTarget,
+    document: ImageDocument,
+    options: CanvasRenderOptions,
+    interactivePreview: boolean,
   ): ImageTransformPlan {
     const plan = validate(document);
     const viewport = options.outputToCanvas ?? identityMatrix();

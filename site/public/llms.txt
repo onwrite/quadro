@@ -1,6 +1,6 @@
 # Quadro
 
-> Quadro is an open-source (MIT), framework-independent JavaScript/TypeScript image editor that you embed in a web app with one function call. It provides a ready-made UI for cropping, rotating, flipping, resizing, exposure/brightness/contrast/saturation, filter looks, freehand marker drawing, rectangles, lines and on-image text, with undo/redo, and exports a full-resolution PNG. It is published on npm as `@onwrite/quadro` by onwrite (https://onwrite.app).
+> Quadro is an open-source (MIT), framework-independent JavaScript/TypeScript image editor that you embed in a web app with one function call. It provides a ready-made UI for cropping, rotating, flipping, resizing, exposure/brightness/contrast/saturation, filter looks, backgrounds with padding, rounded corners and shadow, freehand marker drawing, rectangles, lines and on-image text, with undo/redo, and exports a full-resolution PNG. It is published on npm as `@onwrite/quadro` by onwrite (https://onwrite.app).
 
 Key facts:
 
@@ -8,7 +8,7 @@ Key facts:
 - One mount function, `mountEditor(container, { onExport, layout?, cropPresets?, cropOnly?, labels?, onClose? })`, returns a handle with `loadImage(source, name?)` and `destroy()`.
 - Works with React, Vue, Svelte and plain JavaScript: it mounts into any `HTMLElement`, with no framework adapter or CSS import.
 - The UI is isolated in Shadow DOM, so host styles do not leak in and its styles do not leak out.
-- No third-party runtime dependencies: `@onwrite/quadro` depends only on `@onwrite/quadro-browser` and `@onwrite/quadro-core`, and the core document model has none. 60–63 KB of JavaScript gzipped, depending on the bundler's minifier, plus a 14 KB gzipped rendering worker. `@onwrite/quadro-browser` is a headless Canvas renderer and controller for building a custom UI.
+- No third-party runtime dependencies: `@onwrite/quadro` depends only on `@onwrite/quadro-browser` and `@onwrite/quadro-core`, and the core document model has none. 63–66 KB of JavaScript gzipped, depending on the bundler's minifier, plus a 15 KB gzipped rendering worker. `@onwrite/quadro-browser` is a headless Canvas renderer and controller for building a custom UI.
 - Rendering uses Canvas 2D in a Web Worker, with optional WebGL2 acceleration and CPU fallbacks. Preview and export use the same transforms.
 - Edits are non-destructive: the original image is never modified, and the document is serializable.
 - Two desktop layouts: `panel` (default) and `stage`. Narrow containers get compact layouts.

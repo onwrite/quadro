@@ -17,7 +17,7 @@ export interface ImageGeometry {
   readonly flipX: boolean;
   /** Mirror the cropped image vertically before rotation. */
   readonly flipY: boolean;
-  /** Exact pixel dimensions after rotation, or null to preserve the natural scale. */
+  /** Exact pixel dimensions after rotation, including any background, or null to preserve the natural scale. */
   readonly outputSize: Size | null;
 }
 
@@ -46,6 +46,23 @@ export interface ImageFilter {
   readonly strength: number;
 }
 
+/** The built-in backgrounds, in display order. */
+export const imageBackgroundNames = ['cobalt', 'aurora', 'violet', 'sunset', 'peach', 'mint', 'graphite', 'paper'] as const;
+
+/** One of the built-in backgrounds. */
+export type ImageBackgroundName = typeof imageBackgroundNames[number];
+
+/** A background placed behind the edited image, with the image inset, rounded, and shadowed on it. */
+export interface ImageBackground {
+  readonly name: ImageBackgroundName;
+  /** Space on every side, as a fraction of the image's shorter side before any resize. 0–0.5. */
+  readonly padding: number;
+  /** The image's corner radius, as a fraction of its shorter side. 0–0.5; 0 is square. */
+  readonly cornerRadius: number;
+  /** Strength of the image's shadow on the background. 0–1; 0 is none. */
+  readonly shadow: number;
+}
+
 /** Serializable, immutable image state. It contains neither image resources nor viewport state. */
 export interface ImageDocument {
   readonly source: ImageSource;
@@ -53,6 +70,8 @@ export interface ImageDocument {
   readonly adjustments: ImageAdjustments;
   /** The filter look applied before the adjustments, or null for none. */
   readonly filter: ImageFilter | null;
+  /** The background behind the image, or null for none. It enlarges the output by its padding. */
+  readonly background: ImageBackground | null;
   /** Back-to-front leaf nodes; their transforms map local geometry into output space. */
   readonly annotations: readonly Annotation[];
 }
@@ -123,6 +142,20 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
       throw new RangeError('Filter strength must be a finite value between 0 and 1.');
     }
   }
+  // Snapshots from before backgrounds existed have none.
+  const background = document.background === undefined ? null : document.background;
+  if (background !== null) {
+    if (typeof background !== 'object' || !(imageBackgroundNames as readonly unknown[]).includes(background.name)) {
+      throw new TypeError(`Background name must be one of: ${imageBackgroundNames.join(', ')}.`);
+    }
+    for (const [label, value, max] of [
+      ['padding', background.padding, 0.5], ['corner radius', background.cornerRadius, 0.5], ['shadow', background.shadow, 1],
+    ] as const) {
+      if (!Number.isFinite(value) || value < 0 || value > max) {
+        throw new RangeError(`Background ${label} must be a finite value between 0 and ${max}.`);
+      }
+    }
+  }
 
   return Object.freeze({
     source: Object.freeze({ id: source.id, width: source.width, height: source.height }),
@@ -137,6 +170,9 @@ export function copyImageDocument(document: ImageDocument): ImageDocument {
     }),
     adjustments: Object.freeze({ brightness, contrast, saturation, exposure }),
     filter: filter === null ? null : Object.freeze({ name: filter.name, strength: filter.strength }),
+    background: background === null ? null : Object.freeze({
+      name: background.name, padding: background.padding, cornerRadius: background.cornerRadius, shadow: background.shadow,
+    }),
     annotations: copyAnnotations(document.annotations === undefined ? [] : document.annotations),
   });
 }
@@ -164,6 +200,7 @@ export function createImageDocument(
     annotations,
     adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 },
     filter: null,
+    background: null,
   });
 }
 

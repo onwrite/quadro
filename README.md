@@ -18,8 +18,8 @@ your app gets a full-resolution PNG.
 
 - **One function call.** `mountEditor` puts the whole editor in any element, so it works
   with React, Vue, Svelte, or plain JavaScript.
-- **No third-party runtime dependencies.** 60–63 KB of JavaScript gzipped, depending on
-  your bundler's minifier, plus a 14 KB gzipped rendering worker.
+- **No third-party runtime dependencies.** 63–66 KB of JavaScript gzipped, depending on
+  your bundler's minifier, plus a 15 KB gzipped rendering worker.
 - **Styles don't leak.** The editor renders inside a Shadow DOM, so its CSS and your
   page's stay apart.
 - **Built for upload dialogs.** A crop-only mode, your own aspect-ratio presets, and
@@ -69,6 +69,7 @@ browser requirements.
 - Crop with aspect-ratio presets, rotate, flip, and resize
 - Brightness, contrast, saturation, and exposure
 - Filter looks with a strength control
+- Backgrounds behind the image, with padding, rounded corners, and a shadow
 - Marker drawing, rectangles, lines, and text on the image
 - Compare with the original, zoom and pan, undo/redo, and revert
 - Keyboard support: move and resize the crop frame, and select, edit, or delete annotations

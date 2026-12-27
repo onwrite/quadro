@@ -122,6 +122,7 @@ describe('image transform planning', () => {
       annotations: [],
       adjustments: { brightness: 1, contrast: 1, saturation: 1, exposure: 0 },
       filter: null,
+      background: null,
     };
     expect(() => planImageTransform(invalid)).toThrow(RangeError);
     const oversized = createImageDocument({

@@ -134,6 +134,8 @@ layouts through a `layout` mount option (`panel`, the default, and `stage`); not
 At the maintainer's request on 2026-12-07, 0.2.0 added the crop-dialog options `cropPresets`,
 `cropOnly`, and `labels` so onwrite can embed Quadro as its crop-after-upload dialog, and 0.3.0
 added `onClose` so onwrite can open the full editor in a full-screen dialog.
+At the maintainer's request on 2026-12-27, Background (built-in backgrounds behind the image,
+with padding, corners, and shadow) joined the scope for the next release.
 
 Scope:
 

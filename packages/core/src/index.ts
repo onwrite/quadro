@@ -17,13 +17,14 @@ export {
 } from './geometry/rectangle.js';
 export { convertPoint, coordinateTransform } from './geometry/coordinates.js';
 export type {
-  ImageAdjustments, ImageDocument, ImageFilter, ImageFilterName, ImageGeometry, ImageSource,
+  ImageAdjustments, ImageBackground, ImageBackgroundName, ImageDocument, ImageFilter, ImageFilterName, ImageGeometry, ImageSource,
 } from './document/model.js';
-export { createImageDocument, imageFilterNames } from './document/model.js';
+export { createImageDocument, imageBackgroundNames, imageFilterNames } from './document/model.js';
 export {
   updateImageGeometry,
   updateImageAdjustments,
   updateImageFilter,
+  updateImageBackground,
   addAnnotation,
   updateAnnotation,
   removeAnnotation,

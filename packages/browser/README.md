@@ -177,6 +177,19 @@ full look: `v' = v + s (look(v) − v)`. Strength 0 leaves every pixel unchanged
 Every look keeps gray ramps ordered. The optional GPU pass evaluates the same recipe,
 and native tests bound its difference from the CPU reference to one byte for every look.
 
+## Backgrounds
+
+A document's `background` sits behind the edited image. The image and its annotations are
+drawn first, as without one, then their corners are rounded and the result is composited over
+the background with its shadow. Annotations are clipped to the rounded image, transparent
+pixels show the background, and the shadow follows what is visible. Only the output area is
+painted, so a preview's surroundings stay transparent. A background needs one extra canvas of the
+destination's size while drawing.
+
+Backgrounds are gradients drawn from fixed recipes, not image files, so they are sharp at every
+size and identical in preview and export. `renderBackgroundThumbnail(target, name)` fills a
+caller-sized canvas with one, for a picker.
+
 ## Annotation drawing
 
 Rectangle, line, path, and text nodes draw over the image in document painter order. Each node's
@@ -302,6 +315,7 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | `updateGeometry(patch)` | Validates renderable geometry, applies the edit, and returns its state snapshot. |
 | `updateAdjustments(patch)` | Applies validated pixel adjustments as one edit, or updates an active transaction. |
 | `updateFilter(filter)` | Applies a validated filter look, or removes it with `null`, as one edit, or updates an active transaction. |
+| `updateBackground(background)` | Places the image on a validated background, or removes it with `null`, as one edit, or updates an active transaction. Within a transaction, each value starts from the document as it was before the first background change, so live padding never accumulates rounding. |
 | `addAnnotation(node)` | Appends a complete node. |
 | `updateAnnotation(node)` | Replaces the complete node matching its id, retaining painter position. |
 | `removeAnnotation(id)` | Removes a node. |
@@ -313,10 +327,10 @@ restored by undo/redo. Preview and PNG use the same image and annotation drawing
 | `commitTransaction()` | Records the final draft as one undo step and closes the transaction. Identical final values add no step and preserve redo. |
 | `cancelTransaction()` | Restores the starting document, preserves its history, and closes the transaction. |
 | `undo()` / `redo()` | Moves through history and returns the resulting snapshot. Unavailable steps are no-ops; calls during a transaction throw. |
-| `revert()` | Restores full source geometry, neutral adjustments, no filter, and no annotations as one undo step, or updates an active transaction. Clears selection. An unchanged document preserves redo. Resolve annotation drags before calling. |
+| `revert()` | Restores full source geometry, neutral adjustments, no filter, no background, and no annotations as one undo step, or updates an active transaction. Clears selection. An unchanged document preserves redo. Resolve annotation drags before calling. |
 | `subscribe(listener)` | Synchronous change notifications with immutable snapshots; returns an idempotent unsubscribe function. Does not emit the initial state. |
-| `setPreview(target, previewOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported render options and all six viewport coefficients, including from a native `DOMMatrix`. `uncropped: true` (`PreviewOptions`) draws the whole image as if uncropped and at natural size, with orientation, pixel edits, and anchored annotations; `outputToCanvas` then maps that uncropped output, as a crop tool needs. The document and export keep the crop. Pass `null` to detach and cancel pending work. |
-| `renderFilterThumbnail(target, filter)` | Draws the current image with `filter` (or none) into a small caller-sized canvas, scaled to cover it and centred, for a look's thumbnail. Uses the current geometry and adjustments, leaves out annotations, and changes no state. Uses its own small cache, so it never evicts the preview's. |
+| `setPreview(target, previewOptions = {})` | Attaches/replaces a caller-sized HTML/Offscreen canvas and schedules a draw. Copies supported render options and all six viewport coefficients, including from a native `DOMMatrix`. `uncropped: true` (`PreviewOptions`) draws the whole image as if uncropped and at natural size, with orientation, pixel edits, and anchored annotations but no background; `outputToCanvas` then maps that uncropped output, as a crop tool needs. The document and export keep the crop. Pass `null` to detach and cancel pending work. |
+| `renderFilterThumbnail(target, filter)` | Draws the current image with `filter` (or none) into a small caller-sized canvas, scaled to cover it and centred, for a look's thumbnail. Uses the current geometry and adjustments, leaves out annotations and any background, and changes no state. Uses its own small cache, so it never evicts the preview's. |
 | `exportPng()` | Exports the document snapshot at invocation. Independent of viewport settings and pending preview frames. |
 | `dispose()` | Silently cancels active drafts and pending draws, removes subscribers, and disposes the renderer. Idempotent; subsequent commands throw/reject. Leaves the caller's canvas and bitmap intact. |
 

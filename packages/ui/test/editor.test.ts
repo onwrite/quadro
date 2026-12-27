@@ -1267,20 +1267,20 @@ describe('embeddable editor', () => {
     expect(dock.top).toBeGreaterThanOrEqual(stage.getBoundingClientRect().bottom);
     const buttons = [...element('.tool-rail').querySelectorAll('button')].map(button => button.getBoundingClientRect());
     for (const [index, rect] of buttons.entries()) if (index) expect(rect.top).toBeGreaterThanOrEqual(buttons[index - 1]!.bottom);
-    for (const tool of ['crop', 'finetune', 'filter', 'annotate', 'resize']) {
+    for (const tool of ['crop', 'finetune', 'filter', 'background', 'annotate', 'resize']) {
       element(`[data-tool="${tool}"]`).click();
       // Switching tools never resizes the image, and every control stays within the strip's width.
       expect(stage.getBoundingClientRect().toJSON()).toEqual(bounds);
       for (const control of element(`[data-panel="${tool}"]`).querySelectorAll<HTMLElement>('input, select, button')) {
         const rect = control.getBoundingClientRect();
         // The looks scroll within their strip, which is checked below.
-        if (control.closest('[hidden], details, .filter-looks') || rect.width === 0) continue;
+        if (control.closest('[hidden], details, .look-strip') || rect.width === 0) continue;
         expect(rect.left, tool).toBeGreaterThanOrEqual(dock.left - 0.5);
         expect(rect.right, tool).toBeLessThanOrEqual(dock.right + 0.5);
       }
     }
     element('[data-tool="filter"]').click();
-    expect(element('.filter-looks').getBoundingClientRect().right).toBeLessThanOrEqual(dock.right + 0.5);
+    expect(element('[data-panel="filter"] .look-strip').getBoundingClientRect().right).toBeLessThanOrEqual(dock.right + 0.5);
     element('[data-tool="finetune"]').click();
     expect(element('[data-brightness-slider]').getBoundingClientRect().top).toBeGreaterThanOrEqual(dock.top);
     element('[data-tool="crop"]').click();
@@ -1335,7 +1335,7 @@ describe('embeddable editor', () => {
       expect(rect.right).toBeLessThanOrEqual(tools.right);
       expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
     }
-    for (const tool of ['crop', 'annotate', 'resize', 'finetune', 'filter']) {
+    for (const tool of ['crop', 'annotate', 'resize', 'finetune', 'filter', 'background']) {
       element(`[data-tool="${tool}"]`).click();
       const panel = element(`[data-panel="${tool}"]`);
       // Switching tools never resizes the image, and every control shows inside the panel.
@@ -1700,7 +1700,51 @@ describe('embeddable editor', () => {
     await expect.poll(() => last.getContext('2d')!.getImageData(64, 44, 1, 1).data[3]).toBe(255);
   });
 
-  it.each([320, 360, 700])('fits five tools and scrolls the filter looks inside a %spx editor', async width => {
+  it.each([360, 1100])('places the image on a background with undoable padding, corners, and shadow at %spx', async width => {
+    const exported: ImageEditorExport[] = [];
+    const { editor, element, root } = fixture({ onExport: result => { exported.push(result); } }, width);
+    await editor.loadImage(imageCanvas(100, 80), 'photo.png');
+    element('[data-tool="background"]').click();
+    const slider = (name: string) => element<HTMLInputElement>(`[data-background-${name}-slider]`);
+    const pressed = () => [...root.querySelectorAll<HTMLButtonElement>('[data-background]')]
+      .filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.dataset.background);
+    const dims = () => element('[data-image-dims]').textContent;
+    expect([pressed(), slider('padding').disabled, slider('padding').getAttribute('aria-valuetext')]).toEqual([['none'], true, 'No background']);
+
+    element('[data-background="cobalt"]').click();
+    expect([pressed(), dims()]).toEqual([['cobalt'], ' · 116 × 96']);
+    expect(['padding', 'corners', 'shadow'].map(name => slider(name).valueAsNumber)).toEqual([10, 2, 50]);
+    commitValue(slider('padding'), '25');
+    expect([dims(), slider('padding').getAttribute('aria-valuetext')]).toEqual([' · 140 × 120', '25% padding']);
+    // Escape restores the padding and the size it gave the output.
+    slider('padding').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    previewValue(slider('padding'), '50');
+    expect(dims()).toBe(' · 180 × 160');
+    escape(slider('padding'));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
+    expect([dims(), slider('padding').valueAsNumber]).toEqual([' · 140 × 120', 25]);
+    // Another background keeps the settings.
+    element('[data-background="paper"]').click();
+    expect([pressed(), slider('padding').valueAsNumber]).toEqual([['paper'], 25]);
+    // Crop shows and crops the image itself; the background goes back around the result.
+    element('[data-tool="crop"]').click();
+    expect(element<HTMLInputElement>('[data-crop-field="width"]').value).toBe('100');
+    commitValue(element<HTMLInputElement>('[data-crop-field="width"]'), '80');
+    expect(dims()).toBe(' · 120 × 120');
+    element('[data-export]').click();
+    await expect.poll(() => exported.length).toBe(1);
+    const png = await createImageBitmap(exported[0]!.blob);
+    expect([png.width, png.height]).toEqual([120, 120]);
+    png.close();
+    const undo = element('[data-undo]');
+    for (const size of ['140 × 120', '140 × 120', '116 × 96', '100 × 80']) {
+      undo.click();
+      expect(dims()).toBe(` · ${size}`);
+    }
+    expect(pressed()).toEqual(['none']);
+  });
+
+  it.each([320, 360, 700])('fits six tools and scrolls the filter looks inside a %spx editor', async width => {
     const { editor, element, host } = fixture(undefined, width);
     await editor.loadImage(imageCanvas(100, 80));
     element('[data-tool="filter"]').click();
@@ -1710,7 +1754,7 @@ describe('embeddable editor', () => {
     expect(host.getBoundingClientRect().width).toBeLessThanOrEqual(width);
     const rail = element('.tool-rail').getBoundingClientRect();
     const buttons = [...element('.tool-rail').querySelectorAll('button')];
-    expect(buttons.map(button => button.dataset.tool)).toEqual(['crop', 'finetune', 'filter', 'annotate', 'resize']);
+    expect(buttons.map(button => button.dataset.tool)).toEqual(['crop', 'finetune', 'filter', 'background', 'annotate', 'resize']);
     for (const button of buttons) {
       const rect = button.getBoundingClientRect();
       expect(rect.left).toBeGreaterThanOrEqual(rail.left);
@@ -1719,7 +1763,7 @@ describe('embeddable editor', () => {
       expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
     }
     // The looks strip scrolls within the dock rather than widening the editor.
-    const strip = element('.filter-looks');
+    const strip = element('[data-panel="filter"] .look-strip');
     expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
     expect(strip.getBoundingClientRect().right).toBeLessThanOrEqual(element('.tool-dock').getBoundingClientRect().right);
     const slider = element('[data-strength-slider]').getBoundingClientRect();
@@ -2292,7 +2336,7 @@ describe('embedding as a crop dialog', () => {
     }
     expect(untranslated()).toEqual([]);
     await editor.loadImage(imageCanvas(400, 300), '‹photo›');
-    for (const tool of ['finetune', 'filter', 'annotate', 'resize', 'crop']) element(`[data-tool="${tool}"]`).click();
+    for (const tool of ['finetune', 'filter', 'background', 'annotate', 'resize', 'crop']) element(`[data-tool="${tool}"]`).click();
     expect(untranslated()).toEqual([]);
     expect([...root.querySelectorAll('[data-crop-preset]')].map(chip => chip.textContent)).toEqual(['‹free›', '‹original›', '1:1', '4:3', '16:9']);
     element('[data-orientation="right"]').click();

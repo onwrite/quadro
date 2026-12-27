@@ -22,7 +22,7 @@ with the active tool's controls on cards below; Crop's rotate and flip ride with
 Add `?layout=stage` to the demo's URL for the stage layout: tools in a column on the left
 and the active tool's controls in a strip under the image. Medium containers put the tools in a column left of the image
 with options below it; narrow containers put a bar of tools at the bottom.
-Choose Crop, Finetune, Filters, Annotate, or Resize to reveal that tool's controls.
+Choose Crop, Finetune, Filters, Background, Annotate, or Resize to reveal that tool's controls.
 The image area keeps one size when switching tools. Smaller containers use compact
 controls and adjustment tabs.
 The top bar centers history and preview zoom over the image; the Done button downloads
@@ -69,6 +69,8 @@ Filters shows a thumbnail of the image in each look: Original, Vivid, Warm, Cool
 Film, Mono, Noir, and Dramatic. Choosing a look is one undo step and keeps the current
 strength, starting at 100% when the strength was 0%. Strength, from 0% to 100%, blends the look in with the same slider gestures
 as Finetune. Original removes the look.
+Background places the image on a built-in background (Cobalt, Aurora, Violet, Sunset, Peach, Mint, Graphite, or Paper),
+with sliders for padding, rounded corners, and shadow. None removes it.
 A filter look and then the source adjustments apply in exposure/brightness/contrast/saturation order, retaining
 floating-point intermediates and encoding/rounding to 8 bits once at the end.
 Annotation paint and alpha are unchanged.

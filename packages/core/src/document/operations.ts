@@ -1,7 +1,8 @@
 import { multiplyMatrices } from '../geometry/matrix.js';
+import type { Size } from '../geometry/types.js';
 import type { Annotation } from '../scene/annotation.js';
 import { copyImageDocument, sameGeometry } from './model.js';
-import type { ImageAdjustments, ImageDocument, ImageFilter, ImageGeometry } from './model.js';
+import type { ImageAdjustments, ImageBackground, ImageDocument, ImageFilter, ImageGeometry } from './model.js';
 import { planImageTransform } from './transform.js';
 
 /** Applies source pixel edits without changing geometry or annotation coordinates/style. */
@@ -15,15 +16,8 @@ export function updateImageFilter(document: ImageDocument, filter: ImageFilter |
   return copyImageDocument({ ...copyImageDocument(document), filter });
 }
 
-/**
- * Replaces supplied geometry fields and keeps annotations anchored to source content.
- * Local geometry and styling are retained; each local-to-output transform is remapped.
- * Annotations outside the new crop remain in the document. No-op geometry is not remapped.
- */
-export function updateImageGeometry(document: ImageDocument, changes: Partial<ImageGeometry>): ImageDocument {
-  const current = copyImageDocument(document);
-  const next = copyImageDocument({ ...current, geometry: { ...current.geometry, ...changes } });
-  if (current.annotations.length === 0 || sameGeometry(current.geometry, next.geometry)) return next;
+/** Keeps annotations on the source content they mark when a document's output space changes. */
+function anchorAnnotations(current: ImageDocument, next: ImageDocument): ImageDocument {
   const mapping = multiplyMatrices(
     planImageTransform(next).sourceToOutput,
     planImageTransform(current).outputToSource,
@@ -34,6 +28,43 @@ export function updateImageGeometry(document: ImageDocument, changes: Partial<Im
       ...annotation, transform: multiplyMatrices(mapping, annotation.transform),
     })),
   });
+}
+
+/** The output size a document has without an explicit one. */
+function naturalSize(document: ImageDocument): Size {
+  return planImageTransform({ ...document, geometry: { ...document.geometry, outputSize: null } }).outputSize;
+}
+
+/**
+ * Places the image on a background, or removes it with null. Annotations stay anchored to the
+ * image. An explicit output size keeps its scale, so it grows or shrinks with the padding.
+ */
+export function updateImageBackground(document: ImageDocument, background: ImageBackground | null): ImageDocument {
+  const current = copyImageDocument(document);
+  let next = copyImageDocument({ ...current, background });
+  if ((current.background?.padding ?? 0) === (next.background?.padding ?? 0)) return next;
+  const { outputSize } = current.geometry;
+  if (outputSize !== null) {
+    const before = naturalSize(current);
+    const after = naturalSize(next);
+    next = copyImageDocument({ ...next, geometry: { ...next.geometry, outputSize: {
+      width: Math.max(1, Math.round(after.width * outputSize.width / before.width)),
+      height: Math.max(1, Math.round(after.height * outputSize.height / before.height)),
+    } } });
+  }
+  return current.annotations.length === 0 ? next : anchorAnnotations(current, next);
+}
+
+/**
+ * Replaces supplied geometry fields and keeps annotations anchored to source content.
+ * Local geometry and styling are retained; each local-to-output transform is remapped.
+ * Annotations outside the new crop remain in the document. No-op geometry is not remapped.
+ */
+export function updateImageGeometry(document: ImageDocument, changes: Partial<ImageGeometry>): ImageDocument {
+  const current = copyImageDocument(document);
+  const next = copyImageDocument({ ...current, geometry: { ...current.geometry, ...changes } });
+  if (current.annotations.length === 0 || sameGeometry(current.geometry, next.geometry)) return next;
+  return anchorAnnotations(current, next);
 }
 
 function annotationIndex(document: ImageDocument, id: string): number {

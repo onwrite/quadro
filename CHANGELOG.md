@@ -1,5 +1,17 @@
 # Quadro changelog
 
+## Unreleased
+
+- Background tool: places the image on one of eight built-in backgrounds, with sliders for
+  padding, rounded corners, and shadow. The padding enlarges the exported PNG; Resize sets the
+  final size, background included. Crop still shows and crops the image alone.
+- Core: `ImageDocument.background`, `updateImageBackground`, and `imageBackgroundNames`. Saved
+  documents without a background load unchanged; TypeScript code that builds an `ImageDocument`
+  literal must add `background: null`.
+- Browser: `updateBackground` on the controller, and `renderBackgroundThumbnail`.
+- New label keys for the tool. The tool buttons in the panel's tabs and the phone bar are now as
+  wide as their labels need instead of equal widths, so six tools fit.
+
 ## 0.3.2 — 2026-12-08
 
 - In the `panel` layout, Crop's rotate and flip buttons sit on a card in the panel, below the

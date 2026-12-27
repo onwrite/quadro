@@ -1,6 +1,6 @@
 import { createImageDocument, identityMatrix, planImageTransform, updateImageGeometry } from '@onwrite/quadro-core';
-import type { AffineMatrix, Annotation, ImageDocument, ImageFilterName, Rect, Size } from '@onwrite/quadro-core';
-import { bindAnnotationPointerEvents, createCanvasRenderer, createEditorController, measureAnnotationText } from '@onwrite/quadro-browser';
+import type { AffineMatrix, Annotation, ImageBackground, ImageDocument, ImageFilterName, Rect, Size } from '@onwrite/quadro-core';
+import { bindAnnotationPointerEvents, createCanvasRenderer, createEditorController, measureAnnotationText, renderBackgroundThumbnail } from '@onwrite/quadro-browser';
 import type { AnnotationPointerBinding, CanvasRenderer, EditorController } from '@onwrite/quadro-browser';
 import { createSelectionOverlay, positionSelectionDelete } from './selection.js';
 import { bindAnnotationHandles } from './handles.js';
@@ -9,7 +9,7 @@ import { createCropOverlay, fitAspect, uncroppedDocument } from './crop.js';
 import { bindOutputSize } from './output-size.js';
 import { bindAnnotationControls } from './annotation-controls.js';
 import { bindInlineText } from './inline-text.js';
-import { lookLabels, view } from './view.js';
+import { backgroundLabels, lookLabels, view } from './view.js';
 import { styles } from './style.js';
 import { format, resolveLabels } from './labels.js';
 import type { ImageEditorLabels } from './labels.js';
@@ -163,12 +163,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   const annotationCount = element('[data-count]');
   const sceneEmpty = element('[data-scene-empty]');
   const annotationHint = element('[data-annotation-hint]');
-  const filterLooks = element<HTMLElement>('.filter-looks');
+  const lookStrips = root.querySelectorAll<HTMLElement>('.look-strip');
   const toolButtons = root.querySelectorAll<HTMLButtonElement>('[data-tool]');
   const panels = root.querySelectorAll<HTMLElement>('[data-panel]');
   const zoomButtons = root.querySelectorAll<HTMLButtonElement>('[data-zoom-step]');
   const zoomLevels = Array.from(zoom.options).slice(1).map(option => Number(option.value));
-  /** A slider that edits the document in one undoable gesture: an adjustment or filter strength. */
+  /** A slider that edits the document in one undoable gesture: an adjustment, filter strength, or a background setting. */
   interface SliderGesture {
     readonly label: string;
     readonly tool: string;
@@ -204,6 +204,26 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       if (filter) editor.updateFilter({ name: filter.name, strength: value });
     },
   };
+  const backgroundControls = ([
+    ['padding', 'padding', 'paddingValue'], ['corners', 'cornerRadius', 'cornersValue'], ['shadow', 'shadow', 'shadowValue'],
+  ] as const).map(([name, key, valueText]) => ({
+    key,
+    label: t[name],
+    valueText: t[valueText],
+    tool: 'background',
+    slider: element<HTMLInputElement>(`[data-background-${name}-slider]`),
+    value: element(`[data-background-${name}-value]`),
+    read: (document: ImageDocument) => document.background?.[key] ?? 0,
+    write: (editor: EditorController, value: number) => {
+      const { background } = editor.state.document;
+      if (!background) return;
+      editor.updateBackground({ ...background, [key]: value });
+      // Padding changes the output's size, so fit it again.
+      if (key === 'padding') refreshViewport();
+    },
+  }));
+  const backgroundButtons = root.querySelectorAll<HTMLButtonElement>('[data-background]');
+  const defaultBackground: Omit<ImageBackground, 'name'> = { padding: 0.1, cornerRadius: 0.02, shadow: 0.5 };
   const lookButtons = root.querySelectorAll<HTMLButtonElement>('[data-look]');
   const events = new AbortController();
   let active: Session | null = null;
@@ -252,18 +272,24 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
 
   // A released frame or an entered field applies the crop at once, as one undo step, then the
   // view centres on it with the rest of the image dimmed around it.
-  function commitCrop(sourceRect: Rect, rect: Rect): void {
+  function commitCrop(sourceRect: Rect): void {
     if (!active || disposed) return;
     const { editor } = active;
     const document = editor.state.document;
-    const before = crop.initial;
-    // An explicit output size keeps its scale relative to the natural crop.
+    // An explicit output size keeps its scale relative to the natural size.
     const explicit = document.geometry.outputSize;
-    const size = explicit && before ? {
-      width: Math.max(1, Math.round(rect.width * explicit.width / before.width)),
-      height: Math.max(1, Math.round(rect.height * explicit.height / before.height)),
-    } : null;
-    try { editor.updateGeometry({ crop: sourceRect, outputSize: size }); }
+    try {
+      let size: Size | null = null;
+      if (explicit) {
+        const before = naturalOutputSize(document);
+        const after = naturalOutputSize(updateImageGeometry(document, { crop: sourceRect }));
+        size = {
+          width: Math.max(1, Math.round(after.width * explicit.width / before.width)),
+          height: Math.max(1, Math.round(after.height * explicit.height / before.height)),
+        };
+      }
+      editor.updateGeometry({ crop: sourceRect, outputSize: size });
+    }
     catch (error) { report(error); crop.begin(editor.state.document); placeCropCenter(); return; }
     crop.begin(editor.state.document);
     placeCropCenter();
@@ -305,10 +331,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     });
   }
 
-  function syncFilterFades(): void {
-    const scrollable = filterLooks.scrollWidth > filterLooks.clientWidth + 1;
-    filterLooks.toggleAttribute('data-fade-left', scrollable && filterLooks.scrollLeft > 2);
-    filterLooks.toggleAttribute('data-fade-right', scrollable && filterLooks.scrollLeft + filterLooks.clientWidth < filterLooks.scrollWidth - 2);
+  function syncStripFades(): void {
+    for (const strip of lookStrips) {
+      const scrollable = strip.scrollWidth > strip.clientWidth + 1;
+      strip.toggleAttribute('data-fade-left', scrollable && strip.scrollLeft > 2);
+      strip.toggleAttribute('data-fade-right', scrollable && strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
+    }
   }
 
   function renderCompare(): void {
@@ -316,7 +344,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     const document = active.editor.state.document;
     const original = createImageDocument(document.source);
     const { width, height } = previewBounds;
-    const unchangedGeometry = document.geometry.rotation === 0 && !document.geometry.flipX && !document.geometry.flipY &&
+    const unchangedGeometry = document.background === null && document.geometry.rotation === 0 && !document.geometry.flipX && !document.geometry.flipY &&
       document.geometry.outputSize === null && document.geometry.crop.x === 0 && document.geometry.crop.y === 0 &&
       document.geometry.crop.width === document.source.width && document.geometry.crop.height === document.source.height;
     let compareViewport = viewport;
@@ -392,12 +420,12 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
   function hasImageEdits(): boolean {
     const document = active?.editor.state.document;
     if (!document) return false;
-    const { source, geometry, adjustments, annotations } = document;
+    const { source, geometry, adjustments, background, annotations } = document;
     const { crop, rotation, flipX, flipY, outputSize } = geometry;
     const start = startingCrop(source);
     return annotations.length > 0 || rotation !== 0 || flipX || flipY || outputSize !== null ||
       crop.x !== start.x || crop.y !== start.y || crop.width !== start.width || crop.height !== start.height ||
-      adjustmentControls.some(control => adjustments[control.key] !== control.neutral) || document.filter !== null;
+      adjustmentControls.some(control => adjustments[control.key] !== control.neutral) || document.filter !== null || background !== null;
   }
 
   // Rewriting an unchanged label replaces its text node, and WebKit then drops a click whose press
@@ -471,8 +499,21 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     strength.slider.style.setProperty('--range-fill', `${percent}%`);
     strength.slider.setAttribute('aria-valuetext', filter === null ? t.noLook : format(t.strengthValue, { percent }));
     setText(strengthValue, filter === null ? '—' : `${percent}%`);
+    const background = state?.document.background ?? null;
+    for (const button of backgroundButtons) {
+      button.disabled = state === undefined || busy;
+      button.setAttribute('aria-pressed', String((background?.name ?? 'none') === button.dataset.background));
+    }
+    for (const { key, slider, value, valueText } of backgroundControls) {
+      slider.disabled = state === undefined || busy || background === null;
+      const percent = background === null ? 0 : Math.round(background[key] * 1000) / 10;
+      slider.value = String(percent);
+      slider.style.setProperty('--range-fill', `${percent / Number(slider.max) * 100}%`);
+      slider.setAttribute('aria-valuetext', background === null ? t.noBackground : format(valueText, { percent }));
+      setText(value, background === null ? '—' : `${percent}%`);
+    }
     scheduleThumbnails();
-    if (activeTool === 'filter') syncFilterFades();
+    syncStripFades();
     const showSelection = activeTool === 'annotate' && !cropping && adjusting === null && !comparing;
     selection.toggleAttribute('hidden', !showSelection);
     canvas.style.pointerEvents = adjusting ? 'none' : '';
@@ -793,7 +834,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     else showViewport(next);
     placeCropCenter();
     active.inlineText?.sync();
-    if (activeTool === 'filter') syncFilterFades();
+    syncStripFades();
     scheduleSelection();
   }
 
@@ -931,6 +972,8 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
       else active.editor.cancelTransaction();
       if (!disposed) {
         status(format(commit ? t.adjustmentApplied : t.adjustmentCanceled, { name: control.label }));
+        // Canceling padding restores the output's size.
+        if (!commit && control.tool === 'background') refreshViewport();
       }
     } catch (error) { report(error); }
   }
@@ -1151,6 +1194,7 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     bindSlider(control);
   }
   bindSlider(strength);
+  for (const control of backgroundControls) bindSlider(control);
   // Pointer drags and held keys each become one undo step; Escape cancels the gesture.
   function bindSlider(gesture: SliderGesture): void {
     const { slider } = gesture;
@@ -1191,8 +1235,19 @@ export function mountEditor(container: HTMLElement, options: ImageEditorOptions)
     editor.commitTransaction();
     status(look === 'original' ? t.filterRemoved : format(t.filterApplied, { name: label }));
   }), listen);
+  for (const button of backgroundButtons) {
+    const name = button.dataset.background as keyof typeof backgroundLabels;
+    if (name !== 'none' && !cropOnly) renderBackgroundThumbnail(button.querySelector('canvas')!, name);
+    button.addEventListener('click', () => command(({ editor }) => {
+      activeTool = 'background';
+      // A new background keeps the current padding, corners, and shadow.
+      editor.updateBackground(name === 'none' ? null : { ...defaultBackground, ...editor.state.document.background, name });
+      refreshViewport();
+      status(name === 'none' ? t.backgroundRemoved : format(t.backgroundApplied, { name: t[backgroundLabels[name]] }));
+    }), listen);
+  }
   naturalSize.addEventListener('click', () => applyOutputSize(null), listen);
-  filterLooks.addEventListener('scroll', syncFilterFades, { ...listen, passive: true });
+  for (const strip of lookStrips) strip.addEventListener('scroll', syncStripFades, { ...listen, passive: true });
   // Press-and-hold Compare original (pointer or keyboard) without touching document history.
   compareButton.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || compareButton.disabled) return;

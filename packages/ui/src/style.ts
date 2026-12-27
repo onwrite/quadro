@@ -72,7 +72,7 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .done-button:hover:enabled { background: var(--accent-hover); color: var(--on-accent); }
 .done-button:active:enabled { background: var(--accent-pressed); }
 .tool-rail { position: relative; z-index: 2; grid-column: 1; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 8px 12px 12px; }
-.tool-rail button { flex: 0 0 auto; width: 72px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 4px; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
+.tool-rail button { flex: 0 0 auto; width: 76px; height: 64px; flex-direction: column; gap: 6px; padding: 6px 4px; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
 .tool-rail svg { width: 24px; height: 24px; }
 .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
 .stage { grid-column: 2; grid-row: 2; position: relative; z-index: 1; min-width: 0; min-height: 0; overflow: hidden; margin: 0 20px 0 8px; }
@@ -290,7 +290,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .done-button { grid-column: 4; margin-right: 20px; }
   .workbench .stage { grid-column: 1; grid-row: 2 / 4; margin: 8px 20px 0; }
   .workbench .status-bar { grid-column: 1; grid-row: 4; }
-  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; align-items: stretch; gap: 2px; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
+  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; align-items: stretch; gap: 0; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
   /* Tabs share the spare room rather than the whole width, so the longest label fits beside short ones. */
   .workbench .tool-rail button { flex: 1 1 auto; width: auto; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
   .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
@@ -376,7 +376,7 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .file-tools { grid-column: 1 / 3; padding-left: 24px; padding-right: 16px; }
   .view-tools { grid-column: 3; }
   .done-button { grid-column: 4; }
-  .tool-rail { grid-column: 1; grid-row: 2 / 4; justify-content: center; gap: 4px; padding: 0 4px 24px 20px; }
+  .tool-rail { grid-column: 1; grid-row: 2 / 4; justify-content: center; gap: 4px; padding: 0 0 24px 20px; }
   .stage { grid-column: 2; grid-row: 2; margin: 8px 24px 0 8px; }
   /* Safe centering scrolls a tall tool's controls instead of pushing them up under the image. */
   .tool-dock { grid-column: 2; grid-row: 3; align-content: safe center; min-height: 0; overflow: hidden auto; padding: 2px 24px 0 8px; }
@@ -410,9 +410,8 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   .add-tools button[aria-pressed="true"], .add-tools button[aria-pressed="true"]:hover { background: var(--selected); border-color: var(--line-selected); color: var(--text-strong); }
 }
 @container (max-width: 800px) {
-  .workbench { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: 68px minmax(260px, 1fr) 136px 20px; }
+  .workbench { grid-template-columns: 80px minmax(0, 1fr); grid-template-rows: 68px minmax(260px, 1fr) 136px 20px; }
   .tool-rail { padding: 8px 2px; }
-  .tool-rail button { width: 72px; height: 64px; }
   .toolbar { padding: 0 16px; }
   .image-info { display: none; }
   .stage { margin: 0 12px 0 4px; }

@@ -141,7 +141,7 @@ The editor responds to its container's width, not the page's:
   zoom centered over the image, and Done ending at the panel's right edge. The Open
   button's left edge lines up with the image's.
 - **900px and wider, `stage` layout:** hosts can choose this instead of the panel. Tool
-  buttons stack in a labelled 72px column left of the image, and the active tool's
+  buttons stack in a labelled 76px column left of the image, and the active tool's
   controls sit in a 96px strip under it, the same height for every tool, so the image
   keeps one size; tall controls scroll inside the strip. Finetune shows the chosen
   adjustment's named slider, value and reset above the adjustment chips; Annotate puts

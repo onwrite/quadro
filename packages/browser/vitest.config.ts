@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { defineBrowserCommand, playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
-// Isolate Firefox's app data as well as its profile on macOS. Playwright 1.64's
-// Firefox otherwise consults the user's TCC-protected Firefox directory.
+// Isolate Firefox's app data as well as its profile on macOS. Before Playwright
+// 1.65, its Firefox otherwise consulted the user's TCC-protected Firefox directory.
 // https://github.com/microsoft/playwright/issues/42768
 const firefoxHome = fileURLToPath(new URL('./.vitest/firefox-home/', import.meta.url));
 if (process.platform === 'darwin') mkdirSync(firefoxHome, { recursive: true });

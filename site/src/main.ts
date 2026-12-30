@@ -1,3 +1,5 @@
+import { createImageDocument, updateImageFilter } from '@onwrite/quadro-core';
+import { createCanvasRenderer } from '@onwrite/quadro-browser';
 import { mountEditor } from '@onwrite/quadro';
 import type { ImageEditor, ImageEditorExport, ImageEditorOptions } from '@onwrite/quadro';
 import northernLightsUrl from '../../examples/vanilla/src/assets/northern-lights.jpg';
@@ -5,6 +7,7 @@ import mountainLakeUrl from './assets/mountain-lake.jpg';
 import alpineLakeUrl from './assets/alpine-lake.jpg';
 import sunsetLakeUrl from './assets/sunset-lake.jpg';
 import { copiedSnippets, renderFrameworkCode } from './docs-content.js';
+import { startHero } from './hero.js';
 import './style.css';
 
 type LayoutMode = 'panel' | 'stage';
@@ -157,6 +160,7 @@ const exportFilename = document.querySelector<HTMLElement>('[data-export-filenam
 const exportBlob = document.querySelector<HTMLElement>('[data-export-blob]')!;
 const exportPixels = document.querySelector<HTMLElement>('[data-export-pixels]')!;
 const exportDownload = document.querySelector<HTMLAnchorElement>('[data-export-download]')!;
+const ambient = document.querySelector<HTMLCanvasElement>('[data-ambient]')!;
 
 let currentMode: EditorMode = 'full';
 let currentLayout: LayoutMode = new URLSearchParams(location.search).get('layout') === 'stage' ? 'stage' : 'panel';
@@ -186,6 +190,14 @@ function syncPlaygroundControls(): void {
   for (const button of sampleButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.sampleChoice === currentSample));
   }
+}
+
+/** Lights the space behind the editor with the photo's own colors. */
+function paintAmbient(): void {
+  const thumbnail = document.querySelector<HTMLImageElement>(`[data-sample-choice="${currentSample}"] img`)!;
+  const paint = (): void => ambient.getContext('2d')!.drawImage(thumbnail, 0, 0, ambient.width, ambient.height);
+  if (thumbnail.complete) paint();
+  else thumbnail.addEventListener('load', paint, { once: true });
 }
 
 async function loadActiveSample(instance: ImageEditor): Promise<void> {
@@ -258,6 +270,7 @@ for (const button of sampleButtons) {
   button.addEventListener('click', () => {
     currentSample = button.dataset.sampleChoice as SampleKey;
     syncPlaygroundControls();
+    paintAmbient();
     if (editor) void loadActiveSample(editor);
   });
 }
@@ -268,6 +281,43 @@ exportDialog.addEventListener('click', (event) => {
 });
 
 mountPlayground();
+paintAmbient();
+
+// The hero is decoration: without it, the page still reads and works.
+startHero().catch((error: unknown) => console.error('The hero could not start.', error));
+
+// The top bar gets a background once the page scrolls under it.
+const topbar = document.querySelector<HTMLElement>('[data-topbar]')!;
+const syncTopbar = (): void => void topbar.toggleAttribute('data-scrolled', window.scrollY > 24);
+window.addEventListener('scroll', syncTopbar, { passive: true });
+syncTopbar();
+
+document.querySelector<HTMLImageElement>('[data-onwrite-photo]')!.src = northernLightsUrl;
+
+// The compare tile: Quadro renders the edited half when it first comes near the screen.
+const compare = document.querySelector<HTMLElement>('[data-compare]')!;
+const compareRange = compare.querySelector<HTMLInputElement>('input')!;
+const syncCompare = (): void => compare.style.setProperty('--split', `${compareRange.value}%`);
+compareRange.addEventListener('input', syncCompare);
+syncCompare();
+
+async function renderCompare(): Promise<void> {
+  const image = compare.querySelector('img')!;
+  await image.decode();
+  const photo = await createImageBitmap(image);
+  const renderer = createCanvasRenderer('compare', photo);
+  const original = createImageDocument({ id: 'compare', width: photo.width, height: photo.height });
+  renderer.render(compare.querySelector('canvas')!, updateImageFilter(original, { name: 'noir', strength: 1 }));
+  renderer.dispose();
+  photo.close();
+}
+
+const compareObserver = new IntersectionObserver(([entry]) => {
+  if (!entry!.isIntersecting) return;
+  compareObserver.disconnect();
+  void renderCompare();
+}, { rootMargin: '400px' });
+compareObserver.observe(compare);
 
 // Sticky TOC scroll spy
 const tocNav = document.querySelector<HTMLElement>('[data-toc]')!;

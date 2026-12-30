@@ -143,10 +143,11 @@ work from a fresh checkout without stale core artifacts.
 Run `pnpm check` before committing: it checks source and test types, then runs all
 four test suites, including the demo's native file/drag/download integration tests.
 On macOS, Firefox tests keep app data in each package's ignored `.vitest/firefox-home`
-directory, independently of the user's installed Firefox. This isolates tests from
-the [Playwright 1.64 macOS profile issue](https://github.com/microsoft/playwright/issues/42768).
-Vitest transpiles TypeScript without checking its types. The workspace
-pins TypeScript 7.0.2; an editor using another compiler version can report different
+directory, independently of the user's installed Firefox. This began as a workaround for
+a [macOS profile issue](https://github.com/microsoft/playwright/issues/42768) that
+Playwright 1.65 fixed.
+Vitest transpiles TypeScript without checking its types. The root `package.json` pins the
+TypeScript version; an editor using another compiler version can report different
 diagnostics, so keep its TypeScript language service aligned with the workspace.
 
 The opt-in preview benchmark records timings separately from correctness tests.
@@ -194,8 +195,9 @@ CPU rendering and fallback checks still run. Keep the native GPU checks on a
 machine with supported graphics before release. Browser installation follows
 [Playwright's CI guidance](https://playwright.dev/docs/ci).
 
-Require the `Checks` status in GitHub branch protection/rulesets to keep `main`
-green. This workflow validates changes; publishing remains an explicit maintainer action.
+A repository ruleset lets changes reach `main` only through a pull request with a passing
+`Checks` run, and nobody can bypass it. This workflow validates changes; publishing
+remains an explicit maintainer action.
 
 ## License
 

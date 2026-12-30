@@ -13,6 +13,19 @@ of a sentence.
 The core must be framework-agnostic, allowing integration
 with React, Vue, Svelte, and vanilla JavaScript.
 
+## Where to Look
+
+Read what covers your change before editing, and update it in the same change:
+
+- [README.md](README.md): setup, workspace layout, and CI.
+- [Core](packages/core/README.md): documents, geometry, coordinate conventions, and history.
+- [Browser](packages/browser/README.md): rendering, workers, the controller, and gestures.
+- [UI](packages/ui/README.md): mount options, labels, layouts, and tool behavior.
+- [Integration guide](packages/ui/INTEGRATION.md): what host applications rely on.
+- [Design principles](docs/DESIGN.md): required for any UI change, with a checklist for
+  adding a tool.
+- [Release checklist](RELEASE_READINESS.md): preparing and publishing a version.
+
 ## Engineering Principles
 
 1. Prefer simplicity over unnecessary abstractions.
@@ -77,7 +90,10 @@ Viewport transformations must never modify document state.
 - Preview and export must follow identical
   transformation semantics.
 
-Do not introduce WebGL or WebGPU without demonstrated need.
+The browser package has one optional WebGL2 pass, for adjustments and filters on large
+previews (`packages/browser/src/gpu-adjustments.ts`). It must match the CPU result to
+within one RGB level, and the CPU path must keep working without it. Do not extend WebGL
+to other work, or introduce WebGPU, without demonstrated need.
 
 ## Testing Philosophy
 
@@ -114,6 +130,35 @@ low-value tests.
 7. Do not add dependencies without justification.
 8. Do not implement features beyond the requested scope.
 
+### Commands
+
+Run these from the repository root. While working, run one test file in one browser,
+which takes a few seconds:
+
+```sh
+pnpm --filter @onwrite/quadro-core test
+pnpm --filter @onwrite/quadro-browser exec vitest run --project chromium test/renderer.test.ts
+pnpm --filter @onwrite/quadro exec vitest run --project chromium test/drawing.test.ts
+```
+
+Browser and UI tests use the workspace packages' source. The demo's tests use their
+builds, so run `pnpm build` before running those on their own.
+
+Before calling a change done:
+
+```sh
+pnpm check           # Build, types, and all tests in three browsers; about two minutes.
+pnpm check:packages  # Also needed when exports, manifests, dependencies, or workers change.
+```
+
+Text widths and rendering differ between macOS and Linux, so a pass on a Mac does not
+guarantee a pass in CI. Treat the `Checks` run on the pull request as the Linux result,
+and do not merge before it passes.
+
+To see a UI change, run `pnpm demo`. The editor's controls are in an open Shadow DOM, so
+tools that read the page may not list them. Reach them from
+`document.querySelector('[data-image-editor]').shadowRoot`.
+
 ### Commit Attribution
 
 AI agents must commit as the maintainer, never under their own identity.
@@ -137,16 +182,9 @@ The core must have no runtime dependencies initially.
 
 ## Current Milestone
 
-Maintain the 0.1.x line. 0.1.0 was released on 2026-12-07 and 0.1.1 followed with
-the Sharpie-to-Marker rename. The feature scope is frozen. At the maintainer's
-request on 2026-12-02, Filters (built-in looks with a strength control) joined the
-0.1.0 scope, Crop now applies on release over the whole image, and the UI offers two desktop
-layouts through a `layout` mount option (`panel`, the default, and `stage`); nothing else is added.
-At the maintainer's request on 2026-12-07, 0.2.0 added the crop-dialog options `cropPresets`,
-`cropOnly`, and `labels` so onwrite can embed Quadro as its crop-after-upload dialog, and 0.3.0
-added `onClose` so onwrite can open the full editor in a full-screen dialog.
-At the maintainer's request on 2026-12-27, Background (built-in backgrounds behind the image,
-with padding, corners, and shadow) joined the scope as 0.4.0.
+Maintain the 0.4.x line. All three packages are published on npm, and
+[the changelog](CHANGELOG.md) records what each version added. The feature scope is
+frozen: every feature since 0.1.0 was added at the maintainer's explicit request.
 
 Scope:
 
@@ -156,8 +194,7 @@ Scope:
 - Keep API, integration, browser-support, and release documentation accurate.
 - Preserve the MIT project license and third-party notices.
 - Keep `@onwrite/quadro`, `@onwrite/quadro-core`, and `@onwrite/quadro-browser` on the
-  same version (currently `0.4.0`); the release workflow refuses a tag that does not
-  match all three.
+  same version; the release workflow refuses a tag that does not match all three.
 
 Do not add editing features, framework adapters, or new dependencies without an
 explicit request and justification. Publishing and release tagging require the

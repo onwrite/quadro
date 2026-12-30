@@ -103,7 +103,7 @@ scope; Quadro is the product.
 
 ## Development
 
-Release steps and checks are in [release readiness](RELEASE_READINESS.md).
+Release steps are in the [release checklist](RELEASE_READINESS.md).
 
 Use pnpm 10.3.0 (pinned in `packageManager`) and Node.js 22 (22.12 or later),
 24, or 26 and later, as specified in `package.json`.
@@ -183,7 +183,10 @@ and manual dispatch. One Ubuntu 24.04 job uses Node.js 24 and the pnpm version i
 dependencies, then runs `pnpm check` and `pnpm check:packages` in sequence.
 The pnpm store is cached against the lockfile; generated builds are always fresh.
 Actions are pinned to release commits, and the workflow has read-only repository
-permissions. Older runs for the same pull request or branch are canceled.
+permissions. A new push to a pull request cancels its older run; every commit pushed to
+`main` is checked. The [documentation site](.github/workflows/pages.yml) deploys after
+those checks pass on the latest commit. [Dependabot](.github/dependabot.yml) proposes
+dependency and action updates weekly.
 
 The browser and UI suites cover Chromium, Firefox, and WebKit; the demo suite uses
 Chromium. Native GPU tests may skip on runners without suitable graphics support;

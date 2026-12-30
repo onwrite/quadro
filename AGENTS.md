@@ -198,4 +198,5 @@ Scope:
 
 Do not add editing features, framework adapters, or new dependencies without an
 explicit request and justification. Publishing and release tagging require the
-maintainer's explicit instruction.
+maintainer's explicit instruction. Never approve the `npm` release environment on GitHub;
+only the maintainer does that.

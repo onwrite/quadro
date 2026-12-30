@@ -39,6 +39,11 @@ After the maintainer's explicit instruction:
 
 - [ ] Optional: start the [release workflow](.github/workflows/release.yml) by hand with
       `dry_run` on, which repeats the checks without publishing.
-- [ ] Push the tag `v<version>`. The workflow repeats the checks, publishes the three
-      packages through npm trusted publishing, and creates the GitHub release.
+- [ ] Push the tag `v<version>`. The workflow repeats the checks, then waits for approval.
+- [ ] The maintainer approves the `npm` environment on the workflow run's page. The workflow
+      then publishes the three packages through npm trusted publishing and creates the
+      GitHub release. Agents must not approve it, even when signed in as the maintainer.
 - [ ] Confirm that npm shows the new version for all three packages.
+
+The approval holds only while each package's trusted publisher on npm names the `npm`
+environment. Without that, a changed copy of the workflow could publish without approval.

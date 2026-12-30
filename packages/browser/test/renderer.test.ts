@@ -537,7 +537,12 @@ describe('Canvas renderer pixels', () => {
     expect(at(target, 20, 20)[1]).toBeGreaterThan(80);
     expect(at(target, 70, 20)).toEqual(red);
     expect(at(target, 70, 104)[0]).toBeLessThan(below - 20);
-    expect(pixels(await decode(await renderer.exportPng(styled)))).toEqual(pixels(target));
+    // Chromium moves a canvas from the GPU to the CPU once it has been read back repeatedly, and
+    // the two round gradients and shadows up to 2 levels apart. Read each compared canvas only
+    // once, so both sides are drawn by the same rasterizer and must match exactly.
+    const preview = canvas(140, 120);
+    renderer.render(preview, styled);
+    expect(pixels(await decode(await renderer.exportPng(styled)))).toEqual(pixels(preview));
     // The viewport moves the whole composition, and nothing paints outside the output.
     const wide = canvas(160, 140);
     renderer.render(wide, styled, { outputToCanvas: translationMatrix(10, 10) });
@@ -548,10 +553,11 @@ describe('Canvas renderer pixels', () => {
     const interactive = createInteractiveRenderer('original', bitmap);
     cleanup.push(() => interactive.dispose());
     const adjusted = updateImageAdjustments(styled, { brightness: 0.5 });
-    renderer.render(target, adjusted);
+    const settled = canvas(140, 120);
+    renderer.render(settled, adjusted);
     const live = canvas(140, 120);
     interactive.render(live, adjusted);
-    expect(pixels(live)).toEqual(pixels(target));
+    expect(pixels(live)).toEqual(pixels(settled));
   });
 
   it('uses the same adjusted source before crop, flips, rotation, resizing, and viewport mapping', async () => {

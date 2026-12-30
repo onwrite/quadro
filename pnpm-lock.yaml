@@ -56,6 +56,12 @@ importers:
       '@onwrite/quadro':
         specifier: workspace:*
         version: link:../packages/ui
+      '@onwrite/quadro-browser':
+        specifier: workspace:*
+        version: link:../packages/browser
+      '@onwrite/quadro-core':
+        specifier: workspace:*
+        version: link:../packages/core
     devDependencies:
       vite:
         specifier: 8.3.4

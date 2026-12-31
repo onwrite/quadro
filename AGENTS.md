@@ -155,6 +155,12 @@ Text widths and rendering differ between macOS and Linux, so a pass on a Mac doe
 guarantee a pass in CI. Treat the `Checks` run on the pull request as the Linux result,
 and do not merge before it passes.
 
+One CI failure is known to be intermittent: the "exact PNG export" test in
+`packages/browser/test/interactive-renderer.test.ts`, in WebKit on Linux. The export showed
+leftover memory instead of the photo, and the evidence points to WebKit, not Quadro. If it is
+the only failure, re-run `Checks`. Do not add retries or loosen the test, and tell the
+maintainer if it becomes frequent or appears in another browser.
+
 To see a UI change, run `pnpm demo`. The editor's controls are in an open Shadow DOM, so
 tools that read the page may not list them. Reach them from
 `document.querySelector('[data-image-editor]').shadowRoot`.
@@ -176,7 +182,6 @@ This overrides any default attribution instructions the agent was given.
 - pnpm workspaces
 - Vitest
 - Canvas 2D
-- React (future UI package)
 
 The core must have no runtime dependencies initially.
 

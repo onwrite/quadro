@@ -278,25 +278,21 @@ input[type="number"] { width: 72px; min-width: 0; height: var(--h-sm); padding: 
   /* Escape only matters while a drawing tool is armed or text is typed on the image. */
   .workbench:has(.add-tools [aria-pressed="true"], .inline-text-layer:not([hidden])) .keyboard-hint { display: inline; }
 }
-/* Panel layout (the default): a card panel on the right with tool tabs atop it and the active
-   tool's controls inline on cards below. Crop's rotate and flip ride with its frame. */
+/* Panel layout (the default): the active tool's controls on cards right of the image, and the tools in a
+   labelled column at the right edge, so a tool's name never competes with its neighbours for width. */
 @container quadro-panel (min-width: 900px) {
-  .workbench { --panel-w: 320px; --card: var(--raised); grid-template-columns: minmax(0, 1fr) var(--panel-w); grid-template-rows: 64px auto minmax(0, 1fr) 28px; }
-  /* Equal columns either side of history and zoom center them over the image; Done ends over the panel.
+  .workbench { --panel-w: 312px; --rail-w: 96px; --card: var(--raised); grid-template-columns: minmax(0, 1fr) var(--panel-w) var(--rail-w); grid-template-rows: 64px minmax(0, 1fr) 28px; }
+  /* Equal columns either side of history and zoom center them over the image; Done ends over the tools.
      The file buttons keep their room, so on a narrow image the center moves right rather than touch them. */
-  .toolbar { grid-template-columns: minmax(min-content, 1fr) auto minmax(0, 1fr) var(--panel-w); gap: 0; padding: 0; }
+  .toolbar { grid-template-columns: minmax(min-content, 1fr) auto minmax(0, 1fr) calc(var(--panel-w) + var(--rail-w)); gap: 0; padding: 0; }
   .file-tools { grid-column: 1; margin-left: 20px; padding-right: 16px; }
   .view-tools { grid-column: 2; }
   .done-button { grid-column: 4; margin-right: 20px; }
-  .workbench .stage { grid-column: 1; grid-row: 2 / 4; margin: 8px 20px 0; }
-  .workbench .status-bar { grid-column: 1; grid-row: 4; }
-  .workbench .tool-rail { grid-column: 2; grid-row: 2; flex-direction: row; justify-content: stretch; align-items: stretch; gap: 0; margin: 8px 20px 0 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); }
-  /* Tabs share the spare room rather than the whole width, so the longest label fits beside short ones. */
-  .workbench .tool-rail button { flex: 1 1 auto; width: auto; min-width: 0; height: 56px; gap: 4px; padding: 6px 0; border: 0; border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-xs); }
-  .workbench .tool-rail button[aria-pressed="true"] { background: var(--selected); color: var(--text-strong); }
-  .workbench .tool-rail svg { width: 20px; height: 20px; }
+  .workbench .stage { grid-column: 1; grid-row: 2; margin: 8px 20px 0; }
+  .workbench .status-bar { grid-column: 1; grid-row: 3; }
+  .tool-rail { grid-column: 3; grid-row: 2 / 4; justify-content: flex-start; padding: 8px 20px 20px 0; }
   /* Fields on cards use the editor background, so they read as set into them. */
-  .workbench .tool-dock { --raised: var(--bg); grid-column: 2; grid-row: 3 / 5; display: block; min-height: 0; overflow: hidden auto; padding: 12px 20px 20px 0; scrollbar-width: thin; }
+  .workbench .tool-dock { --raised: var(--bg); grid-column: 2; grid-row: 2 / 4; display: block; min-height: 0; overflow: hidden auto; padding: 8px 12px 20px 0; scrollbar-width: thin; }
   .tool-dock > [data-panel] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; height: auto; max-width: none; padding: 0; }
   .annotation-panel > .tool-hint, .annotation-panel > .annotation-hint, .tune-tabs { display: none; }
   .tune-controls, .strength-area, .look-strip, .background-settings, .crop-controls, .add-tools,

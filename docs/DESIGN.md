@@ -132,13 +132,13 @@ under 200ms, interruptible, and never delay input.
 
 The editor responds to its container's width, not the page's:
 
-- **900px and wider, `panel` layout (default):** the image sits on the left and a 320px panel on the right,
-  under Done. The tools are six tabs on a card at the top of the panel; below it,
-  the active tool's controls show on cards, every control at once, so nothing hides
+- **900px and wider, `panel` layout (default):** the image sits on the left. At the right
+  edge, under Done, the tools stack in a labelled 76px column; between the two,
+  the active tool's controls show on 300px cards, every control at once, so nothing hides
   behind a hover and the panel scrolls if needed. Crop's rotate and flip ride with
   the crop frame in a small frosted bar: centered under it, above it when there is no
   room below, or inside its bottom edge. A 64px top bar holds file actions, undo and
-  zoom centered over the image, and Done ending at the panel's right edge. The Open
+  zoom centered over the image, and Done ending at the tools' right edge. The Open
   button's left edge lines up with the image's.
 - **900px and wider, `stage` layout:** hosts can choose this instead of the panel. Tool
   buttons stack in a labelled 76px column left of the image, and the active tool's
@@ -162,10 +162,11 @@ so the photo's colors show through while the blur keeps them legible.
 
 The desktop tool rail fits about 8 labeled tools at typical desktop heights and 6
 at the editor's 620px minimum height.
-The tablet column fits about 6. The panel's tabs and the phone bar fit the six current tools by
-giving each button its label's width plus a share of the spare room; at 320px each button
-stays at least a 44px touch target. A seventh tool there needs a scrolling or "More" pattern,
-decided before it ships.
+The tablet column fits about 6. Tools stack in a column wherever there is height for one: as a
+row of tabs over the desktop panel, six labels had under 4px of room on each side. Only the
+phone bar is a row. It fits the six current tools by giving each button its label's width plus
+a share of the spare room; at 320px each button stays at least a 44px touch target. A seventh
+tool there needs a scrolling or "More" pattern, decided before it ships.
 
 ## Interaction patterns
 

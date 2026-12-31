@@ -648,6 +648,25 @@ button invokes the existing PNG export callback; it does not unmount the editor.
 Outline icons are selected static SVG assets from Tabler Icons, licensed under MIT;
 see [third-party notices](THIRD_PARTY_NOTICES.md). No external icon runtime is required.
 
+## Source layout
+
+`src/editor.ts` mounts the editor, connects the modules below, and owns opening, history, Resize, and
+export. Each module looks up its own controls and keeps its own state. What they share is in
+`src/context.ts`, and the elements several of them use are in `src/elements.ts`.
+
+| Module | Holds |
+| --- | --- |
+| `options.ts` | The public types, and checks on the host's options |
+| `session.ts` | One open image: its renderers and annotation bindings |
+| `viewport.ts` | Fit, zoom, pan, and smooth refits |
+| `crop-controls.ts`, `crop.ts` | The Crop panel, and the frame on the image |
+| `image-controls.ts`, `slider-gestures.ts` | Finetune, Filter, and Background, and undoable slider drags |
+| `output-size.ts` | The Resize fields |
+| `annotate.ts`, `annotation-controls.ts` | Annotate's tools and selection, and its style fields |
+| `drawing.ts`, `handles.ts`, `selection.ts`, `inline-text.ts` | Drawing, reshaping, outlining, and typing on the image |
+| `compare.ts`, `open-files.ts` | Compare original, and picked, dropped, or pasted files |
+| `view.ts`, `style.ts`, `labels.ts` | Markup, styles, and text |
+
 ## Validation
 
 Browser tests use `test/tsconfig.json` so editors discover the same TypeScript

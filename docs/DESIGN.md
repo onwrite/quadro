@@ -194,6 +194,8 @@ decided before it ships.
 - [ ] Works on the image where possible, with its options refining it.
 - [ ] Keyboard operable, with accessible names and announced state.
 - [ ] Uses the values above; no new raw colors, sizes, or radii.
+- [ ] Its controls and state live in their own module, connected in `editor.ts`; see the
+      [source layout](../packages/ui/README.md#source-layout).
 - [ ] Checked at 320px, a tablet width, and desktop, with before and after
       screenshots of each.
 - [ ] Covered by tests for its document operations and interactions.

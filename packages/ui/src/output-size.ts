@@ -1,4 +1,12 @@
-import type { Size } from '@onwrite/quadro-core';
+import { planImageTransform, updateImageGeometry } from '@onwrite/quadro-core';
+import type { ImageDocument, Size } from '@onwrite/quadro-core';
+
+/** The output's size before Resize: what the crop and background give on their own. */
+export function naturalOutputSize(document: ImageDocument): Size {
+  return planImageTransform(
+    document.geometry.outputSize === null ? document : updateImageGeometry(document, { outputSize: null }),
+  ).outputSize;
+}
 
 /** Commits a complete size on Enter, change, or after a brief typing pause; unfinished input stays local. */
 export function bindOutputSize(form: HTMLFormElement, apply: (size: Size | null) => void) {

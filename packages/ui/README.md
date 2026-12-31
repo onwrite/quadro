@@ -471,9 +471,9 @@ There are no per-tool Apply or Cancel buttons.
 At container widths of 900px and above, the layout follows the `layout` option. With
 `'stage'`, tool buttons stack in a labelled column left of the image and the active tool's
 controls sit in a fixed-height strip under it, so the image keeps one size across tools;
-Crop's rotate and flip sit in that strip with its presets. With `'panel'`, the default, the image sits on the left and a 320px panel
-sits on the right, under Done. The six tools are tabs on a card at the top of the panel,
-and the active tool's controls show below on cards, all at once, scrolling if they do not
+Crop's rotate and flip sit in that strip with its presets. With `'panel'`, the default, the image sits on the left and
+the six tools stack in a labelled column at the right edge, under Done. The active tool's
+controls show between them on cards, all at once, scrolling if they do not
 fit. Finetune shows all four sliders with signed values and individual undoable reset
 buttons; neutral values disable their reset. Crop shows aspect-ratio presets and X, Y, width, and height
 fields, with its rotate and flip buttons on a card below them. Annotate

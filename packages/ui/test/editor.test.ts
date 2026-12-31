@@ -1306,33 +1306,31 @@ describe('embeddable editor', () => {
     const dims = element('[data-image-dims]').getBoundingClientRect();
     expect(info.right).toBeLessThanOrEqual(history.left);
     if (dims.width > 0) expect(dims.right).toBeLessThanOrEqual(info.right + 0.5);
-    if (width >= 1200) expect(dims.width).toBeGreaterThan(0);
+    if (width >= 1300) expect(dims.width).toBeGreaterThan(0);
   });
 
-  it('shows the active tool on cards in a desktop panel beside the image, under the tool tabs', async () => {
+  it('shows the active tool on cards in a desktop panel between the image and a column of tools', async () => {
     const { editor, element } = fixture(undefined, 1100);
     await editor.loadImage(imageCanvas());
     const stage = element('[data-stage]');
     const bounds = stage.getBoundingClientRect().toJSON();
     const tools = element('.tool-rail').getBoundingClientRect();
     const dock = element('.tool-dock').getBoundingClientRect();
-    // Below the top bar: the image on the left; on the right, the tool tabs above the active tool's cards,
-    // both ending at Done's right edge.
+    // Below the top bar, left to right: the image, the active tool's cards, and the tools under Done.
     expect(tools.top).toBeGreaterThanOrEqual(element('.toolbar').getBoundingClientRect().bottom);
-    expect(tools.left).toBeGreaterThan(stage.getBoundingClientRect().right);
-    expect(dock.top).toBeGreaterThanOrEqual(tools.bottom);
-    expect(element('[data-export]').getBoundingClientRect().right).toBeCloseTo(tools.right, 0);
+    expect(dock.left).toBeGreaterThan(stage.getBoundingClientRect().right);
+    expect(tools.left).toBeGreaterThanOrEqual(dock.right);
     // Revert stays beside Open in the top bar, as in narrower layouts.
     const revert = element('[data-revert]').getBoundingClientRect();
     const open = element('.open-button').getBoundingClientRect();
     expect(revert.left).toBeGreaterThan(open.right);
     expect(revert.top + revert.height / 2).toBeCloseTo(open.top + open.height / 2);
-    const tabs = [...element('.tool-rail').querySelectorAll('button')];
-    for (const button of tabs) {
+    const buttons = [...element('.tool-rail').querySelectorAll('button')];
+    for (const [index, button] of buttons.entries()) {
       const rect = button.getBoundingClientRect();
-      expect(rect.top).toBeCloseTo(tabs[0]!.getBoundingClientRect().top, 0);
-      expect(rect.left).toBeGreaterThanOrEqual(tools.left);
-      expect(rect.right).toBeLessThanOrEqual(tools.right);
+      if (index) expect(rect.top).toBeGreaterThanOrEqual(buttons[index - 1]!.getBoundingClientRect().bottom);
+      expect(rect.right).toBeCloseTo(element('[data-export]').getBoundingClientRect().right, 0);
+      expect(rect.bottom).toBeLessThanOrEqual(tools.bottom);
       expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
     }
     for (const tool of ['crop', 'annotate', 'resize', 'finetune', 'filter', 'background']) {

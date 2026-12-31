@@ -1,5 +1,11 @@
 # Quadro changelog
 
+## Unreleased
+
+- In the `panel` layout, the tools stack in a labelled column at the right edge instead of a row of
+  tabs above the controls, where six names no longer had room. The image area is 88px narrower, and
+  the image name and size in the top bar now need an editor about 1280px wide, up from about 1190px.
+
 ## 0.4.0 — 2026-12-27
 
 A Background tool. Editors mounted with `mountEditor` keep working unchanged; the core and browser

@@ -727,7 +727,7 @@ describe('vanilla SDK demo', () => {
     const left = (canvas.getBoundingClientRect().width - 120) / 2;
     const top = (canvas.getBoundingClientRect().height - 80) / 2;
     await commands.demoPointer('down', left + 60, top + 40);
-    // Rotate and flip, on the crop bar and in the panel, wait for the drag to end.
+    // Rotate and flip wait for the drag to end.
     expect(Array.from(root.querySelectorAll<HTMLButtonElement>('[data-orientation]')).every(button => button.disabled)).toBe(true);
     await commands.demoPointer('up', left + 72, top + 48);
     await showTool('Crop');

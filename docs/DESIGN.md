@@ -56,7 +56,7 @@ canvas.
 | `--bg` | `#1e1e23` | Editor background |
 | `--raised` | `#27272e` | Fields, selects, color buttons |
 | `--overlay` | `#2c2c34` | Popovers, menus, floating buttons |
-| `--glass` | `#2c2c34` at 50%, 24px blur | Controls floating over the photo, such as the crop bar; solid `--overlay` without backdrop blur |
+| `--glass` | `#2c2c34` at 50%, 24px blur | Controls and badges floating over the photo, such as Center crop; solid `--overlay` without backdrop blur |
 | `--hover` | `#373740` | Hover fill |
 | `--selected` | `#3c3c47` | Pressed and selected fill |
 | `--line` | `#36363f` | Control borders |
@@ -135,9 +135,8 @@ The editor responds to its container's width, not the page's:
 - **900px and wider, `panel` layout (default):** the image sits on the left. At the right
   edge, under Done, the tools stack in a labelled 76px column; between the two,
   the active tool's controls show on 300px cards, every control at once, so nothing hides
-  behind a hover and the panel scrolls if needed. Crop's rotate and flip ride with
-  the crop frame in a small frosted bar: centered under it, above it when there is no
-  room below, or inside its bottom edge. A 64px top bar holds file actions, undo and
+  behind a hover and the panel scrolls if needed. Crop's rotate and flip sit on a card
+  below its aspect ratios and crop fields. A 64px top bar holds file actions, undo and
   zoom centered over the image, and Done ending at the tools' right edge. The Open
   button's left edge lines up with the image's.
 - **900px and wider, `stage` layout:** hosts can choose this instead of the panel. Tool
@@ -177,7 +176,7 @@ tool there needs a scrolling or "More" pattern, decided before it ships.
   drawing tool, and discards an unsent field value. The "Esc to cancel"
   hint appears only while Escape does something.
 - **Visible controls.** On desktop every control of the active tool is on view, so
-  nothing hides behind a hover. Controls that float over the photo, like the crop bar,
+  nothing hides behind a hover. Controls that float over the photo, like Center crop,
   attach to what they act on and step aside while it is dragged.
 - **Hints.** One short hint at a time, describing the next useful action. On desktop,
   the status bar keeps the Escape hint.

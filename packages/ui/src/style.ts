@@ -92,7 +92,6 @@ input:focus-visible, select:focus-visible { outline-offset: 1px; }
 .crop-center:hover { background: var(--hover); }
 .compare-badge, .resize-badge { position: absolute; top: 12px; left: 50%; z-index: 2; translate: -50% 0; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: var(--text-strong); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: var(--shadow-sm); pointer-events: none; }
 .drop-overlay { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--text-strong); font-size: var(--fs-lg); font-weight: 500; pointer-events: none; }
-/* Rotate and flip ride with the crop frame on desktop; narrower layouts keep them in the panel. */
 .selection-delete:hover:enabled { background: var(--danger-fill); color: var(--danger-text); }
 .selection-overlay { overflow: hidden; pointer-events: none; touch-action: none; }
 .selection-overlay[data-drawing-shape] { pointer-events: all; cursor: crosshair; }

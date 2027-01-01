@@ -1,6 +1,8 @@
 # Quadro changelog
 
-## Unreleased
+## 0.4.1 — 2027-01-01
+
+A roomier tool menu on desktop. Existing integrations need no changes.
 
 - In the `panel` layout, the tools stack in a labelled column at the right edge instead of a row of
   tabs above the controls, where six names no longer had room. The image area is 88px narrower, and
